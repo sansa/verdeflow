@@ -16,9 +16,22 @@ issue [#20](https://github.com/sansa/verdeflow/issues/20).
 - Project routes under `/api/projects/:project_id` expose project metadata,
   membership management, scoped personal access tokens, and project-bound
   manifest, run, and artifact metadata.
+- Experiment submission and inspection: create a plan (`POST plans`), submit a
+  draft manifest (`POST manifests`, idempotent on identical content), accept it
+  (`POST manifests/:id/accept`), start a research repetition and its first
+  attempt (`POST manifests/:id/runs`, idempotent on `repetition_index`, returns
+  stable run and attempt identifiers), list and inspect plans/manifests/runs
+  (paginated with `page`/`per_page`), and cancel a run (`PATCH runs/:id`).
+  Manifest submission validates the manifest `schema_version`.
 - Bearer tokens use `Authorization: Bearer <token>`. Their project, scopes,
   expiry, and revocation are checked on each request. The secret appears only
   in the creation response.
+
+The request, response, error, and pagination shapes are documented in
+[`doc/openapi.yaml`](doc/openapi.yaml) (OpenAPI 3.1). Manifest content follows
+[`schemas/v0.1/manifest.schema.json`](../../schemas/v0.1/manifest.schema.json);
+this slice validates the `schema_version` and leaves full JSON Schema validation
+to a later reconciliation step.
 
 The current routes are an initial foundation, not a stable public API contract.
 See the [shared project status](../../doc/PROJECT_STATUS.md) before

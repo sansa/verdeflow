@@ -8,7 +8,11 @@ Rails.application.routes.draw do
     resources :projects, only: %i[index show] do
       resources :personal_access_tokens, only: %i[index create destroy], param: :token_id
       resources :memberships, only: %i[index create update destroy]
-      resources :manifests, only: %i[show update], param: :manifest_id
+      resources :plans, only: %i[index show create], param: :plan_id
+      resources :manifests, only: %i[index show create update], param: :manifest_id do
+        post :accept, on: :member
+        resources :runs, only: %i[index create], param: :run_id
+      end
       resources :runs, only: %i[show update], param: :run_id
       resources :artifacts, only: %i[show], param: :artifact_id
     end
