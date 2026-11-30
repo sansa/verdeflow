@@ -1,0 +1,41 @@
+{
+  "schema_version": "0.1.0",
+  "canonicalization": "rfc8785",
+  "plan_id": "4b2d9f2e-1c3a-4e5b-8a7d-0f1e2d3c4b5a",
+  "revision": 1,
+  "protocol_version": "v0.1",
+  "source": {
+    "repo": "https://github.com/example/service-under-test",
+    "commit": "9f3c1a7b2d4e6f8a0c1b3d5e7f9a1c3b5d7e9f10",
+    "ref": "main"
+  },
+  "build": {
+    "image_digest": "sha256:aaaa000000000000000000000000000000000000000000000000000000000001",
+    "toolchain": { "python": "3.12" }
+  },
+  "workload": {
+    "kind": "http_load",
+    "schema_version": "1.0.0",
+    "config": { "target_url": "http://pi-01.lab.internal:8000/", "method": "GET", "concurrency": 32, "rps": 500 }
+  },
+  "measurement": {
+    "instruments": [
+      {
+        "kind": "otii_arc",
+        "schema_version": "1.0.0",
+        "resource_id": "reg:channel/otii-01-main",
+        "config": { "sample_rate_hz": 1000, "current_range": "auto", "main_voltage_v": 5.0 }
+      }
+    ]
+  },
+  "resources": {
+    "target": "reg:host/pi-01",
+    "load_generator": "reg:host/loadgen-01",
+    "collector_host": "reg:host/logger-01",
+    "outlets": ["reg:outlet/pdu-a-3"]
+  },
+  "method": { "warmup_s": 30, "measurement_window_s": 120, "cooldown_s": 15, "collocate_generator": false },
+  "repetitions": 3,
+  "ordering": { "seed": 12345, "randomize": true },
+  "analysis_plan_ref": "energy-v0.1"
+}

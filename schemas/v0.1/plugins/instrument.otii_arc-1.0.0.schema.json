@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://verdeflow.org/schemas/v0.1/plugins/instrument.otii_arc-1.0.0.schema.json",
+  "title": "Instrument payload: otii_arc v1.0.0",
+  "description": "Validates the `config` of a manifest instrument block with kind=otii_arc, schema_version=1.0.0. A hardware_measured, raw_current_voltage instrument. Owned by the otii_arc adapter.",
+  "x-plugin": { "slot": "instrument", "kind": "otii_arc", "schema_version": "1.0.0" },
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["sample_rate_hz"],
+  "properties": {
+    "sample_rate_hz": { "type": "number", "exclusiveMinimum": 0, "maximum": 50000 },
+    "current_range": { "enum": ["auto", "low", "high"], "default": "auto" },
+    "main_voltage_v": { "type": ["number", "null"], "description": "Programmed supply voltage when the Arc sources power; null when measuring an external supply." }
+  }
+}

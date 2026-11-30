@@ -14,7 +14,8 @@ Start with [Project status](PROJECT_STATUS.md) for the current implementation, a
 
 ## Measurement contract
 
-- [Measurement protocol v0.1](protocol/MEASUREMENT_PROTOCOL.md) — capability vocabulary, canonical sample stream, energy derivation, and validity rules. Machine-readable schemas and worked traces are in [`schemas/v0.1/`](../schemas/v0.1/).
+- [Measurement protocol v0.1](protocol/MEASUREMENT_PROTOCOL.md) — capability vocabulary, canonical sample stream, energy derivation, and validity rules.
+- [Schemas v0.1](../schemas/v0.1/) — machine-readable JSON schemas and worked examples: measurement contract (`capability_descriptor`, `canonical_sample`, `result`), the manifest spine + typed plugin payloads (`manifest`, `plugins/`), the observed environment fingerprint (`environment`), and the run/attempt record (`run_record`), with versioning and two-layer validation rules.
 
 ## Current implementation design
 

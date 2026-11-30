@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://verdeflow.org/schemas/v0.1/plugins/workload.http_load-1.0.0.schema.json",
+  "title": "Workload payload: http_load v1.0.0",
+  "description": "Validates the `config` of a manifest workload block with kind=http_load, schema_version=1.0.0. Owned by the http_load workload plugin, not by core.",
+  "x-plugin": { "slot": "workload", "kind": "http_load", "schema_version": "1.0.0" },
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["target_url", "concurrency"],
+  "properties": {
+    "target_url": { "type": "string", "format": "uri" },
+    "method": { "enum": ["GET", "POST", "PUT", "DELETE"], "default": "GET" },
+    "concurrency": { "type": "integer", "minimum": 1 },
+    "rps": { "type": ["number", "null"], "exclusiveMinimum": 0, "description": "Target requests per second; null for open-loop max." },
+    "body": { "type": "string" }
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "schema_version": "0.1.0",
+  "canonicalization": "rfc8785",
+  "plan_id": "00000000-0000-4000-8000-000000000000",
+  "revision": 1,
+  "protocol_version": "v0.1",
+  "source": {
+    "repo": "https://github.com/example/service-under-test",
+    "commit": "deadbeefdeadbeefdeadbeefdeadbeefdeadbeef"
+  },
+  "workload": {
+    "kind": "http_load",
+    "schema_version": "1.0.0",
+    "config": { "target_url": "http://pi-01.lab.internal:8000/", "concurrency": 4 }
+  },
+  "measurement": {
+    "instruments": [
+      {
+        "kind": "mystery_meter",
+        "schema_version": "1.0.0",
+        "resource_id": "reg:channel/unknown-1",
+        "config": { "foo": "bar" }
+      }
+    ]
+  },
+  "resources": { "target": "reg:host/pi-01" },
+  "repetitions": 1,
+  "analysis_plan_ref": "energy-v0.1"
+}

@@ -1,0 +1,136 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://verdeflow.org/schemas/v0.1/environment.schema.json",
+  "title": "VerdeFlow observed environment fingerprint v0.1",
+  "description": "The observed execution environment of ONE participating host/role, captured at run time for exact-environment reproduction. Distinct from the manifest's requested inputs and from the static registry capabilities. Every fact carries provenance measured/declared/unknown; unknown is never recorded as a value. Captured by the agent/collector and stored on the attempt. See issue #4 and doc/protocol/MEASUREMENT_PROTOCOL.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "role", "captured_at_utc", "hardware", "os", "runtime", "conditions"],
+  "$defs": {
+    "fact": {
+      "type": "object",
+      "description": "A single captured value with its provenance. provenance=unknown requires value null.",
+      "additionalProperties": false,
+      "required": ["value", "provenance"],
+      "properties": {
+        "value": { "type": ["string", "number", "boolean", "null"] },
+        "provenance": { "enum": ["measured", "declared", "unknown"] }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "provenance": { "const": "unknown" } } },
+          "then": { "properties": { "value": { "type": "null" } } }
+        }
+      ]
+    }
+  },
+  "properties": {
+    "schema_version": { "const": "0.1.0" },
+    "role": {
+      "enum": ["target", "load_generator", "collector", "control", "other"],
+      "description": "Which participant this fingerprint describes. Target/generator/collector may be different machines."
+    },
+    "host_id": { "type": "string", "description": "Logical host name or registry resource id, when known." },
+    "captured_at_utc": { "type": "string", "format": "date-time" },
+    "hardware": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["device_model", "machine", "cpu_model"],
+      "properties": {
+        "device_model": { "$ref": "#/$defs/fact", "description": "e.g. Raspberry Pi 5 Model B, Dell PowerEdge R750, MacBook Pro 16-inch 2023." },
+        "machine": { "$ref": "#/$defs/fact", "description": "Architecture/machine, e.g. aarch64, x86_64." },
+        "cpu_model": { "$ref": "#/$defs/fact" },
+        "cpu_cores": { "$ref": "#/$defs/fact" },
+        "cpu_threads": { "$ref": "#/$defs/fact" },
+        "cpu_max_freq_mhz": { "$ref": "#/$defs/fact" },
+        "memory_mb": { "$ref": "#/$defs/fact" },
+        "gpu": { "$ref": "#/$defs/fact" },
+        "board_serial": { "$ref": "#/$defs/fact", "description": "Board or machine serial where relevant; omit or mark unknown if privacy-sensitive." }
+      }
+    },
+    "os": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "version", "kernel"],
+      "properties": {
+        "name": { "$ref": "#/$defs/fact", "description": "e.g. Ubuntu Server, macOS, Debian GNU/Linux." },
+        "version": { "$ref": "#/$defs/fact", "description": "e.g. 24.04, 15.1." },
+        "kernel": { "$ref": "#/$defs/fact", "description": "e.g. 6.8.0-45-generic, Darwin 24.1.0." },
+        "libc": { "$ref": "#/$defs/fact" }
+      }
+    },
+    "runtime": {
+      "type": "object",
+      "description": "Actual toolchain/runtime versions used, not only what was declared.",
+      "additionalProperties": false,
+      "properties": {
+        "languages": {
+          "type": "array",
+          "description": "Observed language/runtime versions, e.g. {name: python, version: {value: 3.12.3, provenance: measured}}.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "version"],
+            "properties": {
+              "name": { "type": "string", "description": "e.g. python, rust, node, java." },
+              "version": { "$ref": "#/$defs/fact" }
+            }
+          }
+        },
+        "packages": {
+          "type": "array",
+          "description": "Key library/package versions or lockfile digests that affect the measurement.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "version"],
+            "properties": {
+              "name": { "type": "string" },
+              "version": { "type": "string" },
+              "digest": { "type": "string" }
+            }
+          }
+        },
+        "container": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "image_digest": { "$ref": "#/$defs/fact" },
+            "oci_runtime": { "$ref": "#/$defs/fact" }
+          }
+        }
+      }
+    },
+    "conditions": {
+      "type": "object",
+      "description": "Energy-relevant run conditions. Uncontrolled or unknown conditions must be visible, never assumed nominal (lab spec LAB-DATA calculation guidance).",
+      "additionalProperties": false,
+      "required": ["cpu_governor", "clock_source"],
+      "properties": {
+        "cpu_governor": { "$ref": "#/$defs/fact", "description": "e.g. performance, powersave, schedutil." },
+        "frequency_policy": { "$ref": "#/$defs/fact" },
+        "turbo_enabled": { "$ref": "#/$defs/fact" },
+        "smt_enabled": { "$ref": "#/$defs/fact" },
+        "power_limit_w": { "$ref": "#/$defs/fact" },
+        "thermal_state": { "$ref": "#/$defs/fact" },
+        "background_load_controls": { "$ref": "#/$defs/fact" },
+        "clock_source": { "$ref": "#/$defs/fact", "description": "System clock source, e.g. tsc, arch_sys_counter, ntp-disciplined." }
+      }
+    },
+    "requested_match": {
+      "type": "array",
+      "description": "Where the manifest pinned a value (e.g. image_digest, toolchain), records whether the observed environment matched.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["field", "requested", "observed", "matched"],
+        "properties": {
+          "field": { "type": "string" },
+          "requested": { "type": ["string", "number", "boolean", "null"] },
+          "observed": { "type": ["string", "number", "boolean", "null"] },
+          "matched": { "type": "boolean" }
+        }
+      }
+    }
+  }
+}

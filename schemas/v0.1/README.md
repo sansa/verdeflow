@@ -1,18 +1,43 @@
 # VerdeFlow schemas v0.1
 
-Machine-readable schemas for the [measurement protocol v0.1](../../doc/protocol/MEASUREMENT_PROTOCOL.md). JSON Schema draft 2020-12. These are versioned by directory: `v0.1` is the first proposed contract and is not yet stable.
+Machine-readable schemas for the [measurement protocol v0.1](../../doc/protocol/MEASUREMENT_PROTOCOL.md) and the [manifest and instrument model](../../doc/design/MANIFEST_AND_INSTRUMENT_MODEL.md). JSON Schema draft 2020-12. These are versioned by directory: `v0.1` is the first proposed contract and is **not yet stable**.
 
-| Schema | Purpose | Owner issue |
-| --- | --- | --- |
-| `capability_descriptor.schema.json` | What an instrument channel declares when commissioned; core/analysis dispatch on it. | #3 (used by registry #22) |
-| `canonical_sample.schema.json` | Instrument-independent normalized sample stream every adapter emits and all analysis reads. | #3 (used by adapters #33) |
-| `result.schema.json` | Derived energy result with class, quality, coverage, and provenance. | #3 |
+## Measurement contract (issue #3)
 
-The manifest spine and plugin-payload schemas are defined separately in issue #4.
+| Schema | Purpose |
+| --- | --- |
+| `capability_descriptor.schema.json` | What an instrument channel declares when commissioned; core/analysis dispatch on it (used by registry #22). |
+| `canonical_sample.schema.json` | Instrument-independent normalized sample stream every adapter emits and all analysis reads (used by adapters #33). |
+| `result.schema.json` | Derived energy result with class, quality, coverage, and provenance. |
+
+## Manifest and run records (issue #4)
+
+| Schema | Purpose |
+| --- | --- |
+| `manifest.schema.json` | The requested experiment: stable spine plus the **envelope** of each typed plugin payload (`kind`, `schema_version`, `config`). Internal structure of the `Experiments::Manifest` JSONB document. |
+| `environment.schema.json` | Observed per-host/role environment fingerprint captured at run time (device, OS, arch, runtime versions, energy-relevant conditions) for exact-environment reproduction. Every fact carries provenance `measured`/`declared`/`unknown`. |
+| `run_record.schema.json` | The actual execution evidence for one attempt: references the accepted manifest by identity (never rewrites it), keeps workload and measurement outcomes separate, carries the per-role `environments[]`, measurement results, and sealed artifact digests. |
+| `plugins/*.schema.json` | Plugin-owned payload schemas that validate a block's `config` (second validation layer). Each declares `x-plugin: {slot, kind, schema_version}`. |
+
+### Two-layer validation
+
+A manifest is validated in two layers, both enforced before an experiment is accepted:
+
+1. **Spine/envelope** — the document validates against `manifest.schema.json`: the stable fields plus that each `workload` and `measurement.instruments[]` block is a well-formed envelope `{kind, schema_version, config}` (instruments also require a commissioned `resource_id`).
+2. **Payload** — each block's `config` validates against the plugin schema registered for its `(slot, kind, schema_version)` under `plugins/`. An **unknown kind or version is rejected** — core never has to understand a plugin's internals, and adding an instrument means adding a `kind` + its payload schema, not changing core.
+
+## Versioning and compatibility
+
+- **Directory = contract version.** `v0.1` is a whole-contract snapshot. A breaking change to the spine, canonical sample, result, manifest, environment, or run-record schemas lands under a new directory (`v0.2`, …); `v0.1` documents remain valid against `v0.1` schemas forever (reproducibility).
+- **Spine semver.** Each schema's `schema_version` uses `MAJOR.MINOR.PATCH`. Additive, optional fields are a **minor** bump and remain backward compatible. Removing/renaming a field, tightening a constraint, or changing an enum meaning is a **major** bump and moves to a new contract directory.
+- **Plugin payloads version independently.** A manifest pins each plugin's exact `schema_version`, so an old manifest re-validates against the precise plugin schema it was written for. Plugin schemas are retained across versions; a new plugin version is a new file (`<slot>.<kind>-<version>.schema.json`).
+- **Capability descriptors are retained historically** by the registry so an old run is interpreted with the capabilities true at measurement time.
 
 ## Examples
 
-`examples/` holds the protocol's worked traces. Each trace is a pair: `*.samples.json` validates against `canonical_sample.schema.json`, and `*.result.json` validates against `result.schema.json`.
+`examples/` holds worked documents. Files whose name contains `invalid` are expected to be rejected.
+
+Protocol traces (issue #3) — each is a pair (`*.samples.json` → `canonical_sample`, `*.result.json` → `result`):
 
 | Trace | Class / observable | Outcome |
 | --- | --- | --- |
@@ -21,14 +46,22 @@ The manifest spine and plugin-payload schemas are defined separately in issue #4
 | `partial_missing_samples` | hardware_measured / power | partial — coverage 0.5, suspect span |
 | `failed_collector_dropout` | hardware_measured / raw_current_voltage | failed — no energy reported |
 
+Manifest and run records (issue #4):
+
+| Document | Expectation |
+| --- | --- |
+| `manifest_valid_hw.json` | valid — http_load workload + otii_arc (hardware raw I·V) instrument |
+| `manifest_valid_sw.json` | valid — http_load workload + rapl (software power) instrument |
+| `manifest_invalid_unknown_instrument.json` | rejected — unregistered instrument `kind` |
+| `run_record_example.json` | valid — full attempt with per-role `environments[]` (Pi 5 target + collector host) and an embedded result |
+
 ## Validating locally
 
 With Python and `jsonschema` installed (`pip install jsonschema`):
 
 ```sh
-python schemas/v0.1/validate_examples.py
+python schemas/v0.1/validate_examples.py    # protocol traces (#3)
+python schemas/v0.1/validate_contract.py    # manifests + run records + two-layer plugin validation (#4)
 ```
 
-The script validates every example against the matching schema, resolving the
-cross-schema `$ref` from `result` to `capability_descriptor`. It exits non-zero
-on any failure.
+Both resolve cross-schema `$ref`s via a local registry and exit non-zero on unexpected results.

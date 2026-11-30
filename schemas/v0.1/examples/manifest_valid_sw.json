@@ -1,0 +1,30 @@
+{
+  "schema_version": "0.1.0",
+  "canonicalization": "rfc8785",
+  "plan_id": "7c1e3a5b-2d4f-4a6c-9b8e-1f2a3b4c5d6e",
+  "revision": 2,
+  "protocol_version": "v0.1",
+  "source": {
+    "repo": "https://github.com/example/service-under-test",
+    "commit": "1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b"
+  },
+  "workload": {
+    "kind": "http_load",
+    "schema_version": "1.0.0",
+    "config": { "target_url": "http://frontend-01.lab.internal:8000/", "concurrency": 8 }
+  },
+  "measurement": {
+    "instruments": [
+      {
+        "kind": "rapl",
+        "schema_version": "1.0.0",
+        "resource_id": "reg:channel/rapl-frontend-pkg",
+        "config": { "domain": "package", "interval_ms": 100 }
+      }
+    ]
+  },
+  "resources": { "target": "reg:host/frontend-01", "load_generator": "reg:host/loadgen-01" },
+  "method": { "measurement_window_s": 60, "collocate_generator": false },
+  "repetitions": 1,
+  "analysis_plan_ref": "energy-v0.1"
+}

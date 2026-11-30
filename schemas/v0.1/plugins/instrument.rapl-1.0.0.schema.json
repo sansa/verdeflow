@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://verdeflow.org/schemas/v0.1/plugins/instrument.rapl-1.0.0.schema.json",
+  "title": "Instrument payload: rapl v1.0.0",
+  "description": "Validates the `config` of a manifest instrument block with kind=rapl, schema_version=1.0.0. A software_estimated, power/energy_counter source scoped to a CPU domain. Deliberately a different shape from a hardware meter, to exercise the envelope.",
+  "x-plugin": { "slot": "instrument", "kind": "rapl", "schema_version": "1.0.0" },
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["domain", "interval_ms"],
+  "properties": {
+    "domain": { "enum": ["package", "core", "uncore", "dram"] },
+    "interval_ms": { "type": "integer", "minimum": 1, "maximum": 10000 }
+  }
+}
