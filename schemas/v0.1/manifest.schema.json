@@ -1,0 +1,136 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://verdeflow.org/schemas/v0.1/manifest.schema.json",
+  "title": "VerdeFlow experiment manifest v0.1 (spine + typed plugin payloads)",
+  "description": "The requested experiment. This schema validates the stable spine and the ENVELOPE of each typed plugin payload (kind, schema_version, config). The internal shape of each config is validated separately against the named plugin's own schema (second layer). See doc/design/MANIFEST_AND_INSTRUMENT_MODEL.md and doc/protocol/MEASUREMENT_PROTOCOL.md. This is the internal structure of the Experiments::Manifest JSONB document; identity, content_sha256, canonicalization, revision, and accepted-manifest immutability are defined in doc/design/EXPERIMENT_PERSISTENCE.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "canonicalization",
+    "plan_id",
+    "revision",
+    "source",
+    "workload",
+    "measurement",
+    "repetitions",
+    "analysis_plan_ref"
+  ],
+  "$defs": {
+    "plugin_ref": {
+      "type": "object",
+      "description": "Envelope for a typed, plugin-owned payload (discriminated union keyed by kind). config is validated by the plugin schema registered for {kind, schema_version}.",
+      "additionalProperties": false,
+      "required": ["kind", "schema_version", "config"],
+      "properties": {
+        "kind": { "type": "string", "pattern": "^[a-z][a-z0-9_-]*$" },
+        "schema_version": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$" },
+        "config": { "type": "object" }
+      }
+    },
+    "instrument_ref": {
+      "type": "object",
+      "description": "A measurement instrument payload bound to a commissioned registry resource.",
+      "additionalProperties": false,
+      "required": ["kind", "schema_version", "resource_id", "config"],
+      "properties": {
+        "kind": { "type": "string", "pattern": "^[a-z][a-z0-9_-]*$" },
+        "schema_version": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$" },
+        "resource_id": {
+          "type": "string",
+          "description": "Reference to a commissioned instrument/channel in the registry (#22). Validated as commissioned and authorized at submission.",
+          "pattern": "^reg:[a-z_]+/[A-Za-z0-9_-]+$"
+        },
+        "config": { "type": "object" }
+      }
+    }
+  },
+  "properties": {
+    "schema_version": { "const": "0.1.0", "description": "Spine (manifest) schema version." },
+    "canonicalization": { "const": "rfc8785" },
+    "plan_id": { "type": "string", "description": "Stable plan public_id (UUID)." },
+    "revision": { "type": "integer", "minimum": 1 },
+    "protocol_version": { "const": "v0.1" },
+    "source": {
+      "type": "object",
+      "description": "Exact code identity under test.",
+      "additionalProperties": false,
+      "required": ["repo", "commit"],
+      "properties": {
+        "repo": { "type": "string" },
+        "commit": { "type": "string", "description": "Exact commit SHA or source artifact digest." },
+        "ref": { "type": "string", "description": "Optional human-readable branch/tag for context only." }
+      }
+    },
+    "build": {
+      "type": "object",
+      "description": "Requested build identity. Observed build facts are recorded in the run record environment.",
+      "additionalProperties": false,
+      "properties": {
+        "image_digest": { "type": "string", "description": "Pinned OCI image digest, when the experiment runs a container." },
+        "build_command": { "type": "string" },
+        "toolchain": { "type": "object", "description": "Declared toolchain pins (e.g. {\"python\": \"3.12\"}). Observed versions are captured at run time." }
+      }
+    },
+    "workload": {
+      "description": "Typed workload driver payload.",
+      "$ref": "#/$defs/plugin_ref"
+    },
+    "measurement": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["instruments"],
+      "properties": {
+        "instruments": {
+          "type": "array",
+          "minItems": 1,
+          "description": "One or more simultaneous instruments. Multiple instruments measure distinct boundaries and are never summed as disjoint components (protocol section 7).",
+          "items": { "$ref": "#/$defs/instrument_ref" }
+        }
+      }
+    },
+    "resources": {
+      "type": "object",
+      "description": "Requested non-instrument resources, referenced by commissioned registry IDs where applicable.",
+      "additionalProperties": false,
+      "properties": {
+        "target": { "type": "string", "description": "Target host/device resource id." },
+        "load_generator": { "type": "string" },
+        "collector_host": { "type": "string" },
+        "outlets": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "method": {
+      "type": "object",
+      "description": "How the run is conducted and the measurement window defined.",
+      "additionalProperties": false,
+      "properties": {
+        "warmup_s": { "type": "number", "minimum": 0 },
+        "measurement_window_s": { "type": "number", "exclusiveMinimum": 0 },
+        "cooldown_s": { "type": "number", "minimum": 0 },
+        "collocate_generator": {
+          "type": "boolean",
+          "description": "Whether the load generator runs on the measured target. Default false keeps generation off-target (lab spec LAB-RUN-07)."
+        }
+      }
+    },
+    "repetitions": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Requested research repetitions. A retry is not a repetition (EXPERIMENT_PERSISTENCE.md)."
+    },
+    "ordering": {
+      "type": "object",
+      "description": "Comparison ordering controls for repeated runs (lab spec LAB-RUN-09).",
+      "additionalProperties": false,
+      "properties": {
+        "seed": { "type": "integer" },
+        "randomize": { "type": "boolean" }
+      }
+    },
+    "analysis_plan_ref": {
+      "type": "string",
+      "description": "Pins the analysis contract/method applied to results (e.g. energy-v0.1)."
+    }
+  }
+}

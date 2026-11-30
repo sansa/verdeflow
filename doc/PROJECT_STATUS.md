@@ -25,15 +25,15 @@ Current checks: database migration applied locally; 19 Rails tests pass; Packwer
 ## Measurement contract (in progress)
 
 - [Measurement protocol v0.1](protocol/MEASUREMENT_PROTOCOL.md) ([#3](https://github.com/sansa/verdeflow/issues/3)) defines the capability vocabulary, the canonical sample stream, energy-derivation rules, idle-baseline and denominator rules, and validity/coverage semantics, formalizing lab spec §10. Machine-readable schemas (`capability_descriptor`, `canonical_sample`, `result`) and four worked traces are in [`schemas/v0.1/`](../schemas/v0.1/); all examples validate and the schemas reject protocol violations (`schemas/v0.1/validate_examples.py`). This is a proposed contract, not yet a stable interface; no application code consumes it yet.
-- [Manifest and instrument model](design/MANIFEST_AND_INSTRUMENT_MODEL.md) ([#45](https://github.com/sansa/verdeflow/issues/45)) records the stable-spine + typed plugin payload manifest structure that the manifest schema (#4) will build on, reconciled with the implemented persistence.
+- Versioned manifest and run schemas ([#4](https://github.com/sansa/verdeflow/issues/4)) add `manifest.schema.json` (stable spine + typed plugin-payload envelope), `environment.schema.json` (observed per-host/role reproducibility fingerprint — device, OS, arch, runtime versions, energy-relevant conditions, with per-fact provenance), `run_record.schema.json` (attempt evidence referencing the accepted manifest without rewriting it), and example `plugins/`. Two-layer validation (spine + per-plugin `config`) is enforced; valid/invalid manifests and a full run record validate (`schemas/v0.1/validate_contract.py`), including rejection of an unregistered instrument kind. Versioning and compatibility rules are documented in `schemas/v0.1/README.md`. Proposed contract, not yet consumed by application code.
+- [Manifest and instrument model](design/MANIFEST_AND_INSTRUMENT_MODEL.md) ([#45](https://github.com/sansa/verdeflow/issues/45)) records the design behind the above.
 
 ## Next work
 
 Contract first. The measurement contract gates all milestone-2 implementation.
 
-1. Define the versioned manifest and run schemas (#4) to the manifest-and-instrument model, building on the v0.1 protocol vocabulary and canonical/result schemas above. No submission API, agent, or collector implementation starts before #3 and #4 are merged.
-2. Define and implement the manifest/submission API and validation (#21) against the agreed contract in its own issue and branch.
-3. Build the instrument registry (#22), machine identity, attempt grants, agent communication, collectors, and React UI in issue-sized slices. Keep development and production deployment instructions aligned with each component.
+1. With the v0.1 protocol (#3) and manifest/run schemas (#4) defined, reconcile the `Experiments::Manifest` JSONB validation in the control plane with `manifest.schema.json`, then define and implement the manifest/submission API and validation (#21) in its own issue and branch.
+2. Build the instrument registry (#22) carrying capability descriptors, then machine identity, attempt grants, agent communication, collectors, and React UI in issue-sized slices. Agents (#25) and collectors (#27/#33) capture the observed environment fingerprint per the schema. Keep development and production deployment instructions aligned with each component.
 
 ## How to resume safely
 

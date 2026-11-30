@@ -1,0 +1,152 @@
+{
+  "schema_version": "0.1.0",
+  "protocol_version": "v0.1",
+  "run": { "public_id": "run-0007a1b2", "repetition_index": 0 },
+  "attempt": { "public_id": "attempt-0007a1b2-1", "sequence": 1, "state": "succeeded" },
+  "manifest_ref": {
+    "plan_id": "4b2d9f2e-1c3a-4e5b-8a7d-0f1e2d3c4b5a",
+    "revision": 1,
+    "content_sha256": "3b1f9c2d4e5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c"
+  },
+  "allocated_resources": {
+    "target": "reg:host/pi-01",
+    "load_generator": "reg:host/loadgen-01",
+    "collector_host": "reg:host/logger-01",
+    "instruments": ["reg:channel/otii-01-main"],
+    "outlets": ["reg:outlet/pdu-a-3"]
+  },
+  "lifecycle": {
+    "submitted_at_utc": "2026-12-01T09:00:00Z",
+    "started_at_utc": "2026-12-01T09:00:40Z",
+    "measurement_start_utc": "2026-12-01T09:01:10Z",
+    "measurement_end_utc": "2026-12-01T09:03:10Z",
+    "ended_at_utc": "2026-12-01T09:03:25Z"
+  },
+  "workload_outcome": {
+    "status": "completed",
+    "exit_status": 0,
+    "successful_requests": 59820,
+    "errors": 12,
+    "achieved_load": 498.5
+  },
+  "measurement_results": [
+    {
+      "schema_version": "0.1.0",
+      "protocol_version": "v0.1",
+      "measurement_outcome": "valid",
+      "measurement_class": "hardware_measured",
+      "observable": "raw_current_voltage",
+      "boundary": "dc_rail",
+      "window": { "start_utc": "2026-12-01T09:01:10Z", "end_utc": "2026-12-01T09:03:10Z", "duration_s": 120 },
+      "gross_energy_j": 912.4,
+      "mean_power_w": 7.603,
+      "coverage": { "known": true, "fraction": 1.0 },
+      "quality_flags": [],
+      "derivation": { "method": "trapezoid_over_timestamps", "method_version": "0.1.0" },
+      "provenance": {
+        "run_id": "run-0007a1b2",
+        "attempt_id": "attempt-0007a1b2-1",
+        "raw_artifact_digests": ["sha256:0000000000000000000000000000000000000000000000000000000000000041"],
+        "canonical_artifact_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000042",
+        "adapter": "otii-arc-adapter",
+        "adapter_version": "1.0.0",
+        "canonical_sample_schema_version": "0.1.0",
+        "analysis_method": "energy-v0.1",
+        "analysis_version": "0.1.0",
+        "capability_descriptor": {
+          "measurement_class": "hardware_measured",
+          "observable": "raw_current_voltage",
+          "boundary": "dc_rail",
+          "native_rate_hz": 1000,
+          "clock": { "source": "device_monotonic", "alignable": true },
+          "channels": [
+            { "id": "ch_i", "quantity": "current", "unit": "A" },
+            { "id": "ch_v", "quantity": "voltage", "unit": "V" }
+          ]
+        }
+      }
+    }
+  ],
+  "environments": [
+    {
+      "schema_version": "0.1.0",
+      "role": "target",
+      "host_id": "reg:host/pi-01",
+      "captured_at_utc": "2026-12-01T09:00:45Z",
+      "hardware": {
+        "device_model": { "value": "Raspberry Pi 5 Model B Rev 1.0", "provenance": "measured" },
+        "machine": { "value": "aarch64", "provenance": "measured" },
+        "cpu_model": { "value": "Cortex-A76", "provenance": "measured" },
+        "cpu_cores": { "value": 4, "provenance": "measured" },
+        "cpu_threads": { "value": 4, "provenance": "measured" },
+        "cpu_max_freq_mhz": { "value": 2400, "provenance": "measured" },
+        "memory_mb": { "value": 8192, "provenance": "measured" },
+        "gpu": { "value": "VideoCore VII", "provenance": "measured" },
+        "board_serial": { "value": null, "provenance": "unknown" }
+      },
+      "os": {
+        "name": { "value": "Ubuntu Server", "provenance": "measured" },
+        "version": { "value": "24.04", "provenance": "measured" },
+        "kernel": { "value": "6.8.0-1012-raspi", "provenance": "measured" },
+        "libc": { "value": "glibc 2.39", "provenance": "measured" }
+      },
+      "runtime": {
+        "languages": [
+          { "name": "python", "version": { "value": "3.12.3", "provenance": "measured" } }
+        ],
+        "packages": [
+          { "name": "uvicorn", "version": "0.30.1" }
+        ],
+        "container": {
+          "image_digest": { "value": "sha256:aaaa000000000000000000000000000000000000000000000000000000000001", "provenance": "measured" },
+          "oci_runtime": { "value": "runc 1.1.12", "provenance": "measured" }
+        }
+      },
+      "conditions": {
+        "cpu_governor": { "value": "performance", "provenance": "measured" },
+        "frequency_policy": { "value": "fixed 2400MHz", "provenance": "measured" },
+        "turbo_enabled": { "value": false, "provenance": "measured" },
+        "smt_enabled": { "value": false, "provenance": "measured" },
+        "power_limit_w": { "value": null, "provenance": "unknown" },
+        "thermal_state": { "value": "nominal", "provenance": "measured" },
+        "background_load_controls": { "value": "multi-user.target minimal services", "provenance": "declared" },
+        "clock_source": { "value": "arch_sys_counter", "provenance": "measured" }
+      },
+      "requested_match": [
+        { "field": "build.image_digest", "requested": "sha256:aaaa000000000000000000000000000000000000000000000000000000000001", "observed": "sha256:aaaa000000000000000000000000000000000000000000000000000000000001", "matched": true },
+        { "field": "build.toolchain.python", "requested": "3.12", "observed": "3.12.3", "matched": true }
+      ]
+    },
+    {
+      "schema_version": "0.1.0",
+      "role": "collector",
+      "host_id": "reg:host/logger-01",
+      "captured_at_utc": "2026-12-01T09:00:50Z",
+      "hardware": {
+        "device_model": { "value": "Dell OptiPlex 7090", "provenance": "measured" },
+        "machine": { "value": "x86_64", "provenance": "measured" },
+        "cpu_model": { "value": "Intel Core i7-10700", "provenance": "measured" }
+      },
+      "os": {
+        "name": { "value": "Ubuntu", "provenance": "measured" },
+        "version": { "value": "22.04", "provenance": "measured" },
+        "kernel": { "value": "5.15.0-118-generic", "provenance": "measured" }
+      },
+      "runtime": {
+        "languages": [
+          { "name": "python", "version": { "value": "3.11.9", "provenance": "measured" } }
+        ]
+      },
+      "conditions": {
+        "cpu_governor": { "value": "schedutil", "provenance": "measured" },
+        "clock_source": { "value": "tsc", "provenance": "measured" }
+      }
+    }
+  ],
+  "artifacts": [
+    { "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000041", "type": "native_raw", "role": "collector", "sealed": true },
+    { "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000042", "type": "canonical_samples", "role": "collector", "sealed": true },
+    { "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000043", "type": "workload_log", "role": "load_generator", "sealed": true }
+  ],
+  "quality_flags": []
+}
