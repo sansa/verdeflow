@@ -1,6 +1,6 @@
 # VerdeFlow project status
 
-Updated: 2026-11-30. This file is the tool-neutral handoff for contributors and coding agents. Check GitHub issues and the current branch before acting; this snapshot may be older than an active pull request.
+Updated: 2026-12-01. This file is the tool-neutral handoff for contributors and coding agents. Check GitHub issues and the current branch before acting; this snapshot may be older than an active pull request.
 
 ## Decisions in force
 
@@ -28,11 +28,15 @@ Current checks: database migration applied locally; 19 Rails tests pass; Packwer
 - Versioned manifest and run schemas ([#4](https://github.com/sansa/verdeflow/issues/4)) add `manifest.schema.json` (stable spine + typed plugin-payload envelope), `environment.schema.json` (observed per-host/role reproducibility fingerprint — device, OS, arch, runtime versions, energy-relevant conditions, with per-fact provenance), `run_record.schema.json` (attempt evidence referencing the accepted manifest without rewriting it), and example `plugins/`. Two-layer validation (spine + per-plugin `config`) is enforced; valid/invalid manifests and a full run record validate (`schemas/v0.1/validate_contract.py`), including rejection of an unregistered instrument kind. Versioning and compatibility rules are documented in `schemas/v0.1/README.md`. Proposed contract, not yet consumed by application code.
 - [Manifest and instrument model](design/MANIFEST_AND_INSTRUMENT_MODEL.md) ([#45](https://github.com/sansa/verdeflow/issues/45)) records the design behind the above.
 
+## Experiment submission and inspection API (issue #21)
+
+Project-scoped JSON endpoints to create a plan, submit a draft manifest (idempotent on identical content), accept it, start a research repetition and its first attempt (idempotent on `repetition_index`, returns stable run and attempt identifiers), list/inspect plans/manifests/runs with `page`/`per_page` pagination, and cancel a run. Submission validates the manifest `schema_version` against the supported set (`0.1.0`); full JSON Schema validation against `manifest.schema.json` is a deliberate later reconciliation step. Authorization and cross-project isolation reuse `Access::Policy` + scoped tokens, deny-by-default to `not_found`. Request/response/error/pagination shapes are in `apps/control_plane/doc/openapi.yaml`.
+
+Checks (2026-12-01): `RAILS_ENV=test bin/rails test` — 28 runs, 107 assertions, 0 failures (9 new in `test/integration/experiment_submission_test.rb` covering lifecycle, version rejection, manifest + run idempotency, not-accepted, missing params, read-only denial, pagination, cross-project). Packwerk validate + check (no offenses/stale), boundary fixture, Zeitwerk eager-load, and RuboCop all pass. Run from `apps/control_plane` with `PGHOST=127.0.0.1 PGPORT=55432 PGUSER=verdeflow PGPASSWORD=verdeflow_dev`.
+
 ## Next work
 
-Contract first. The measurement contract gates all milestone-2 implementation.
-
-1. With the v0.1 protocol (#3) and manifest/run schemas (#4) defined, reconcile the `Experiments::Manifest` JSONB validation in the control plane with `manifest.schema.json`, then define and implement the manifest/submission API and validation (#21) in its own issue and branch.
+1. Reconcile `Experiments::Manifest` JSONB validation with `manifest.schema.json` (full two-layer schema validation on submission, incl. the `canonicalization` casing: model column `RFC8785` vs document field `rfc8785`), as its own slice building on #21.
 2. Build the instrument registry (#22) carrying capability descriptors, then machine identity, attempt grants, agent communication, collectors, and React UI in issue-sized slices. Agents (#25) and collectors (#27/#33) capture the observed environment fingerprint per the schema. Keep development and production deployment instructions aligned with each component.
 
 ## How to resume safely

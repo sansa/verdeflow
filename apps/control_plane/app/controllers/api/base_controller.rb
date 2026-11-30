@@ -83,6 +83,19 @@ class Api::BaseController < ActionController::API
       @current_project ||= Project.find_by!(public_id: params[:project_id] || params[:id])
     end
 
+    DEFAULT_PER_PAGE = 25
+    MAX_PER_PAGE = 100
+
+    # Paginates an already project-scoped relation. The scope must be ordered for
+    # stable paging. Returns [records, pagination_meta].
+    def paginate(scope)
+      page = [ params.fetch(:page, 1).to_i, 1 ].max
+      per_page = params.fetch(:per_page, DEFAULT_PER_PAGE).to_i.clamp(1, MAX_PER_PAGE)
+      total = scope.count
+      records = scope.limit(per_page).offset((page - 1) * per_page)
+      [ records, { page: page, per_page: per_page, total: total } ]
+    end
+
     def authorize_project!(scope, project: current_project, resource: nil)
       permitted = Access::Policy.new(Current.user, project).permits_scope?(scope)
       if Current.personal_access_token

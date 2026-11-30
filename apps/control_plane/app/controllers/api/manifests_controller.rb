@@ -1,9 +1,64 @@
 class Api::ManifestsController < Api::BaseController
+  SUPPORTED_SCHEMA_VERSIONS = %w[0.1.0].freeze
+
+  def index
+    return unless authorize_project!("experiments:read")
+
+    scope = project_manifests
+    scope = scope.where(experiments_plans: { public_id: params[:plan_id] }) if params[:plan_id].present?
+    manifests, pagination = paginate(scope.order(:id))
+    render json: { manifests: manifests.map { |manifest| manifest_json(manifest) }, pagination: pagination }
+  end
+
   def show
     return unless authorize_project!("experiments:read")
 
     manifest = project_manifests.find(params[:manifest_id])
-    render json: { manifest: manifest.slice(:id, :revision, :schema_version, :canonicalization, :content, :content_sha256, :state, :accepted_at) }
+    render json: { manifest: manifest_json(manifest, content: true) }
+  end
+
+  def create
+    return unless authorize_project!("experiments:write")
+
+    schema_version = params.require(:schema_version)
+    unless SUPPORTED_SCHEMA_VERSIONS.include?(schema_version)
+      return render json: { error: "unsupported_schema_version", supported: SUPPORTED_SCHEMA_VERSIONS },
+        status: :unprocessable_entity
+    end
+
+    plan = project_plans.find_by!(public_id: params.require(:plan_id))
+    content = params.require(:content).permit!.to_h
+    digest = Digest::SHA256.hexdigest(JSON.generate(content, rfc8785: true))
+
+    created = false
+    manifest = plan.with_lock do
+      plan.manifests.find_by(content_sha256: digest, state: "draft") || begin
+        created = true
+        plan.manifests.create!(revision: plan.manifests.maximum(:revision).to_i + 1,
+          schema_version: schema_version, content: content)
+      end
+    end
+
+    if created
+      AuditEvent.record!(actor: Current.user, project: current_project, action: "manifest:create",
+        outcome: "allowed", resource: manifest, ip_address: request.remote_ip)
+    end
+    render json: { manifest: manifest_json(manifest) }, status: created ? :created : :ok
+  rescue JSON::GeneratorError
+    render json: { error: "invalid_record", details: [ "content must be canonicalizable JSON" ] },
+      status: :unprocessable_entity
+  end
+
+  def accept
+    return unless authorize_project!("experiments:write")
+
+    manifest = project_manifests.find(params[:manifest_id])
+    return render json: { manifest: manifest_json(manifest) }, status: :ok if manifest.state == "accepted"
+
+    manifest.accept!
+    AuditEvent.record!(actor: Current.user, project: current_project, action: "manifest:accept",
+      outcome: "allowed", resource: manifest, ip_address: request.remote_ip)
+    render json: { manifest: manifest_json(manifest) }
   end
 
   def update
@@ -11,12 +66,25 @@ class Api::ManifestsController < Api::BaseController
 
     manifest = project_manifests.find(params[:manifest_id])
     manifest.update!(params.permit(:schema_version, content: {}).to_h)
-    AuditEvent.record!(actor: Current.user, project: current_project, action: "manifest:update", outcome: "allowed", resource: manifest, ip_address: request.remote_ip)
-    render json: { manifest: manifest.slice(:id, :content_sha256, :state) }
+    AuditEvent.record!(actor: Current.user, project: current_project, action: "manifest:update",
+      outcome: "allowed", resource: manifest, ip_address: request.remote_ip)
+    render json: { manifest: manifest_json(manifest) }
   end
 
   private
+    def project_plans
+      Experiments::Plan.where(project_id: current_project.id)
+    end
+
     def project_manifests
       Experiments::Manifest.joins(:plan).where(experiments_plans: { project_id: current_project.id })
+    end
+
+    def manifest_json(manifest, content: false)
+      json = { id: manifest.id, plan_id: manifest.plan.public_id, revision: manifest.revision,
+        schema_version: manifest.schema_version, canonicalization: manifest.canonicalization,
+        content_sha256: manifest.content_sha256, state: manifest.state, accepted_at: manifest.accepted_at }
+      json[:content] = manifest.content if content
+      json
     end
 end
