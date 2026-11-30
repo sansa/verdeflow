@@ -12,6 +12,10 @@ Start with [Project status](PROJECT_STATUS.md) for the current implementation, a
 
 - [Security architecture](SECURITY_ARCHITECTURE.md) — proposed identity, authorization, run grants, isolation, evidence protection, and verification requirements for the new system.
 
+## Measurement contract
+
+- [Measurement protocol v0.1](protocol/MEASUREMENT_PROTOCOL.md) — capability vocabulary, canonical sample stream, energy derivation, and validity rules. Machine-readable schemas and worked traces are in [`schemas/v0.1/`](../schemas/v0.1/).
+
 ## Current implementation design
 
 - [Experiment persistence model](design/EXPERIMENT_PERSISTENCE.md) — versioned manifests, runs, and execution attempts.

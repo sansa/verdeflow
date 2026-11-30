@@ -22,15 +22,16 @@ Updated: 2026-11-30. This file is the tool-neutral handoff for contributors and 
 
 Current checks: database migration applied locally; 19 Rails tests pass; Packwerk validation, dependency checks, and boundary fixture pass; Zeitwerk eager-load check passes; RuboCop reports no offenses. Rerun these checks after material changes.
 
-## Design captured, not yet implemented
+## Measurement contract (in progress)
 
-- [Manifest and instrument model](design/MANIFEST_AND_INSTRUMENT_MODEL.md) ([#45](https://github.com/sansa/verdeflow/issues/45)) records the stable-spine + typed plugin payload manifest structure, capability descriptors, and the manifest/canonical-sample/result schema separation. It frames issues #3, #4, #22, and #33 and reconciles with the implemented persistence. It is a design document; no schema or code is implemented from it yet.
+- [Measurement protocol v0.1](protocol/MEASUREMENT_PROTOCOL.md) ([#3](https://github.com/sansa/verdeflow/issues/3)) defines the capability vocabulary, the canonical sample stream, energy-derivation rules, idle-baseline and denominator rules, and validity/coverage semantics, formalizing lab spec §10. Machine-readable schemas (`capability_descriptor`, `canonical_sample`, `result`) and four worked traces are in [`schemas/v0.1/`](../schemas/v0.1/); all examples validate and the schemas reject protocol violations (`schemas/v0.1/validate_examples.py`). This is a proposed contract, not yet a stable interface; no application code consumes it yet.
+- [Manifest and instrument model](design/MANIFEST_AND_INSTRUMENT_MODEL.md) ([#45](https://github.com/sansa/verdeflow/issues/45)) records the stable-spine + typed plugin payload manifest structure that the manifest schema (#4) will build on, reconciled with the implemented persistence.
 
 ## Next work
 
 Contract first. The measurement contract gates all milestone-2 implementation.
 
-1. Define the v0.1 measurement protocol (#3) and the versioned manifest and run schemas (#4) to the manifest-and-instrument model above, exercised against a software estimator and a hardware meter. No submission API, agent, or collector implementation starts before #3 and #4 are merged.
+1. Define the versioned manifest and run schemas (#4) to the manifest-and-instrument model, building on the v0.1 protocol vocabulary and canonical/result schemas above. No submission API, agent, or collector implementation starts before #3 and #4 are merged.
 2. Define and implement the manifest/submission API and validation (#21) against the agreed contract in its own issue and branch.
 3. Build the instrument registry (#22), machine identity, attempt grants, agent communication, collectors, and React UI in issue-sized slices. Keep development and production deployment instructions aligned with each component.
 

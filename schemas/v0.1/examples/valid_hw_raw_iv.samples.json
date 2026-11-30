@@ -1,0 +1,32 @@
+{
+  "schema_version": "0.1.0",
+  "stream": {
+    "measurement_class": "hardware_measured",
+    "observable": "raw_current_voltage",
+    "boundary": "dc_rail",
+    "clock": { "source": "device_monotonic", "alignable": true },
+    "t0_utc": "2026-11-30T10:00:00Z",
+    "source": {
+      "instrument_id": "reg:instrument/example-dc",
+      "channel_ref": "reg:channel/example-dc-1",
+      "adapter": "example-dc-adapter",
+      "adapter_version": "0.1.0"
+    },
+    "channels": [
+      { "id": "ch_i", "quantity": "current", "unit": "A" },
+      { "id": "ch_v", "quantity": "voltage", "unit": "V" }
+    ]
+  },
+  "samples": [
+    { "t": 0, "channel": "ch_v", "quantity": "voltage", "value": 5.0, "unit": "V", "quality": "ok" },
+    { "t": 0, "channel": "ch_i", "quantity": "current", "value": 1.0, "unit": "A", "quality": "ok" },
+    { "t": 1, "channel": "ch_v", "quantity": "voltage", "value": 5.0, "unit": "V", "quality": "ok" },
+    { "t": 1, "channel": "ch_i", "quantity": "current", "value": 1.0, "unit": "A", "quality": "ok" },
+    { "t": 2, "channel": "ch_v", "quantity": "voltage", "value": 5.0, "unit": "V", "quality": "ok" },
+    { "t": 2, "channel": "ch_i", "quantity": "current", "value": 2.0, "unit": "A", "quality": "ok" },
+    { "t": 3, "channel": "ch_v", "quantity": "voltage", "value": 5.0, "unit": "V", "quality": "ok" },
+    { "t": 3, "channel": "ch_i", "quantity": "current", "value": 2.0, "unit": "A", "quality": "ok" },
+    { "t": 4, "channel": "ch_v", "quantity": "voltage", "value": 5.0, "unit": "V", "quality": "ok" },
+    { "t": 4, "channel": "ch_i", "quantity": "current", "value": 1.0, "unit": "A", "quality": "ok" }
+  ]
+}

@@ -1,0 +1,81 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://verdeflow.org/schemas/v0.1/capability_descriptor.schema.json",
+  "title": "VerdeFlow instrument capability descriptor v0.1",
+  "description": "Capabilities an instrument channel declares when commissioned into the registry. Core and analysis dispatch on these, never on instrument identity. See doc/protocol/MEASUREMENT_PROTOCOL.md section 2.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["measurement_class", "observable", "boundary", "clock", "channels"],
+  "properties": {
+    "measurement_class": {
+      "description": "Trust class of the energy figure. A non-hardware class must never be presented as a physical measurement.",
+      "enum": ["hardware_measured", "software_estimated", "simulated", "imported"]
+    },
+    "observable": {
+      "description": "What the instrument natively produces; determines energy derivation.",
+      "enum": ["raw_current_voltage", "power", "energy_counter"]
+    },
+    "boundary": {
+      "description": "Physical or logical scope the energy covers. Boundaries are not additive.",
+      "enum": ["ac_wall", "dc_rail", "component_rapl", "gpu_telemetry", "process_estimate", "other"]
+    },
+    "boundary_detail": {
+      "type": "string",
+      "description": "Required free-text description when boundary is 'other'; optional commissioning note otherwise."
+    },
+    "native_rate_hz": {
+      "description": "Nominal native sample rate in hertz. Null when the source is a cumulative counter or final file with no fixed rate.",
+      "type": ["number", "null"],
+      "exclusiveMinimum": 0
+    },
+    "clock": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source", "alignable"],
+      "properties": {
+        "source": { "enum": ["device_monotonic", "host_utc", "ntp_disciplined"] },
+        "alignable": {
+          "type": "boolean",
+          "description": "Whether this stream can be aligned to the run reference clock. If false, alignment is never assumed."
+        }
+      }
+    },
+    "channels": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "quantity", "unit"],
+        "properties": {
+          "id": { "type": "string", "description": "Stable channel identifier, unique within the instrument." },
+          "quantity": { "enum": ["current", "voltage", "power", "energy"] },
+          "unit": { "enum": ["A", "V", "W", "J", "Wh", "mA", "mV", "mW"] }
+        }
+      }
+    },
+    "counter": {
+      "type": "object",
+      "description": "Present only when observable is energy_counter. Declares reset/wrap handling.",
+      "additionalProperties": false,
+      "properties": {
+        "wrap_modulus": { "type": ["number", "null"], "exclusiveMinimum": 0 },
+        "reset_tolerance": { "type": "number", "minimum": 0 }
+      }
+    },
+    "accuracy_class": {
+      "type": ["string", "null"],
+      "description": "Declared instrument accuracy/uncertainty class if known; null when unknown. Unknown is never recorded as zero uncertainty."
+    }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "boundary": { "const": "other" } } },
+      "then": { "required": ["boundary_detail"] }
+    },
+    {
+      "if": { "properties": { "observable": { "const": "energy_counter" } } },
+      "then": { "required": ["counter"] }
+    }
+  ]
+}

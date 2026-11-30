@@ -1,0 +1,39 @@
+{
+  "schema_version": "0.1.0",
+  "protocol_version": "v0.1",
+  "measurement_outcome": "partial",
+  "measurement_class": "hardware_measured",
+  "observable": "power",
+  "boundary": "ac_wall",
+  "window": {
+    "start_utc": "2026-11-30T11:30:00Z",
+    "end_utc": "2026-11-30T11:30:04Z",
+    "duration_s": 4
+  },
+  "gross_energy_j": 40.0,
+  "mean_power_w": null,
+  "coverage": { "known": true, "fraction": 0.5 },
+  "quality_flags": ["suspect_span"],
+  "derivation": { "method": "trapezoid_over_timestamps", "method_version": "0.1.0" },
+  "provenance": {
+    "run_id": "run-example-0003",
+    "attempt_id": "attempt-1",
+    "raw_artifact_digests": ["sha256:0000000000000000000000000000000000000000000000000000000000000021"],
+    "canonical_artifact_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000022",
+    "adapter": "example-ac-adapter",
+    "adapter_version": "0.1.0",
+    "canonical_sample_schema_version": "0.1.0",
+    "analysis_method": "energy-v0.1",
+    "analysis_version": "0.1.0",
+    "capability_descriptor": {
+      "measurement_class": "hardware_measured",
+      "observable": "power",
+      "boundary": "ac_wall",
+      "native_rate_hz": 1,
+      "clock": { "source": "ntp_disciplined", "alignable": true },
+      "channels": [
+        { "id": "ch_p", "quantity": "power", "unit": "W" }
+      ]
+    }
+  }
+}
