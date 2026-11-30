@@ -380,6 +380,49 @@ ALTER SEQUENCE public.projects_id_seq OWNED BY public.projects.id;
 
 
 --
+-- Name: resources_attempt_grants; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.resources_attempt_grants (
+    id bigint NOT NULL,
+    lease_id bigint NOT NULL,
+    machine_identity character varying NOT NULL,
+    role character varying NOT NULL,
+    attempt_ref character varying NOT NULL,
+    resource_refs jsonb DEFAULT '[]'::jsonb NOT NULL,
+    operations jsonb DEFAULT '[]'::jsonb NOT NULL,
+    token_digest character varying NOT NULL,
+    expires_at timestamp(6) without time zone NOT NULL,
+    state character varying DEFAULT 'active'::character varying NOT NULL,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL,
+    CONSTRAINT resources_attempt_grants_operations_array CHECK ((jsonb_typeof(operations) = 'array'::text)),
+    CONSTRAINT resources_attempt_grants_refs_array CHECK ((jsonb_typeof(resource_refs) = 'array'::text)),
+    CONSTRAINT resources_attempt_grants_role_valid CHECK (((role)::text = ANY ((ARRAY['target'::character varying, 'load_generator'::character varying, 'collector'::character varying, 'control'::character varying])::text[]))),
+    CONSTRAINT resources_attempt_grants_state_valid CHECK (((state)::text = ANY ((ARRAY['active'::character varying, 'revoked'::character varying])::text[])))
+);
+
+
+--
+-- Name: resources_attempt_grants_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.resources_attempt_grants_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: resources_attempt_grants_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.resources_attempt_grants_id_seq OWNED BY public.resources_attempt_grants.id;
+
+
+--
 -- Name: resources_channel_revisions; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -532,6 +575,46 @@ ALTER SEQUENCE public.resources_instruments_id_seq OWNED BY public.resources_ins
 
 
 --
+-- Name: resources_leases; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.resources_leases (
+    id bigint NOT NULL,
+    reservation_id bigint NOT NULL,
+    fencing_token integer NOT NULL,
+    state character varying DEFAULT 'active'::character varying NOT NULL,
+    expires_at timestamp(6) without time zone NOT NULL,
+    heartbeat_at timestamp(6) without time zone,
+    recovery_outcome character varying,
+    recovered_at timestamp(6) without time zone,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL,
+    CONSTRAINT resources_leases_fencing_positive CHECK ((fencing_token > 0)),
+    CONSTRAINT resources_leases_recovery_outcome_valid CHECK (((recovery_outcome IS NULL) OR ((recovery_outcome)::text = ANY ((ARRAY['released'::character varying, 'quarantined'::character varying])::text[])))),
+    CONSTRAINT resources_leases_state_valid CHECK (((state)::text = ANY ((ARRAY['active'::character varying, 'expired'::character varying, 'released'::character varying])::text[])))
+);
+
+
+--
+-- Name: resources_leases_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.resources_leases_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: resources_leases_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.resources_leases_id_seq OWNED BY public.resources_leases.id;
+
+
+--
 -- Name: resources_reservations; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -543,7 +626,7 @@ CREATE TABLE public.resources_reservations (
     project_id bigint,
     created_at timestamp(6) without time zone NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL,
-    CONSTRAINT resources_reservations_state_valid CHECK (((state)::text = ANY ((ARRAY['active'::character varying, 'released'::character varying])::text[])))
+    CONSTRAINT resources_reservations_state_valid CHECK (((state)::text = ANY ((ARRAY['active'::character varying, 'released'::character varying, 'quarantined'::character varying])::text[])))
 );
 
 
@@ -740,6 +823,13 @@ ALTER TABLE ONLY public.projects ALTER COLUMN id SET DEFAULT nextval('public.pro
 
 
 --
+-- Name: resources_attempt_grants id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.resources_attempt_grants ALTER COLUMN id SET DEFAULT nextval('public.resources_attempt_grants_id_seq'::regclass);
+
+
+--
 -- Name: resources_channel_revisions id; Type: DEFAULT; Schema: public; Owner: -
 --
 
@@ -765,6 +855,13 @@ ALTER TABLE ONLY public.resources_hosts ALTER COLUMN id SET DEFAULT nextval('pub
 --
 
 ALTER TABLE ONLY public.resources_instruments ALTER COLUMN id SET DEFAULT nextval('public.resources_instruments_id_seq'::regclass);
+
+
+--
+-- Name: resources_leases id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.resources_leases ALTER COLUMN id SET DEFAULT nextval('public.resources_leases_id_seq'::regclass);
 
 
 --
@@ -876,6 +973,14 @@ ALTER TABLE ONLY public.projects
 
 
 --
+-- Name: resources_attempt_grants resources_attempt_grants_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.resources_attempt_grants
+    ADD CONSTRAINT resources_attempt_grants_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: resources_channel_revisions resources_channel_revisions_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -905,6 +1010,14 @@ ALTER TABLE ONLY public.resources_hosts
 
 ALTER TABLE ONLY public.resources_instruments
     ADD CONSTRAINT resources_instruments_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: resources_leases resources_leases_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.resources_leases
+    ADD CONSTRAINT resources_leases_pkey PRIMARY KEY (id);
 
 
 --
@@ -1109,6 +1222,20 @@ CREATE UNIQUE INDEX index_projects_on_public_id ON public.projects USING btree (
 
 
 --
+-- Name: index_resources_attempt_grants_on_lease_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_resources_attempt_grants_on_lease_id ON public.resources_attempt_grants USING btree (lease_id);
+
+
+--
+-- Name: index_resources_attempt_grants_on_token_digest; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_resources_attempt_grants_on_token_digest ON public.resources_attempt_grants USING btree (token_digest);
+
+
+--
 -- Name: index_resources_channel_revisions_on_channel_id; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -1155,6 +1282,20 @@ CREATE INDEX index_resources_instruments_on_host_id ON public.resources_instrume
 --
 
 CREATE UNIQUE INDEX index_resources_instruments_on_resource_id ON public.resources_instruments USING btree (resource_id);
+
+
+--
+-- Name: index_resources_leases_on_reservation_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_resources_leases_on_reservation_id ON public.resources_leases USING btree (reservation_id);
+
+
+--
+-- Name: index_resources_leases_on_reservation_id_and_fencing_token; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_resources_leases_on_reservation_id_and_fencing_token ON public.resources_leases USING btree (reservation_id, fencing_token);
 
 
 --
@@ -1256,6 +1397,22 @@ ALTER TABLE ONLY public.experiments_runs
 
 
 --
+-- Name: resources_attempt_grants fk_rails_64ebfcbdc8; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.resources_attempt_grants
+    ADD CONSTRAINT fk_rails_64ebfcbdc8 FOREIGN KEY (lease_id) REFERENCES public.resources_leases(id);
+
+
+--
+-- Name: resources_leases fk_rails_65614f224a; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.resources_leases
+    ADD CONSTRAINT fk_rails_65614f224a FOREIGN KEY (reservation_id) REFERENCES public.resources_reservations(id);
+
+
+--
 -- Name: sessions fk_rails_758836b4f0; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -1342,6 +1499,9 @@ ALTER TABLE ONLY public.audit_events
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261201090009'),
+('20261201090008'),
+('20261201090007'),
 ('20261201090006'),
 ('20261201090005'),
 ('20261201090004'),

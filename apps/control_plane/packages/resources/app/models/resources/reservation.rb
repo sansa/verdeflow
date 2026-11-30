@@ -20,15 +20,35 @@ class Resources::Reservation < Resources::Record
     end
   end
 
-  STATES = %w[active released].freeze
+  STATES = %w[active released quarantined].freeze
   CHANNEL_REF = %r{\Areg:channel/}
   HOST_REF = %r{\Areg:host/}
 
   belongs_to :project, optional: true
   has_many :claims, class_name: "Resources::ResourceClaim", foreign_key: :reservation_id,
     inverse_of: :reservation, dependent: :destroy
+  has_many :leases, class_name: "Resources::Lease", foreign_key: :reservation_id,
+    inverse_of: :reservation, dependent: :destroy
 
   validates :state, inclusion: { in: STATES }
+
+  # Acquires a fresh lease with a monotonically higher fencing token, superseding
+  # any prior active lease so an earlier holder is fenced out.
+  def acquire_lease!(ttl:)
+    with_lock do
+      leases.where(state: "active").update_all(state: "expired")
+      leases.create!(fencing_token: leases.maximum(:fencing_token).to_i + 1,
+        expires_at: Time.current + ttl, state: "active")
+    end
+  end
+
+  def current_lease
+    leases.where(state: "active").order(fencing_token: :desc).first
+  end
+
+  def quarantine!
+    with_lock { update!(state: "quarantined") }
+  end
 
   # Atomically reserves every resource in resource_refs, or nothing. If any
   # resource is unavailable or already held, the whole reservation rolls back and

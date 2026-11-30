@@ -46,11 +46,18 @@ Experiment submission and inspection API (issue #21): project-scoped JSON endpoi
 
 Checks (2026-12-01): `RAILS_ENV=test bin/rails test` — 43 runs, 150 assertions, 0 failures (6 added in `test/models/resources/`, including a non-transactional concurrency test with two connections contending for the same resource where exactly one wins). Packwerk validate + check, boundary fixture, Zeitwerk, and RuboCop all pass. Two migrations add `resources_reservations` and `resources_resource_claims`.
 
+## Fenced leases and attempt grants (issue #24)
+
+Over a reservation, `acquire_lease!` issues a `Resources::Lease` with a monotonically increasing `fencing_token`, superseding any prior active lease (`renew!` extends expiry via heartbeat). `Resources::AttemptGrant` is an opaque secret (`vfgrant_…`, only its SHA-256 digest stored) bound to machine identity, role, attempt ref, permitted resources, permitted operations, and expiry. `AttemptGrant.authorize!(secret:, machine_identity:, operation:, resource_ref:)` enforces all of those plus lease fencing (`Lease#fenced?` — superseded, expired, or non-active), raising a specific error (`Unknown`/`Revoked`/`Expired`/`WrongMachine`/`NotPermitted`/`Fenced`) and never mutating state. `Resources::LeaseReconciler.run!` treats an expired-but-unreleased lease as uncertain: it revokes outstanding grants, quarantines the reservation, and records the recovery outcome on the lease with an audit event.
+
+Checks (2026-12-01): `RAILS_ENV=test bin/rails test` — 48 runs, 174 assertions, 0 failures (5 added in `test/models/resources/lease_and_grant_test.rb` covering fencing monotonicity, hash-only storage, each refusal reason incl. a replayed/fenced grant, and reconciler quarantine + outcome). Packwerk validate + check, boundary fixture, Zeitwerk, and RuboCop all pass. Three migrations add `resources_leases`, `resources_attempt_grants`, and the `quarantined` reservation state.
+
+Machine identity here is an opaque string; certificate enrollment that binds it to a real mTLS identity is #35.
+
 ## Next work
 
-1. Add fenced leases / attempt grants over reservations (#24): lease expiry, fencing tokens, heartbeats, and recovery/quarantine, so a lost lease cannot let a stale participant act. Attach reservation ownership and audit to a run/attempt at the orchestration layer.
-2. Reconcile `Experiments::Manifest` JSONB validation with `manifest.schema.json` (full two-layer validation on submission, incl. the `canonicalization` casing: model column `RFC8785` vs document field `rfc8785`), resolving manifest instrument `resource_id`s through `Resources::Registry` and reserving them via `Resources::Reservation` so uncommissioned or contended references are rejected at submission/scheduling.
-3. Machine identity, agent communication, collectors, and React UI in issue-sized slices. Agents (#25) and collectors (#27/#33) capture the observed environment fingerprint per the schema. Keep development and production deployment instructions aligned with each component.
+1. Reconcile `Experiments::Manifest` JSONB validation with `manifest.schema.json` (full two-layer validation on submission, incl. the `canonicalization` casing: model column `RFC8785` vs document field `rfc8785`), resolving manifest instrument `resource_id`s through `Resources::Registry` and reserving them via `Resources::Reservation`, then issuing leases/grants, so a run/attempt is bound to reserved, fenced resources end to end.
+2. Machine enrollment + mTLS (#35) to bind grant `machine_identity` to a real certificate identity; then agent communication (#25/#26), collectors (#27/#33), and React UI in issue-sized slices. Agents and collectors capture the observed environment fingerprint per the schema. Keep development and production deployment instructions aligned with each component.
 
 ## How to resume safely
 
