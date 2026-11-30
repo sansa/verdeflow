@@ -6,6 +6,10 @@ This folder contains current contributor guidance and documents from the earlier
 
 - [GitHub work-start convention](contributing/GITHUB_WORKFLOW.md) — issues, labels, risk notes, and branch names for contributors and coding agents.
 
+## Security design
+
+- [Security architecture](SECURITY_ARCHITECTURE.md) — proposed identity, authorization, run grants, isolation, evidence protection, and verification requirements for the new system.
+
 The prototype, design, and research documents below are reference material. The prototype setup commands and code links refer to `verdeflow-old` and do not describe a working implementation in this repository. The lab specification describes intended behavior; the alignment review records what was found in the old codebase.
 
 ## Research and measurement
