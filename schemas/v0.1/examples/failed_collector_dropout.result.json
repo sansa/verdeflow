@@ -1,0 +1,39 @@
+{
+  "schema_version": "0.1.0",
+  "protocol_version": "v0.1",
+  "measurement_outcome": "failed",
+  "measurement_class": "hardware_measured",
+  "observable": "raw_current_voltage",
+  "boundary": "dc_rail",
+  "window": {
+    "start_utc": "2026-11-30T12:00:00Z",
+    "end_utc": "2026-11-30T12:00:04Z",
+    "duration_s": 4
+  },
+  "gross_energy_j": null,
+  "mean_power_w": null,
+  "coverage": { "known": false, "fraction": null },
+  "quality_flags": ["clock_unaligned"],
+  "provenance": {
+    "run_id": "run-example-0004",
+    "attempt_id": "attempt-1",
+    "raw_artifact_digests": ["sha256:0000000000000000000000000000000000000000000000000000000000000031"],
+    "canonical_artifact_digest": null,
+    "adapter": "example-dc-adapter",
+    "adapter_version": "0.1.0",
+    "canonical_sample_schema_version": "0.1.0",
+    "analysis_method": "energy-v0.1",
+    "analysis_version": "0.1.0",
+    "capability_descriptor": {
+      "measurement_class": "hardware_measured",
+      "observable": "raw_current_voltage",
+      "boundary": "dc_rail",
+      "native_rate_hz": 1,
+      "clock": { "source": "device_monotonic", "alignable": true },
+      "channels": [
+        { "id": "ch_i", "quantity": "current", "unit": "A" },
+        { "id": "ch_v", "quantity": "voltage", "unit": "V" }
+      ]
+    }
+  }
+}

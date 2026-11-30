@@ -1,0 +1,40 @@
+{
+  "schema_version": "0.1.0",
+  "protocol_version": "v0.1",
+  "measurement_outcome": "valid",
+  "measurement_class": "software_estimated",
+  "observable": "power",
+  "boundary": "process_estimate",
+  "window": {
+    "start_utc": "2026-11-30T11:00:00Z",
+    "end_utc": "2026-11-30T11:00:02Z",
+    "duration_s": 2
+  },
+  "gross_energy_j": 20.0,
+  "mean_power_w": 10.0,
+  "coverage": { "known": true, "fraction": 1.0 },
+  "quality_flags": [],
+  "derivation": { "method": "trapezoid_over_timestamps", "method_version": "0.1.0" },
+  "provenance": {
+    "run_id": "run-example-0002",
+    "attempt_id": "attempt-1",
+    "raw_artifact_digests": ["sha256:0000000000000000000000000000000000000000000000000000000000000011"],
+    "canonical_artifact_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000012",
+    "adapter": "example-rapl-adapter",
+    "adapter_version": "0.1.0",
+    "canonical_sample_schema_version": "0.1.0",
+    "analysis_method": "energy-v0.1",
+    "analysis_version": "0.1.0",
+    "capability_descriptor": {
+      "measurement_class": "software_estimated",
+      "observable": "power",
+      "boundary": "process_estimate",
+      "native_rate_hz": 1,
+      "clock": { "source": "host_utc", "alignable": true },
+      "channels": [
+        { "id": "ch_p", "quantity": "power", "unit": "W" }
+      ],
+      "accuracy_class": null
+    }
+  }
+}

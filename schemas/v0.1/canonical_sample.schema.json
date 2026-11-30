@@ -1,0 +1,86 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://verdeflow.org/schemas/v0.1/canonical_sample.schema.json",
+  "title": "VerdeFlow canonical sample stream v0.1",
+  "description": "Instrument-independent normalized form every collector adapter emits and all analysis consumes. The physical encoding is columnar (Parquet); this schema defines the equivalent logical document and is used for examples and validation. See doc/protocol/MEASUREMENT_PROTOCOL.md sections 3-5.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "stream", "samples"],
+  "properties": {
+    "schema_version": { "const": "0.1.0" },
+    "stream": {
+      "type": "object",
+      "description": "Stream-level metadata (file-level in the Parquet encoding), not repeated per sample.",
+      "additionalProperties": false,
+      "required": ["measurement_class", "observable", "boundary", "clock", "t0_utc", "channels"],
+      "properties": {
+        "measurement_class": { "enum": ["hardware_measured", "software_estimated", "simulated", "imported"] },
+        "observable": { "enum": ["raw_current_voltage", "power", "energy_counter"] },
+        "boundary": { "enum": ["ac_wall", "dc_rail", "component_rapl", "gpu_telemetry", "process_estimate", "other"] },
+        "clock": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["source", "alignable"],
+          "properties": {
+            "source": { "enum": ["device_monotonic", "host_utc", "ntp_disciplined"] },
+            "alignable": { "type": "boolean" }
+          }
+        },
+        "t0_utc": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Absolute UTC time of the stream origin. Sample t offsets are measured from here on the declared clock."
+        },
+        "source": {
+          "type": "object",
+          "description": "Instrument and adapter provenance for this stream.",
+          "additionalProperties": false,
+          "properties": {
+            "instrument_id": { "type": "string" },
+            "channel_ref": { "type": "string" },
+            "adapter": { "type": "string" },
+            "adapter_version": { "type": "string" }
+          }
+        },
+        "channels": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "quantity", "unit"],
+            "properties": {
+              "id": { "type": "string" },
+              "quantity": { "enum": ["current", "voltage", "power", "energy"] },
+              "unit": { "enum": ["A", "V", "W", "J", "Wh", "mA", "mV", "mW"] }
+            }
+          }
+        }
+      }
+    },
+    "samples": {
+      "type": "array",
+      "description": "Trustworthy and flagged observations. Missing spans are NOT fabricated as rows; they appear as coverage gaps reported in the result.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["t", "channel", "quantity", "value", "unit", "quality"],
+        "properties": {
+          "t": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Seconds since stream t0 on the declared clock. Intervals are taken from actual t values; uniform spacing is never assumed."
+          },
+          "channel": { "type": "string" },
+          "quantity": { "enum": ["current", "voltage", "power", "energy"] },
+          "value": { "type": "number" },
+          "unit": { "enum": ["A", "V", "W", "J", "Wh", "mA", "mV", "mW"] },
+          "quality": {
+            "enum": ["ok", "interpolated", "suspect", "clipped"],
+            "description": "Per-sample quality. Gaps are coverage, not a 'missing' row."
+          }
+        }
+      }
+    }
+  }
+}

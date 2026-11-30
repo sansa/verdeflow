@@ -1,0 +1,145 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://verdeflow.org/schemas/v0.1/result.schema.json",
+  "title": "VerdeFlow measurement result v0.1",
+  "description": "Derived energy result for one measurement series of a run attempt. Carries measurement_class and quality so an estimate is never presented as physical evidence, and retains gross energy and provenance. See doc/protocol/MEASUREMENT_PROTOCOL.md sections 4-6.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "protocol_version",
+    "measurement_outcome",
+    "measurement_class",
+    "observable",
+    "boundary",
+    "window",
+    "coverage",
+    "provenance"
+  ],
+  "properties": {
+    "schema_version": { "const": "0.1.0" },
+    "protocol_version": { "const": "v0.1" },
+    "measurement_outcome": {
+      "enum": ["valid", "partial", "failed"],
+      "description": "Acquisition outcome, distinct from the workload outcome. 'failed' reports no energy."
+    },
+    "measurement_class": { "enum": ["hardware_measured", "software_estimated", "simulated", "imported"] },
+    "observable": { "enum": ["raw_current_voltage", "power", "energy_counter"] },
+    "boundary": { "enum": ["ac_wall", "dc_rail", "component_rapl", "gpu_telemetry", "process_estimate", "other"] },
+    "window": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["start_utc", "end_utc", "duration_s"],
+      "properties": {
+        "start_utc": { "type": "string", "format": "date-time" },
+        "end_utc": { "type": "string", "format": "date-time" },
+        "duration_s": { "type": "number", "exclusiveMinimum": 0 }
+      }
+    },
+    "gross_energy_j": {
+      "type": ["number", "null"],
+      "description": "Gross measured energy in joules over the window. Null and only null when measurement_outcome is 'failed'."
+    },
+    "mean_power_w": {
+      "type": ["number", "null"],
+      "description": "Optional mean power over the window in watts."
+    },
+    "coverage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["known"],
+      "properties": {
+        "known": {
+          "type": "boolean",
+          "description": "False when coverage cannot be determined. Unknown coverage is never reported as full and forces measurement_outcome 'failed'."
+        },
+        "fraction": {
+          "type": ["number", "null"],
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Fraction of the intended window covered by trustworthy samples. Null when known is false."
+        }
+      }
+    },
+    "quality_flags": {
+      "type": "array",
+      "items": { "enum": ["suspect_span", "interpolated", "clipped", "clock_unaligned", "counter_reset", "counter_wrap", "baseline_negative"] },
+      "uniqueItems": true
+    },
+    "derivation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["method", "method_version"],
+      "properties": {
+        "method": { "enum": ["trapezoid_over_timestamps", "counter_delta"] },
+        "method_version": { "type": "string" }
+      }
+    },
+    "baseline": {
+      "type": "object",
+      "description": "Present only for baseline-subtracted results. Gross is retained in gross_energy_j; this records the adjustment.",
+      "additionalProperties": false,
+      "required": ["method", "baseline_run_id", "adjusted_energy_j"],
+      "properties": {
+        "method": { "type": "string" },
+        "baseline_run_id": { "type": "string" },
+        "adjusted_energy_j": {
+          "type": "number",
+          "description": "Gross minus baseline. May be negative; negatives are flagged (baseline_negative), never clipped to zero."
+        }
+      }
+    },
+    "normalized_metrics": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "denominator_name", "denominator_value", "available"],
+        "properties": {
+          "name": { "type": "string" },
+          "denominator_name": { "type": "string" },
+          "denominator_value": { "type": "number" },
+          "value": { "type": ["number", "null"] },
+          "unit": { "type": "string" },
+          "available": {
+            "type": "boolean",
+            "description": "False when the denominator is zero or the window/boundary does not match; value is then null."
+          }
+        }
+      }
+    },
+    "provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["run_id", "attempt_id", "canonical_sample_schema_version", "capability_descriptor"],
+      "properties": {
+        "run_id": { "type": "string" },
+        "attempt_id": { "type": "string" },
+        "raw_artifact_digests": { "type": "array", "items": { "type": "string" } },
+        "canonical_artifact_digest": { "type": ["string", "null"] },
+        "adapter": { "type": "string" },
+        "adapter_version": { "type": "string" },
+        "canonical_sample_schema_version": { "type": "string" },
+        "analysis_method": { "type": "string" },
+        "analysis_version": { "type": "string" },
+        "capability_descriptor": {
+          "description": "The instrument capability descriptor as it was at measurement time.",
+          "$ref": "capability_descriptor.schema.json"
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "description": "A failed measurement reports no energy; a non-failed measurement reports gross energy.",
+      "if": { "properties": { "measurement_outcome": { "const": "failed" } } },
+      "then": { "properties": { "gross_energy_j": { "type": "null" } } },
+      "else": { "properties": { "gross_energy_j": { "type": "number" } }, "required": ["gross_energy_j", "derivation"] }
+    },
+    {
+      "description": "Unknown coverage cannot be a valid or partial measurement.",
+      "if": { "properties": { "coverage": { "properties": { "known": { "const": false } } } } },
+      "then": { "properties": { "measurement_outcome": { "const": "failed" } } }
+    }
+  ]
+}
