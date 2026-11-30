@@ -33,6 +33,19 @@ The request, response, error, and pagination shapes are documented in
 this slice validates the `schema_version` and leaves full JSON Schema validation
 to a later reconciliation step.
 
+## Raw artifacts and object storage
+
+Raw meter and execution evidence is stored in an S3-compatible object store;
+local development runs MinIO from `compose.dev.yml` (console at
+`http://localhost:9001`). An artifact is declared against its run, attempt,
+declared byte size, and SHA-256 checksum (`POST runs/:run_id/artifacts`,
+returning a `storage_key`), then finalized (`POST artifacts/:id/seal`). Sealing
+verifies the delivered size and checksum: a truncated, oversized, or mismatched
+upload is recorded `rejected` and is never usable as evidence
+(`Experiments::Artifact.usable_as_evidence` returns only `sealed` records). The
+control plane owns the record and integrity verdict; wiring the actual
+signed-URL byte transfer through the object store is a follow-up.
+
 The current routes are an initial foundation, not a stable public API contract.
 See the [shared project status](../../doc/PROJECT_STATUS.md) before
 building a client against them.

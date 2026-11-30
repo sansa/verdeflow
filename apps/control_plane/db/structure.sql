@@ -92,7 +92,22 @@ CREATE TABLE public.experiments_artifacts (
     public_id uuid DEFAULT gen_random_uuid() NOT NULL,
     kind character varying NOT NULL,
     created_at timestamp(6) without time zone NOT NULL,
-    updated_at timestamp(6) without time zone NOT NULL
+    updated_at timestamp(6) without time zone NOT NULL,
+    attempt_id bigint,
+    expected_bytes bigint NOT NULL,
+    expected_sha256 character varying(64) NOT NULL,
+    byte_size bigint,
+    sha256 character varying(64),
+    storage_key character varying NOT NULL,
+    measurement_boundary character varying,
+    state character varying DEFAULT 'pending'::character varying NOT NULL,
+    sealed_at timestamp(6) without time zone,
+    rejected_reason character varying,
+    CONSTRAINT artifacts_digest_sha256 CHECK (((sha256 IS NULL) OR ((sha256)::text ~ '^[0-9a-f]{64}$'::text))),
+    CONSTRAINT artifacts_expected_bytes_positive CHECK ((expected_bytes > 0)),
+    CONSTRAINT artifacts_expected_digest_sha256 CHECK (((expected_sha256)::text ~ '^[0-9a-f]{64}$'::text)),
+    CONSTRAINT artifacts_sealed_timestamp CHECK ((((state)::text = 'sealed'::text) = (sealed_at IS NOT NULL))),
+    CONSTRAINT artifacts_state_valid CHECK (((state)::text = ANY ((ARRAY['pending'::character varying, 'sealed'::character varying, 'rejected'::character varying])::text[])))
 );
 
 
@@ -398,8 +413,8 @@ CREATE TABLE public.resources_attempt_grants (
     updated_at timestamp(6) without time zone NOT NULL,
     CONSTRAINT resources_attempt_grants_operations_array CHECK ((jsonb_typeof(operations) = 'array'::text)),
     CONSTRAINT resources_attempt_grants_refs_array CHECK ((jsonb_typeof(resource_refs) = 'array'::text)),
-    CONSTRAINT resources_attempt_grants_role_valid CHECK (((role)::text = ANY ((ARRAY['target'::character varying, 'load_generator'::character varying, 'collector'::character varying, 'control'::character varying])::text[]))),
-    CONSTRAINT resources_attempt_grants_state_valid CHECK (((state)::text = ANY ((ARRAY['active'::character varying, 'revoked'::character varying])::text[])))
+    CONSTRAINT resources_attempt_grants_role_valid CHECK (((role)::text = ANY (ARRAY[('target'::character varying)::text, ('load_generator'::character varying)::text, ('collector'::character varying)::text, ('control'::character varying)::text]))),
+    CONSTRAINT resources_attempt_grants_state_valid CHECK (((state)::text = ANY (ARRAY[('active'::character varying)::text, ('revoked'::character varying)::text])))
 );
 
 
@@ -590,8 +605,8 @@ CREATE TABLE public.resources_leases (
     created_at timestamp(6) without time zone NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL,
     CONSTRAINT resources_leases_fencing_positive CHECK ((fencing_token > 0)),
-    CONSTRAINT resources_leases_recovery_outcome_valid CHECK (((recovery_outcome IS NULL) OR ((recovery_outcome)::text = ANY ((ARRAY['released'::character varying, 'quarantined'::character varying])::text[])))),
-    CONSTRAINT resources_leases_state_valid CHECK (((state)::text = ANY ((ARRAY['active'::character varying, 'expired'::character varying, 'released'::character varying])::text[])))
+    CONSTRAINT resources_leases_recovery_outcome_valid CHECK (((recovery_outcome IS NULL) OR ((recovery_outcome)::text = ANY (ARRAY[('released'::character varying)::text, ('quarantined'::character varying)::text])))),
+    CONSTRAINT resources_leases_state_valid CHECK (((state)::text = ANY (ARRAY[('active'::character varying)::text, ('expired'::character varying)::text, ('released'::character varying)::text])))
 );
 
 
@@ -626,7 +641,7 @@ CREATE TABLE public.resources_reservations (
     project_id bigint,
     created_at timestamp(6) without time zone NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL,
-    CONSTRAINT resources_reservations_state_valid CHECK (((state)::text = ANY ((ARRAY['active'::character varying, 'released'::character varying, 'quarantined'::character varying])::text[])))
+    CONSTRAINT resources_reservations_state_valid CHECK (((state)::text = ANY (ARRAY[('active'::character varying)::text, ('released'::character varying)::text, ('quarantined'::character varying)::text])))
 );
 
 
@@ -1089,6 +1104,13 @@ CREATE INDEX index_audit_events_on_project_id_and_created_at ON public.audit_eve
 
 
 --
+-- Name: index_experiments_artifacts_on_attempt_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_experiments_artifacts_on_attempt_id ON public.experiments_artifacts USING btree (attempt_id);
+
+
+--
 -- Name: index_experiments_artifacts_on_public_id; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -1100,6 +1122,13 @@ CREATE UNIQUE INDEX index_experiments_artifacts_on_public_id ON public.experimen
 --
 
 CREATE INDEX index_experiments_artifacts_on_run_id ON public.experiments_artifacts USING btree (run_id);
+
+
+--
+-- Name: index_experiments_artifacts_on_storage_key; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_experiments_artifacts_on_storage_key ON public.experiments_artifacts USING btree (storage_key);
 
 
 --
@@ -1445,6 +1474,14 @@ ALTER TABLE ONLY public.memberships
 
 
 --
+-- Name: experiments_artifacts fk_rails_a64bade71d; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.experiments_artifacts
+    ADD CONSTRAINT fk_rails_a64bade71d FOREIGN KEY (attempt_id) REFERENCES public.experiments_attempts(id);
+
+
+--
 -- Name: resources_channels fk_rails_a797027345; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -1499,6 +1536,7 @@ ALTER TABLE ONLY public.audit_events
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261201090010'),
 ('20261201090009'),
 ('20261201090008'),
 ('20261201090007'),
