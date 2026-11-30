@@ -7,7 +7,9 @@ API routes are tracked in later issues.
 
 ## Local setup
 
-Install Ruby 3.3.5 through rbenv, Bundler, and Docker Compose. From the
+Install Ruby 3.3.5 through rbenv, Bundler, Docker Compose, and PostgreSQL 16
+client tools (`pg_dump` and `psql`) on your host. The SQL schema preserves the
+accepted-manifest database trigger. From the
 repository root, start the development PostgreSQL 16 container and wait for
 its health check:
 
@@ -23,6 +25,8 @@ or set `VERDEFLOW_DEV_DB_PASSWORD` before starting Compose and set
 cd apps/control_plane
 rbenv local 3.3.5
 bundle install
+# On macOS with Homebrew PostgreSQL 16, put its client tools on PATH:
+export PATH="$(brew --prefix postgresql@16)/bin:$PATH"
 export PGHOST=127.0.0.1 PGPORT=55432 PGUSER=verdeflow PGPASSWORD=verdeflow_dev
 bin/rails db:prepare
 bin/rails server
@@ -47,7 +51,8 @@ Kubernetes work is listed in [`deploy/kubernetes/README.md`](../../deploy/kubern
 bin/packwerk validate
 bin/packwerk check
 script/check_packwerk_boundary
-RAILS_ENV=test bin/rails db:prepare test
+RAILS_ENV=test bin/rails db:prepare
+RAILS_ENV=test bin/rails test
 ```
 
 The boundary script creates temporary fixture constants, confirms Packwerk

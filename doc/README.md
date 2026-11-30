@@ -10,6 +10,10 @@ This folder contains current contributor guidance and documents from the earlier
 
 - [Security architecture](SECURITY_ARCHITECTURE.md) — proposed identity, authorization, run grants, isolation, evidence protection, and verification requirements for the new system.
 
+## Current implementation design
+
+- [Experiment persistence model](design/EXPERIMENT_PERSISTENCE.md) — versioned manifests, runs, and execution attempts.
+
 The prototype, design, and research documents below are reference material. The prototype setup commands and code links refer to `verdeflow-old` and do not describe a working implementation in this repository. The lab specification describes intended behavior; the alignment review records what was found in the old codebase.
 
 ## Research and measurement

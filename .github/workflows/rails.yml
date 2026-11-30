@@ -59,4 +59,5 @@ jobs:
       - run: bin/packwerk validate
       - run: bin/packwerk check
       - run: script/check_packwerk_boundary
-      - run: bin/rails db:prepare test
+      - run: bin/rails db:prepare
+      - run: bin/rails test
