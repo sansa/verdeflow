@@ -16,17 +16,16 @@ Updated: 2026-11-30. This file is the tool-neutral handoff for contributors and 
 - Experiment plan, immutable accepted manifest, run, and attempt persistence. The accepted-manifest immutability rule exists in the model and PostgreSQL trigger.
 - Apache 2.0 license, research and design documents, security architecture, and issue/branch workflow.
 
-## In progress: issue #20
+## Implemented in issue #20
 
-Branch `feature/20-mb-implement-project-access-control` adds API-only Rails mode, project memberships and role policy, revocable database sessions, scoped personal access tokens, audit events, and project-bound JSON routes. Generated HTML authentication and views have been removed. The branch is not merged; route shapes and client integration are not yet a stable contract.
+Branch `feature/20-mb-implement-project-access-control` and [PR #44](https://github.com/sansa/verdeflow/pull/44) add API-only Rails mode, project memberships and role policy, revocable database sessions, scoped personal access tokens, audit events, and project-bound JSON routes. Generated HTML authentication and views have been removed. Check the PR for merge status. Route shapes and client integration are not yet a stable contract.
 
 Current checks: database migration applied locally; 19 Rails tests pass; Packwerk validation, dependency checks, and boundary fixture pass; Zeitwerk eager-load check passes; RuboCop reports no offenses. Rerun these checks after material changes.
 
 ## Next work
 
-1. Finish issue #20: review security edge cases, run the complete test and style gates, and open a pull request. Merge after review and CI.
-2. Define and implement the manifest API and validation against the agreed experiment contract in its own issue and branch.
-3. Build machine identity, attempt grants, agent communication, collectors, and React UI in issue-sized slices. Keep development and production deployment instructions aligned with each component.
+1. Define and implement the manifest API and validation against the agreed experiment contract in its own issue and branch.
+2. Build machine identity, attempt grants, agent communication, collectors, and React UI in issue-sized slices. Keep development and production deployment instructions aligned with each component.
 
 ## How to resume safely
 

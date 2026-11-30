@@ -5,8 +5,8 @@ public monorepo at `apps/control_plane` and uses PostgreSQL for its primary
 records and the Solid Cache, Queue, and Cable databases. It runs in API-only
 mode: public controllers inherit from `Api::BaseController < ActionController::API`.
 The React client is a separate future application. Experiment persistence is
-implemented; project authorization and JSON API routes are in progress on issue
-[#20](https://github.com/sansa/verdeflow/issues/20).
+implemented; project authorization and initial JSON API routes were added in
+issue [#20](https://github.com/sansa/verdeflow/issues/20).
 
 ## API shape in the current branch
 
@@ -20,8 +20,8 @@ implemented; project authorization and JSON API routes are in progress on issue
   expiry, and revocation are checked on each request. The secret appears only
   in the creation response.
 
-The current routes are a foundation for issue #20, not a stable public API
-contract. See the [shared project status](../../doc/PROJECT_STATUS.md) before
+The current routes are an initial foundation, not a stable public API contract.
+See the [shared project status](../../doc/PROJECT_STATUS.md) before
 building a client against them.
 
 ## Local setup

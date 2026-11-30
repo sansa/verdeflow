@@ -4,7 +4,7 @@ VerdeFlow is an open source project for measuring and studying the energy use of
 
 ## Status
 
-This repository is the starting point for a redesigned VerdeFlow. The earlier prototype is not part of this public repository. The [Rails control plane](apps/control_plane/README.md) is an API-only Rails application; React is planned as a separate client. Experiment persistence is implemented. Project access control and JSON routes are in progress on [issue #20](https://github.com/sansa/verdeflow/issues/20).
+This repository is the starting point for a redesigned VerdeFlow. The earlier prototype is not part of this public repository. The [Rails control plane](apps/control_plane/README.md) is an API-only Rails application; React is planned as a separate client. Experiment persistence, project access control, and initial JSON routes are implemented through [issue #20](https://github.com/sansa/verdeflow/issues/20). Check [PR #44](https://github.com/sansa/verdeflow/pull/44) for merge status.
 
 For the exact state of the current branch, completed checks, and next work, read [Project status](doc/PROJECT_STATUS.md). This is the shared handoff for human contributors and coding agents.
 
