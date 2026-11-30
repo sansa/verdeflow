@@ -2,7 +2,7 @@ require "test_helper"
 
 class Experiments::ManifestTest < ActiveSupport::TestCase
   setup do
-    @plan = Experiments::Plan.create!(title: "Pi baseline")
+    @plan = Experiments::Plan.create!(title: "Pi baseline", project: Project.create!(name: "Research"))
   end
 
   test "stores the RFC 8785 digest independent of input key order" do

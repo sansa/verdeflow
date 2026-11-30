@@ -2,7 +2,7 @@ require "test_helper"
 
 class Experiments::AttemptTest < ActiveSupport::TestCase
   test "records lifecycle timestamps and rejects invalid transitions" do
-    plan = Experiments::Plan.create!(title: "Pi baseline")
+    plan = Experiments::Plan.create!(title: "Pi baseline", project: Project.create!(name: "Research"))
     manifest = plan.manifests.create!(revision: 1, schema_version: "0.1", content: { "source" => "commit-a" })
     manifest.accept!
     attempt = manifest.start_repetition!(index: 1).start_attempt!

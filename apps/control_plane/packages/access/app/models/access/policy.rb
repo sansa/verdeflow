@@ -1,0 +1,37 @@
+class Access::Policy
+  ROLE_SCOPES = {
+    "viewer" => %w[experiments:read artifacts:read],
+    "researcher" => %w[experiments:read experiments:write artifacts:read],
+    "project_maintainer" => %w[experiments:read experiments:write artifacts:read],
+    "lab_operator" => %w[experiments:read artifacts:read]
+  }.freeze
+
+  def initialize(user, project)
+    @user = user
+    @project = project
+  end
+
+  def permits_scope?(scope)
+    return false unless @user && @project
+    return true if @user.system_admin? && PersonalAccessToken::SCOPES.include?(scope)
+
+    ROLE_SCOPES.fetch(membership&.role, []).include?(scope)
+  end
+
+  def permits_any?(scopes)
+    scopes.any? { |scope| permits_scope?(scope) }
+  end
+
+  def manage_members?
+    @user&.system_admin? || membership&.role == "project_maintainer"
+  end
+
+  def operate_lab?
+    @user&.lab_operator? && membership&.role == "lab_operator"
+  end
+
+  private
+    def membership
+      @membership ||= Membership.find_by(user: @user, project: @project)
+    end
+end

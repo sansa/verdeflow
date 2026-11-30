@@ -10,7 +10,14 @@ module ControlPlane
   class Application < Rails::Application
     # Initialize configuration defaults for originally generated Rails version.
     config.load_defaults 8.1
+    config.api_only = true
     config.active_record.schema_format = :sql
+
+    # The React browser client uses revocable Rails sessions. API-only Rails
+    # omits cookie middleware by default, so add it explicitly for CSRF state.
+    config.session_store :cookie_store, key: "_verdeflow_session", same_site: :lax, httponly: true
+    config.middleware.use ActionDispatch::Cookies
+    config.middleware.use config.session_store, config.session_options
 
     # Please, add to the `ignore` list any other `lib` subdirectories that do
     # not contain `.rb` files, or that should not be reloaded or eager loaded.
