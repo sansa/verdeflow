@@ -4,7 +4,7 @@ VerdeFlow is an open source project for measuring and studying the energy use of
 
 ## Status
 
-This repository is the starting point for a redesigned VerdeFlow. The earlier prototype is not part of this public repository. The [Rails control plane](apps/control_plane/README.md) is an API-only Rails application; React is planned as a separate client. Experiment persistence, project access control, and initial JSON routes are implemented through [issue #20](https://github.com/sansa/verdeflow/issues/20). Check [PR #44](https://github.com/sansa/verdeflow/pull/44) for merge status.
+This repository is the starting point for a redesigned VerdeFlow. The earlier prototype is not part of this public repository. The [Rails control plane](apps/control_plane/README.md) is an API-only Rails application; React is planned as a separate client. Experiment persistence, project access control, and initial JSON routes are implemented through [issue #20](https://github.com/sansa/verdeflow/issues/20) and merged in [PR #44](https://github.com/sansa/verdeflow/pull/44).
 
 For the exact state of the current branch, completed checks, and next work, read [Project status](doc/PROJECT_STATUS.md). This is the shared handoff for human contributors and coding agents.
 
@@ -26,7 +26,9 @@ The measurement protocol, calculations, raw data access, and reproducibility fea
 
 See the [documentation index](doc/README.md) for research specifications, design material, and references from the earlier prototype.
 
-Contributors and coding agents should read [AGENTS.md](AGENTS.md), [Project status](doc/PROJECT_STATUS.md), and the [GitHub work-start convention](doc/contributing/GITHUB_WORKFLOW.md) before starting an issue or branch. These are tool-neutral instructions; the current task and acceptance criteria live in GitHub issues.
+Contributors and coding agents should read [AGENTS.md](AGENTS.md), [Project status](doc/PROJECT_STATUS.md), and the [GitHub work-start convention](doc/contributing/GITHUB_WORKFLOW.md) before starting an issue or branch. Claude agents should also read [CLAUDE.md](CLAUDE.md). These files provide the shared context regardless of coding tool; the current task and acceptance criteria live in GitHub issues.
+
+For every implementation commit, update `doc/PROJECT_STATUS.md` in that commit with the new state, checks run, and next work. After committing, verify the handoff is current before starting another change.
 
 ## License
 
