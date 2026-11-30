@@ -1,0 +1,48 @@
+name: Rails foundation
+
+on:
+  pull_request:
+    paths:
+      - "apps/control_plane/**"
+      - ".github/workflows/rails.yml"
+  push:
+    branches: [main]
+    paths:
+      - "apps/control_plane/**"
+      - ".github/workflows/rails.yml"
+
+jobs:
+  control_plane:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/control_plane
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: localhost
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      RAILS_ENV: test
+      CI: "true"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.3.5"
+      - run: bundle install
+      - run: bin/packwerk validate
+      - run: bin/packwerk check
+      - run: script/check_packwerk_boundary
+      - run: bin/rails db:prepare test

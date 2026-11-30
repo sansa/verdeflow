@@ -1,0 +1,15 @@
+# Rails application state and local credentials
+/apps/control_plane/.bundle/
+/apps/control_plane/config/master.key
+/apps/control_plane/config/credentials.yml.enc
+/apps/control_plane/log/*
+!/apps/control_plane/log/.keep
+/apps/control_plane/tmp/*
+!/apps/control_plane/tmp/.keep
+/apps/control_plane/storage/*
+!/apps/control_plane/storage/.keep
+/apps/control_plane/vendor/bundle/
+/apps/control_plane/.env*
+
+# Local editor and operating system files
+.DS_Store
