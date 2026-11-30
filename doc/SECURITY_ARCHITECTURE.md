@@ -1,6 +1,6 @@
 # VerdeFlow security architecture
 
-**Status:** Proposed design for the new VerdeFlow implementation. No control plane, agent, collector, or analysis implementation in this repository currently satisfies these controls. This document defines requirements and verification targets, not a claim of deployed security.
+**Status:** Proposed security design. The control plane now has an in-progress API-only human authentication and project authorization implementation on issue [#20](https://github.com/sansa/verdeflow/issues/20). The machine identity, collector, analysis, lab, and deployment controls below remain requirements and verification targets, not claims of deployed security. See [Project status](PROJECT_STATUS.md) for the current branch state.
 
 **Scope:** The public Rails control plane, React UI, CLI, Rust target and load-generator agents, Python meter collectors and analysis jobs, PostgreSQL, artifact storage, and the physical lab. The [lab specification](research/VERDEFLOW_LAB_SPEC.md) remains the source for physical safety and research requirements. A separate repository-level `SECURITY.md` should eventually explain private vulnerability reporting; this document is the engineering design.
 

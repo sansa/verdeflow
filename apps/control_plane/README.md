@@ -2,8 +2,27 @@
 
 This Rails 8.1 application is the VerdeFlow control plane. It lives inside the
 public monorepo at `apps/control_plane` and uses PostgreSQL for its primary
-records and the Solid Cache, Queue, and Cable databases. Experiment models and
-API routes are tracked in later issues.
+records and the Solid Cache, Queue, and Cable databases. It runs in API-only
+mode: public controllers inherit from `Api::BaseController < ActionController::API`.
+The React client is a separate future application. Experiment persistence is
+implemented; project authorization and JSON API routes are in progress on issue
+[#20](https://github.com/sansa/verdeflow/issues/20).
+
+## API shape in the current branch
+
+- `GET /api/csrf` returns a token for browser requests. Browser login and
+  mutations use the `X-CSRF-Token` header and an encrypted session cookie.
+- `POST /api/session` and `DELETE /api/session` create and revoke browser sessions.
+- Project routes under `/api/projects/:project_id` expose project metadata,
+  membership management, scoped personal access tokens, and project-bound
+  manifest, run, and artifact metadata.
+- Bearer tokens use `Authorization: Bearer <token>`. Their project, scopes,
+  expiry, and revocation are checked on each request. The secret appears only
+  in the creation response.
+
+The current routes are a foundation for issue #20, not a stable public API
+contract. See the [shared project status](../../doc/PROJECT_STATUS.md) before
+building a client against them.
 
 ## Local setup
 
@@ -51,6 +70,7 @@ Kubernetes work is listed in [`deploy/kubernetes/README.md`](../../deploy/kubern
 bin/packwerk validate
 bin/packwerk check
 script/check_packwerk_boundary
+bin/rails zeitwerk:check
 RAILS_ENV=test bin/rails db:prepare
 RAILS_ENV=test bin/rails test
 ```

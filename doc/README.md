@@ -2,6 +2,8 @@
 
 This folder contains current contributor guidance and documents from the earlier VerdeFlow prototype. The [root README](../README.md) describes the proposed direction for the new public project.
 
+Start with [Project status](PROJECT_STATUS.md) for the current implementation, active issue branch, checks, and next steps. It is the handoff for human contributors and any coding agent.
+
 ## Contributing
 
 - [GitHub work-start convention](contributing/GITHUB_WORKFLOW.md) — issues, labels, risk notes, and branch names for contributors and coding agents.

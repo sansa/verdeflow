@@ -2,7 +2,7 @@ require "test_helper"
 
 class Experiments::RunTest < ActiveSupport::TestCase
   setup do
-    plan = Experiments::Plan.create!(title: "Pi baseline")
+    plan = Experiments::Plan.create!(title: "Pi baseline", project: Project.create!(name: "Research"))
     @manifest = plan.manifests.create!(revision: 1, schema_version: "0.1", content: { "source" => "commit-a" })
     @manifest.accept!
   end
