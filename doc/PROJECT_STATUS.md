@@ -40,10 +40,17 @@ Checks (2026-12-01): `RAILS_ENV=test bin/rails test` — 37 runs, 132 assertions
 
 Experiment submission and inspection API (issue #21): project-scoped JSON endpoints to create a plan, submit a draft manifest (idempotent on identical content), accept it, start a research repetition and its first attempt (idempotent on `repetition_index`, returns stable run and attempt identifiers), list/inspect plans/manifests/runs with `page`/`per_page` pagination, and cancel a run. Submission validates the manifest `schema_version` against the supported set (`0.1.0`). Authorization and cross-project isolation reuse `Access::Policy` + scoped tokens, deny-by-default to `not_found`. Shapes documented in `apps/control_plane/doc/openapi.yaml`.
 
+## Atomic resource reservation (issue #23)
+
+`Resources::Reservation.reserve!(resource_refs:)` claims a full resource set atomically or not at all. Mutual exclusion is enforced by PostgreSQL, not process-local locks: `Resources::ResourceClaim` has a partial unique index on `resource_ref WHERE released_at IS NULL`, so at most one active claim exists per resource and a concurrent conflicting insert fails on the index. A contended resource raises `Reservation::Conflict` (naming the resource) and an uncommissioned/unknown one raises `Reservation::ResourceUnavailable`; both roll the whole transaction back, leaving no partial claims. Channel refs are checked through `Resources::Registry.resolve_channel!` and host refs against `Host#state == available`. `release!` sets `released_at` on active claims, freeing the resources for re-reservation.
+
+Checks (2026-12-01): `RAILS_ENV=test bin/rails test` — 43 runs, 150 assertions, 0 failures (6 added in `test/models/resources/`, including a non-transactional concurrency test with two connections contending for the same resource where exactly one wins). Packwerk validate + check, boundary fixture, Zeitwerk, and RuboCop all pass. Two migrations add `resources_reservations` and `resources_resource_claims`.
+
 ## Next work
 
-1. Reconcile `Experiments::Manifest` JSONB validation with `manifest.schema.json` (full two-layer schema validation on submission, incl. the `canonicalization` casing: model column `RFC8785` vs document field `rfc8785`), and resolve manifest instrument `resource_id`s through `Resources::Registry` so uncommissioned references are rejected at submission. Its own slice building on #21/#22.
-2. Reserve experiment resources atomically (#23) using the registry, then fenced leases/attempt grants (#24), machine identity, agent communication, collectors, and React UI in issue-sized slices. Agents (#25) and collectors (#27/#33) capture the observed environment fingerprint per the schema. Keep development and production deployment instructions aligned with each component.
+1. Add fenced leases / attempt grants over reservations (#24): lease expiry, fencing tokens, heartbeats, and recovery/quarantine, so a lost lease cannot let a stale participant act. Attach reservation ownership and audit to a run/attempt at the orchestration layer.
+2. Reconcile `Experiments::Manifest` JSONB validation with `manifest.schema.json` (full two-layer validation on submission, incl. the `canonicalization` casing: model column `RFC8785` vs document field `rfc8785`), resolving manifest instrument `resource_id`s through `Resources::Registry` and reserving them via `Resources::Reservation` so uncommissioned or contended references are rejected at submission/scheduling.
+3. Machine identity, agent communication, collectors, and React UI in issue-sized slices. Agents (#25) and collectors (#27/#33) capture the observed environment fingerprint per the schema. Keep development and production deployment instructions aligned with each component.
 
 ## How to resume safely
 
