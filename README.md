@@ -30,6 +30,13 @@ Contributors and coding agents should read [AGENTS.md](AGENTS.md), [Project stat
 
 For every implementation commit, update `doc/PROJECT_STATUS.md` in that commit with the new state, checks run, and next work. After committing, verify the handoff is current before starting another change.
 
+## Security
+
+To report a vulnerability, follow the [security policy](SECURITY.md). Please use
+private reporting and do not open a public issue for a suspected vulnerability.
+The intended security design is described in
+[`doc/SECURITY_ARCHITECTURE.md`](doc/SECURITY_ARCHITECTURE.md).
+
 ## License
 
 VerdeFlow is licensed under the [Apache License 2.0](LICENSE).
