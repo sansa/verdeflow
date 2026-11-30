@@ -4,11 +4,15 @@ on:
   pull_request:
     paths:
       - "apps/control_plane/**"
+      - "compose.*.yml"
+      - "deploy/kubernetes/**"
       - ".github/workflows/rails.yml"
   push:
     branches: [main]
     paths:
       - "apps/control_plane/**"
+      - "compose.*.yml"
+      - "deploy/kubernetes/**"
       - ".github/workflows/rails.yml"
 
 jobs:
@@ -42,6 +46,16 @@ jobs:
         with:
           ruby-version: "3.3"
       - run: bundle install
+      - run: docker compose -f ../../compose.dev.yml config --quiet
+      - name: Validate production Compose placeholder
+        env:
+          VERDEFLOW_CONTROL_PLANE_IMAGE: example.invalid/verdeflow/control-plane@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+          VERDEFLOW_SECRET_KEY_BASE: placeholder
+          VERDEFLOW_DATABASE_URL: postgres://placeholder@localhost/primary
+          VERDEFLOW_CACHE_DATABASE_URL: postgres://placeholder@localhost/cache
+          VERDEFLOW_QUEUE_DATABASE_URL: postgres://placeholder@localhost/queue
+          VERDEFLOW_CABLE_DATABASE_URL: postgres://placeholder@localhost/cable
+        run: docker compose -f ../../compose.prod.yml config --quiet
       - run: bin/packwerk validate
       - run: bin/packwerk check
       - run: script/check_packwerk_boundary

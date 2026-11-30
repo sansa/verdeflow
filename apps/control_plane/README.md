@@ -7,15 +7,23 @@ API routes are tracked in later issues.
 
 ## Local setup
 
-Install Ruby 3.3.5 through rbenv, PostgreSQL 14 or newer, and Bundler. Create
-a local PostgreSQL role matching your operating system user with database
-creation permission, or set `PGHOST`, `PGUSER`, and `PGPASSWORD` for an existing
-role. Then run:
+Install Ruby 3.3.5 through rbenv, Bundler, and Docker Compose. From the
+repository root, start the development PostgreSQL 16 container and wait for
+its health check:
+
+```sh
+docker compose -f compose.dev.yml up -d --wait postgres
+```
+
+Rails runs on the host. Use the same local-only password as the Compose file,
+or set `VERDEFLOW_DEV_DB_PASSWORD` before starting Compose and set
+`PGPASSWORD` to that value. Then run:
 
 ```sh
 cd apps/control_plane
 rbenv local 3.3.5
 bundle install
+export PGHOST=127.0.0.1 PGPORT=55432 PGUSER=verdeflow PGPASSWORD=verdeflow_dev
 bin/rails db:prepare
 bin/rails server
 ```
@@ -24,6 +32,14 @@ bin/rails server
 development databases: primary, cache, queue, and cable. `bin/rails db:prepare`
 also applies their generated schemas. Visit `http://localhost:3000/up` for a
 boot check. Run `bin/jobs` in a second terminal to process queued jobs.
+The PostgreSQL port is bound to localhost; set `VERDEFLOW_DEV_DB_PORT` before
+starting Compose and match it with `PGPORT` if port 55432 is unavailable.
+`docker compose -f compose.dev.yml down` stops the container and retains its
+named database volume.
+
+[`compose.prod.yml`](../../compose.prod.yml) is a configuration placeholder for
+the future Kubernetes deployment, not the production runtime. The required
+Kubernetes work is listed in [`deploy/kubernetes/README.md`](../../deploy/kubernetes/README.md).
 
 ## Checks
 
