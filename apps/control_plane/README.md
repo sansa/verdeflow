@@ -1,0 +1,57 @@
+# VerdeFlow control plane
+
+This Rails 8.1 application is the VerdeFlow control plane. It lives inside the
+public monorepo at `apps/control_plane` and uses PostgreSQL for its primary
+records and the Solid Cache, Queue, and Cable databases. Experiment models and
+API routes are tracked in later issues.
+
+## Local setup
+
+Install Ruby 3.3.5 through rbenv, Bundler, and Docker Compose. From the
+repository root, start the development PostgreSQL 16 container and wait for
+its health check:
+
+```sh
+docker compose -f compose.dev.yml up -d --wait postgres
+```
+
+Rails runs on the host. Use the same local-only password as the Compose file,
+or set `VERDEFLOW_DEV_DB_PASSWORD` before starting Compose and set
+`PGPASSWORD` to that value. Then run:
+
+```sh
+cd apps/control_plane
+rbenv local 3.3.5
+bundle install
+export PGHOST=127.0.0.1 PGPORT=55432 PGUSER=verdeflow PGPASSWORD=verdeflow_dev
+bin/rails db:prepare
+bin/rails server
+```
+
+`rbenv local` writes the already tracked `.ruby-version`. The app creates four
+development databases: primary, cache, queue, and cable. `bin/rails db:prepare`
+also applies their generated schemas. Visit `http://localhost:3000/up` for a
+boot check. Run `bin/jobs` in a second terminal to process queued jobs.
+The PostgreSQL port is bound to localhost; set `VERDEFLOW_DEV_DB_PORT` before
+starting Compose and match it with `PGPORT` if port 55432 is unavailable.
+`docker compose -f compose.dev.yml down` stops the container and retains its
+named database volume.
+
+[`compose.prod.yml`](../../compose.prod.yml) is a configuration placeholder for
+the future Kubernetes deployment, not the production runtime. The required
+Kubernetes work is listed in [`deploy/kubernetes/README.md`](../../deploy/kubernetes/README.md).
+
+## Checks
+
+```sh
+bin/packwerk validate
+bin/packwerk check
+script/check_packwerk_boundary
+RAILS_ENV=test bin/rails db:prepare test
+```
+
+The boundary script creates temporary fixture constants, confirms Packwerk
+rejects an undeclared cross-package reference, and removes the fixtures. The
+integration smoke test checks the health endpoint and writes through all three
+Solid services. No production credentials or Rails master key are committed;
+set `SECRET_KEY_BASE` and database credentials in the deployment environment.

@@ -1,0 +1,23 @@
+name: verdeflow-prod-template
+
+# Contract placeholder only. Production deployment will use Kubernetes; see
+# deploy/kubernetes/README.md. Supply image and secrets before even validating
+# an interpolated Compose configuration.
+x-control-plane-env: &control-plane-env
+  RAILS_ENV: production
+  SECRET_KEY_BASE: ${VERDEFLOW_SECRET_KEY_BASE:?Set a production Rails secret}
+  DATABASE_URL: ${VERDEFLOW_DATABASE_URL:?Set the primary PostgreSQL URL}
+  CACHE_DATABASE_URL: ${VERDEFLOW_CACHE_DATABASE_URL:?Set the cache PostgreSQL URL}
+  QUEUE_DATABASE_URL: ${VERDEFLOW_QUEUE_DATABASE_URL:?Set the queue PostgreSQL URL}
+  CABLE_DATABASE_URL: ${VERDEFLOW_CABLE_DATABASE_URL:?Set the cable PostgreSQL URL}
+
+services:
+  web:
+    image: ${VERDEFLOW_CONTROL_PLANE_IMAGE:?Set a published image digest}
+    environment: *control-plane-env
+    command: ["./bin/rails", "server"]
+
+  jobs:
+    image: ${VERDEFLOW_CONTROL_PLANE_IMAGE:?Set a published image digest}
+    environment: *control-plane-env
+    command: ["./bin/jobs"]

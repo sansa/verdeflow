@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+source_file="packages/resources/app/models/resources/packwerk_boundary_fixture.rb"
+violation_file="packages/experiments/app/models/experiments/packwerk_boundary_violation.rb"
+
+cleanup() {
+  rm -f "$source_file" "$violation_file"
+  rmdir packages/resources/app/models/resources packages/experiments/app/models/experiments 2>/dev/null || true
+}
+trap cleanup EXIT
+
+mkdir -p "$(dirname "$source_file")" "$(dirname "$violation_file")"
+cat > "$source_file" <<'RUBY'
+module Resources
+  class PackwerkBoundaryFixture
+  end
+end
+RUBY
+cat > "$violation_file" <<'RUBY'
+module Experiments
+  class PackwerkBoundaryViolation
+    REFERENCE = Resources::PackwerkBoundaryFixture
+  end
+end
+RUBY
+
+if output=$(bin/packwerk check 2>&1); then
+  printf '%s\n' "$output"
+  echo "Packwerk accepted an undeclared dependency" >&2
+  exit 1
+fi
+if ! grep -q 'Dependency violation' <<< "$output"; then
+  printf '%s\n' "$output"
+  echo "Packwerk failed for a reason other than the expected boundary violation" >&2
+  exit 1
+fi
+echo "Packwerk rejected the undeclared cross-package dependency"

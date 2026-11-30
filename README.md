@@ -4,7 +4,7 @@ VerdeFlow is an open source project for measuring and studying the energy use of
 
 ## Status
 
-This repository is the starting point for a redesigned VerdeFlow. The earlier prototype is not part of this public repository. Implementation, measurement protocols, and contribution guides will be added as the design is validated.
+This repository is the starting point for a redesigned VerdeFlow. The earlier prototype is not part of this public repository. The [Rails control plane](apps/control_plane/README.md) is the first implementation slice; measurement and experiment APIs will be added through tracked issues.
 
 ## Proposed architecture
 
