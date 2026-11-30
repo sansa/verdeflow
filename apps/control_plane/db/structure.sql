@@ -59,7 +59,7 @@ CREATE TABLE public.audit_events (
     ip_address character varying,
     created_at timestamp(6) without time zone NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL,
-    CONSTRAINT audit_events_outcome_valid CHECK (((outcome)::text = ANY ((ARRAY['allowed'::character varying, 'denied'::character varying])::text[])))
+    CONSTRAINT audit_events_outcome_valid CHECK (((outcome)::text = ANY (ARRAY[('allowed'::character varying)::text, ('denied'::character varying)::text])))
 );
 
 
@@ -131,7 +131,7 @@ CREATE TABLE public.experiments_attempts (
     created_at timestamp(6) without time zone NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL,
     CONSTRAINT attempts_sequence_positive CHECK ((sequence > 0)),
-    CONSTRAINT attempts_state_valid CHECK (((state)::text = ANY ((ARRAY['pending'::character varying, 'running'::character varying, 'succeeded'::character varying, 'failed'::character varying, 'cancelled'::character varying])::text[]))),
+    CONSTRAINT attempts_state_valid CHECK (((state)::text = ANY (ARRAY[('pending'::character varying)::text, ('running'::character varying)::text, ('succeeded'::character varying)::text, ('failed'::character varying)::text, ('cancelled'::character varying)::text]))),
     CONSTRAINT attempts_time_order CHECK (((finished_at IS NULL) OR (started_at IS NULL) OR (finished_at >= started_at)))
 );
 
@@ -176,7 +176,7 @@ CREATE TABLE public.experiments_manifests (
     CONSTRAINT manifests_content_object CHECK ((jsonb_typeof(content) = 'object'::text)),
     CONSTRAINT manifests_digest_sha256 CHECK (((content_sha256)::text ~ '^[0-9a-f]{64}$'::text)),
     CONSTRAINT manifests_revision_positive CHECK ((revision > 0)),
-    CONSTRAINT manifests_state_valid CHECK (((state)::text = ANY ((ARRAY['draft'::character varying, 'accepted'::character varying])::text[])))
+    CONSTRAINT manifests_state_valid CHECK (((state)::text = ANY (ARRAY[('draft'::character varying)::text, ('accepted'::character varying)::text])))
 );
 
 
@@ -247,7 +247,7 @@ CREATE TABLE public.experiments_runs (
     created_at timestamp(6) without time zone NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL,
     CONSTRAINT runs_repetition_positive CHECK ((repetition_index > 0)),
-    CONSTRAINT runs_state_valid CHECK (((state)::text = ANY ((ARRAY['pending'::character varying, 'active'::character varying, 'finished'::character varying, 'failed'::character varying, 'cancelled'::character varying])::text[])))
+    CONSTRAINT runs_state_valid CHECK (((state)::text = ANY (ARRAY[('pending'::character varying)::text, ('active'::character varying)::text, ('finished'::character varying)::text, ('failed'::character varying)::text, ('cancelled'::character varying)::text])))
 );
 
 
@@ -281,7 +281,7 @@ CREATE TABLE public.memberships (
     role character varying NOT NULL,
     created_at timestamp(6) without time zone NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL,
-    CONSTRAINT memberships_role_valid CHECK (((role)::text = ANY ((ARRAY['viewer'::character varying, 'researcher'::character varying, 'project_maintainer'::character varying, 'lab_operator'::character varying])::text[])))
+    CONSTRAINT memberships_role_valid CHECK (((role)::text = ANY (ARRAY[('viewer'::character varying)::text, ('researcher'::character varying)::text, ('project_maintainer'::character varying)::text, ('lab_operator'::character varying)::text])))
 );
 
 
@@ -377,6 +377,158 @@ CREATE SEQUENCE public.projects_id_seq
 --
 
 ALTER SEQUENCE public.projects_id_seq OWNED BY public.projects.id;
+
+
+--
+-- Name: resources_channel_revisions; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.resources_channel_revisions (
+    id bigint NOT NULL,
+    channel_id bigint NOT NULL,
+    version integer NOT NULL,
+    capability jsonb NOT NULL,
+    recorded_at timestamp(6) without time zone NOT NULL,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL,
+    CONSTRAINT resources_channel_revisions_capability_object CHECK ((jsonb_typeof(capability) = 'object'::text)),
+    CONSTRAINT resources_channel_revisions_version_positive CHECK ((version > 0))
+);
+
+
+--
+-- Name: resources_channel_revisions_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.resources_channel_revisions_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: resources_channel_revisions_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.resources_channel_revisions_id_seq OWNED BY public.resources_channel_revisions.id;
+
+
+--
+-- Name: resources_channels; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.resources_channels (
+    id bigint NOT NULL,
+    instrument_id bigint NOT NULL,
+    resource_id character varying NOT NULL,
+    capability jsonb NOT NULL,
+    version integer DEFAULT 1 NOT NULL,
+    state character varying DEFAULT 'planned'::character varying NOT NULL,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL,
+    CONSTRAINT resources_channels_capability_object CHECK ((jsonb_typeof(capability) = 'object'::text)),
+    CONSTRAINT resources_channels_resource_id_format CHECK (((resource_id)::text ~ '^reg:channel/[A-Za-z0-9_-]+$'::text)),
+    CONSTRAINT resources_channels_state_valid CHECK (((state)::text = ANY ((ARRAY['planned'::character varying, 'commissioning'::character varying, 'available'::character varying, 'maintenance'::character varying, 'quarantined'::character varying, 'retired'::character varying])::text[]))),
+    CONSTRAINT resources_channels_version_positive CHECK ((version > 0))
+);
+
+
+--
+-- Name: resources_channels_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.resources_channels_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: resources_channels_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.resources_channels_id_seq OWNED BY public.resources_channels.id;
+
+
+--
+-- Name: resources_hosts; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.resources_hosts (
+    id bigint NOT NULL,
+    resource_id character varying NOT NULL,
+    role character varying NOT NULL,
+    capabilities jsonb DEFAULT '{}'::jsonb NOT NULL,
+    state character varying DEFAULT 'planned'::character varying NOT NULL,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL,
+    CONSTRAINT resources_hosts_capabilities_object CHECK ((jsonb_typeof(capabilities) = 'object'::text)),
+    CONSTRAINT resources_hosts_resource_id_format CHECK (((resource_id)::text ~ '^reg:host/[A-Za-z0-9_-]+$'::text)),
+    CONSTRAINT resources_hosts_role_valid CHECK (((role)::text = ANY ((ARRAY['target'::character varying, 'load_generator'::character varying, 'collector'::character varying, 'control'::character varying, 'other'::character varying])::text[]))),
+    CONSTRAINT resources_hosts_state_valid CHECK (((state)::text = ANY ((ARRAY['planned'::character varying, 'commissioning'::character varying, 'available'::character varying, 'maintenance'::character varying, 'quarantined'::character varying, 'retired'::character varying])::text[])))
+);
+
+
+--
+-- Name: resources_hosts_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.resources_hosts_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: resources_hosts_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.resources_hosts_id_seq OWNED BY public.resources_hosts.id;
+
+
+--
+-- Name: resources_instruments; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.resources_instruments (
+    id bigint NOT NULL,
+    host_id bigint NOT NULL,
+    resource_id character varying NOT NULL,
+    model character varying NOT NULL,
+    serial character varying,
+    driver character varying,
+    calibration jsonb,
+    state character varying DEFAULT 'planned'::character varying NOT NULL,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL,
+    CONSTRAINT resources_instruments_resource_id_format CHECK (((resource_id)::text ~ '^reg:instrument/[A-Za-z0-9_-]+$'::text)),
+    CONSTRAINT resources_instruments_state_valid CHECK (((state)::text = ANY ((ARRAY['planned'::character varying, 'commissioning'::character varying, 'available'::character varying, 'maintenance'::character varying, 'quarantined'::character varying, 'retired'::character varying])::text[])))
+);
+
+
+--
+-- Name: resources_instruments_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.resources_instruments_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: resources_instruments_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.resources_instruments_id_seq OWNED BY public.resources_instruments.id;
 
 
 --
@@ -519,6 +671,34 @@ ALTER TABLE ONLY public.projects ALTER COLUMN id SET DEFAULT nextval('public.pro
 
 
 --
+-- Name: resources_channel_revisions id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.resources_channel_revisions ALTER COLUMN id SET DEFAULT nextval('public.resources_channel_revisions_id_seq'::regclass);
+
+
+--
+-- Name: resources_channels id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.resources_channels ALTER COLUMN id SET DEFAULT nextval('public.resources_channels_id_seq'::regclass);
+
+
+--
+-- Name: resources_hosts id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.resources_hosts ALTER COLUMN id SET DEFAULT nextval('public.resources_hosts_id_seq'::regclass);
+
+
+--
+-- Name: resources_instruments id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.resources_instruments ALTER COLUMN id SET DEFAULT nextval('public.resources_instruments_id_seq'::regclass);
+
+
+--
 -- Name: sessions id; Type: DEFAULT; Schema: public; Owner: -
 --
 
@@ -610,6 +790,38 @@ ALTER TABLE ONLY public.personal_access_tokens
 
 ALTER TABLE ONLY public.projects
     ADD CONSTRAINT projects_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: resources_channel_revisions resources_channel_revisions_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.resources_channel_revisions
+    ADD CONSTRAINT resources_channel_revisions_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: resources_channels resources_channels_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.resources_channels
+    ADD CONSTRAINT resources_channels_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: resources_hosts resources_hosts_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.resources_hosts
+    ADD CONSTRAINT resources_hosts_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: resources_instruments resources_instruments_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.resources_instruments
+    ADD CONSTRAINT resources_instruments_pkey PRIMARY KEY (id);
 
 
 --
@@ -791,6 +1003,55 @@ CREATE UNIQUE INDEX index_projects_on_public_id ON public.projects USING btree (
 
 
 --
+-- Name: index_resources_channel_revisions_on_channel_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_resources_channel_revisions_on_channel_id ON public.resources_channel_revisions USING btree (channel_id);
+
+
+--
+-- Name: index_resources_channel_revisions_on_channel_id_and_version; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_resources_channel_revisions_on_channel_id_and_version ON public.resources_channel_revisions USING btree (channel_id, version);
+
+
+--
+-- Name: index_resources_channels_on_instrument_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_resources_channels_on_instrument_id ON public.resources_channels USING btree (instrument_id);
+
+
+--
+-- Name: index_resources_channels_on_resource_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_resources_channels_on_resource_id ON public.resources_channels USING btree (resource_id);
+
+
+--
+-- Name: index_resources_hosts_on_resource_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_resources_hosts_on_resource_id ON public.resources_hosts USING btree (resource_id);
+
+
+--
+-- Name: index_resources_instruments_on_host_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_resources_instruments_on_host_id ON public.resources_instruments USING btree (host_id);
+
+
+--
+-- Name: index_resources_instruments_on_resource_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_resources_instruments_on_resource_id ON public.resources_instruments USING btree (resource_id);
+
+
+--
 -- Name: index_sessions_on_user_id; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -825,6 +1086,14 @@ ALTER TABLE ONLY public.personal_access_tokens
 
 ALTER TABLE ONLY public.personal_access_tokens
     ADD CONSTRAINT fk_rails_1fbbab259d FOREIGN KEY (project_id) REFERENCES public.projects(id);
+
+
+--
+-- Name: resources_channel_revisions fk_rails_3938f353b2; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.resources_channel_revisions
+    ADD CONSTRAINT fk_rails_3938f353b2 FOREIGN KEY (channel_id) REFERENCES public.resources_channels(id);
 
 
 --
@@ -876,6 +1145,22 @@ ALTER TABLE ONLY public.memberships
 
 
 --
+-- Name: resources_channels fk_rails_a797027345; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.resources_channels
+    ADD CONSTRAINT fk_rails_a797027345 FOREIGN KEY (instrument_id) REFERENCES public.resources_instruments(id);
+
+
+--
+-- Name: resources_instruments fk_rails_d110331a43; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.resources_instruments
+    ADD CONSTRAINT fk_rails_d110331a43 FOREIGN KEY (host_id) REFERENCES public.resources_hosts(id);
+
+
+--
 -- Name: experiments_attempts fk_rails_da04578d99; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -914,6 +1199,10 @@ ALTER TABLE ONLY public.audit_events
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261201090004'),
+('20261201090003'),
+('20261201090002'),
+('20261201090001'),
 ('20261130155322'),
 ('20261130155319'),
 ('20261130155317'),
@@ -927,3 +1216,4 @@ INSERT INTO "schema_migrations" (version) VALUES
 ('20261130153629'),
 ('20261130153627'),
 ('20261130153616');
+
