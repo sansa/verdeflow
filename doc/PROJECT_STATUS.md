@@ -181,6 +181,8 @@ Verified live in the browser: commissioned a `reg:host/pi-5-lab` â†’ `INA260` â†
 
 ## How to resume safely
 
+On a fresh machine (e.g. the Linux host), follow [doc/contributing/LINUX_QUICKSTART.md](contributing/LINUX_QUICKSTART.md) to bring up the stack, seed a login, and verify a real RAPL run; in Claude Code the `/linux-start` command runs it.
+
 1. Read `README.md`, this file, `AGENTS.md` (and `CLAUDE.md` for Claude agents), `doc/contributing/GITHUB_WORKFLOW.md`, and the relevant package README or design document.
 2. Inspect `git status`, current branch, open PRs, and the chosen GitHub issue's acceptance criteria.
 3. Use the repository's issue-linked branch convention. Use Rails generators and commands for Rails scaffolding.
