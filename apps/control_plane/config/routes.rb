@@ -14,6 +14,7 @@ Rails.application.routes.draw do
         resources :runs, only: %i[index create], param: :run_id
       end
       resources :runs, only: %i[show update], param: :run_id do
+        post :execute, on: :member
         resources :artifacts, only: %i[index create], param: :artifact_id
         resources :results, only: %i[index create], param: :result_id
       end

@@ -88,6 +88,8 @@ export const api = {
   startRun: (pid: string, manifestId: number) =>
     request<{ run: Run; attempt: Attempt }>('POST', `/projects/${pid}/manifests/${manifestId}/runs`),
   run: (pid: string, runId: string) => request<{ run: Run }>('GET', `/projects/${pid}/runs/${runId}`),
+  executeRun: (pid: string, runId: string) =>
+    request<{ run: Run; status: string }>('POST', `/projects/${pid}/runs/${runId}/execute`),
 
   results: (pid: string, runId: string) =>
     request<{ results: Result[]; pagination: Pagination }>('GET', `/projects/${pid}/runs/${runId}/results`),
