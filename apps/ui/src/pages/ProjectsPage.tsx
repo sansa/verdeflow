@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { api, ApiError } from '../api/client'
 import type { Project } from '../api/types'
 import { useAuth } from '../auth'
+import { Breadcrumb } from '../components/Breadcrumb'
 
 export function ProjectsPage() {
   const { onUnauthorized } = useAuth()
@@ -20,6 +21,8 @@ export function ProjectsPage() {
   }, [onUnauthorized])
 
   return (
+    <>
+    <Breadcrumb trail={[{ label: 'Projects' }]} />
     <div className="page">
       <h1 className="page-title">Projects</h1>
       <p className="page-sub">Every experiment belongs to a project.</p>
@@ -46,5 +49,6 @@ export function ProjectsPage() {
         )}
       </div>
     </div>
+    </>
   )
 }

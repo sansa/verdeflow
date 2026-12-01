@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { useParams } from 'react-router-dom'
 import { api } from '../api/client'
 import type { Artifact, Result, Run } from '../api/types'
+import { Breadcrumb } from '../components/Breadcrumb'
 import { StatusPill } from '../components/StatusPill'
 
 function energyLabel(j: number | null): string {
@@ -53,7 +54,12 @@ export function RunDetailPage() {
   const [run, setRun] = useState<Run | null>(null)
   const [results, setResults] = useState<Result[]>([])
   const [artifacts, setArtifacts] = useState<Artifact[]>([])
+  const [projectName, setProjectName] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    api.project(projectId).then((r) => setProjectName(r.project.name)).catch(() => {})
+  }, [projectId])
 
   const refresh = useCallback(async () => {
     try {
@@ -84,8 +90,13 @@ export function RunDetailPage() {
   }, [refresh])
 
   return (
+    <>
+    <Breadcrumb trail={[
+      { label: 'Projects', to: '/projects' },
+      { label: projectName ?? 'Project', to: `/projects/${projectId}` },
+      { label: `Run ${runId.slice(0, 8)}` },
+    ]} />
     <div className="page">
-      <p className="page-sub"><Link to={`/projects/${projectId}`}>← project</Link></p>
       <div className="spread">
         <h1 className="page-title">Run {runId.slice(0, 8)}</h1>
         {run && <StatusPill state={run.state} />}
@@ -135,5 +146,6 @@ export function RunDetailPage() {
         )}
       </div>
     </div>
+    </>
   )
 }
