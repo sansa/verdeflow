@@ -109,6 +109,45 @@ the page offers an **invitation**, which works like this:
 - **Email status:** with SMTP unconfigured, the API reports the email as
   `unconfirmed`, and the maintainer shares the link directly.
 
+**Roles:**
+- **Viewer:** reads.
+- **Researcher:** creates plans and changes only the plans they created, along
+  with those plans' manifests, runs, evidence, and results.
+- **Project maintainer:** changes any plan and manages members.
+- **Lab operator:** needs approval by a system admin.
+- **System admin:** manages every account from the UI's **Users** page: approving
+  lab operators, granting admin, and disabling or re-enabling accounts. Disabling
+  ends the account's sessions and revokes its tokens, and accounts are never
+  deleted, so audit history keeps its actors. An admin cannot demote or disable
+  themselves, and the installation always keeps an active system admin.
+
+**Account page:** each user changes their password there (ending their other
+sessions), sees and ends their sessions, and creates per-project personal access
+tokens for the CLI. The secret is shown once, tokens last at most 90 days, and
+their scopes never exceed the user's role.
+
+**Forgotten passwords:** these use an emailed link to `/reset-password#<token>`.
+The token goes in the request body, and completing a reset ends every session and
+revokes every token.
+
+### Email
+
+Mail is configured from the environment (`config/initializers/mail_delivery.rb`):
+
+| Variable | Meaning |
+| --- | --- |
+| `VERDEFLOW_SMTP_ADDRESS` | SMTP host; enables delivery when set |
+| `VERDEFLOW_SMTP_PORT` | default `587` (STARTTLS) |
+| `VERDEFLOW_SMTP_USERNAME`, `VERDEFLOW_SMTP_PASSWORD` | optional credentials |
+| `VERDEFLOW_SMTP_AUTHENTICATION` | `plain` (default), `login`, or `cram_md5` |
+| `VERDEFLOW_SMTP_DOMAIN` | optional HELO domain |
+| `VERDEFLOW_MAIL_FROM` | sender, e.g. `VerdeFlow <no-reply@lab.example>` |
+| `VERDEFLOW_UI_URL` | base URL of the web UI, used in links |
+
+With SMTP configured, delivery errors are raised, so invitations report `sent` or
+`failed`. Without it, production sends nothing: invitations report `unconfirmed`,
+and password resets cannot be delivered.
+
 ## Checks
 
 ```sh

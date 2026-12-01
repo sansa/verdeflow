@@ -311,9 +311,11 @@ Remaining in #91: setting the `lab_operator`/`system_admin` flags from the UI, p
 
 **Lab-operator actions:** moved to the meter epic #86. There are no lab actions (commissioning paths, power control) for `Access::Policy#operate_lab?` to guard yet.
 
+Checks for this branch: Rails 162 tests (admin 10, account 6, ownership 6, mail 6 new), RuboCop + Packwerk clean; UI tsc, vitest 22, and build pass (lint at 11 warnings, all the existing `set-state-in-effect` load pattern). Projects, memberships, invitations, admin, account, and reset endpoints are documented in `doc/openapi.yaml`. Dev data: `newperson@verdeflow.local` had its password reset and changed during live checks.
+
 ## Next work
 
-1. Open the #85 PR; then the external power meter epic #86 starting with #33 (physical meter adapter contract). Follow-ups: release a run's reservation on agent `complete`/`fail`; the generator participant over the same `/api/agent/...` surface; run the Rust and Python suites in CI. Then mTLS enrollment (#35) to bind machine identity to a certificate.
+1. The external power meter epic #86, starting with #33 (physical meter adapter contract + conformance fixtures). It also carries the project `lab_operator` actions (`Access::Policy#operate_lab?`) moved from #91. Follow-ups: release a run's reservation on agent `complete`/`fail`; the generator participant over the same `/api/agent/...` surface; run the Rust and Python suites in CI; mTLS enrollment (#35) to bind machine identity to a certificate; an S3/MinIO evidence backend and Parquet samples (#10).
 2. Reconcile `Experiments::Manifest` JSONB validation with `manifest.schema.json` (full two-layer validation on submission, incl. the `canonicalization` casing: model column `RFC8785` vs document field `rfc8785`).
 3. Remaining: Rust load generator (#26), CLI (#31/#32), React UI (#17/#39–41), machine enrollment + mTLS (#35), and the physical-lab path (#33–38, hardware-gated).
 

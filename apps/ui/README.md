@@ -39,7 +39,7 @@ npm run lint       # oxlint
 
 - `src/api/` — typed client (`client.ts`) and API types (`types.ts`)
 - `src/auth.tsx` — session probe + login/logout context
-- `src/pages/` — Login, Projects (create a project), ProjectDetail (plans → manifests), Members (project maintainers: add, change role, remove; invite people without an account and revoke pending invitations), Invite (`/invite#<secret>`: accept an invitation and create the account, shown whether or not anyone is signed in), ManifestDetail (summary stat cards + the manifest's runs), RunDetail (attempts, results, evidence)
+- `src/pages/` — Login, Projects (create a project), ProjectDetail (plans → manifests), Members (project maintainers: add, change role, remove; invite people without an account and revoke pending invitations), Invite (`/invite#<secret>`: accept an invitation and create the account, shown whether or not anyone is signed in), Users (system admins: approve lab operators, grant admin, disable/enable accounts), Account (password, sessions, personal access tokens), ForgotPassword / ResetPassword (`/forgot-password`, `/reset-password#<token>`, signed out), ManifestDetail (summary stat cards + the manifest's runs), RunDetail (attempts, results, evidence)
 - `src/roles.ts` — project role labels/descriptions and membership error messages
 - `src/format.ts` — shared energy / coverage display formatting; `src/stats.ts` — manifest run statistics (energy stats over `valid` runs only)
 - `src/components/StatusPill.tsx` — the outcome/state badge
