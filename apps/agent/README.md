@@ -81,8 +81,9 @@ plane answers "not yet" (`participants_not_ready`, `collector_not_acquiring`,
 - **Collector:** prepare → spec → start → collect → measure → upload.
 - **Load generator** (`--load-seconds N`): prepare → start (once the target is
   running) → apply load for N s → stop → complete. Its start and stop define
-  the measured window. The load is simulated until the Rust load generator (#26)
-  drives real requests.
+  the measured window.
+  - **HTTP load** (`--load-url http://host:port/base`, `--load-paths a,b`, `--load-concurrency N`, default 4): closed-loop GET workers, each on one HTTP/1.1 keep-alive connection, round-robin over the paths (`src/load.rs`, std-only, no TLS). The summary (requests, ok, HTTP and transport errors, req/s, latency p50/p95/p99/max) is reported as the `detail` of `complete` and shown on the run page.
+  - **Without `--load-url`:** the phase is only timed, giving an idle baseline (the target runs, nothing loads it).
 
 **Heartbeats:** during long phases (the target's workload and stop wait, the
 collector's measurement, the load phase) a background thread reports

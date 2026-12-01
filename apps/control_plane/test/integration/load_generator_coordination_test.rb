@@ -50,10 +50,10 @@ class LoadGeneratorCoordinationTest < ActionDispatch::IntegrationTest
   def attempt = Experiments::Attempt.find_by!(public_id: @attempt_id)
   def source_now(role) = (Time.current + OFFSETS[role]).utc.iso8601(6)
 
-  def report(role, operation, command_id: nil)
+  def report(role, operation, command_id: nil, detail: nil)
     post api_agent_attempt_events_path(@attempt_id),
       params: { machine_identity: MACHINES[role], operation: operation, source_utc: source_now(role), rtt_s: 0.004,
-                command_id: command_id }.compact,
+                command_id: command_id, detail: detail }.compact,
       headers: { "Authorization" => "Bearer #{@secrets[role]}" }, as: :json
   end
 
@@ -137,6 +137,32 @@ class LoadGeneratorCoordinationTest < ActionDispatch::IntegrationTest
     get coordination_api_project_run_path(@project.public_id, @run_id), headers: { "Authorization" => "Bearer #{@write}" }
     window = body["attempts"].sole["window"]
     assert_equal [ "load_generator", 6.0, true ], window.values_at("defined_by", "duration_s", "complete")
+  end
+
+  test "the load generator's load summary is recorded and shown with the coordination" do
+    all_prepared_and_acquiring!
+    report("target", "start")
+    report("load_generator", "start")
+    report("load_generator", "stop")
+    summary = { "kind" => "http_load", "requests" => 1200, "ok" => 1200, "rps" => 200.0,
+                "latency_ms" => { "p50" => 3.1, "p95" => 9.4 } }
+    report("load_generator", "complete", detail: summary)
+    assert_response :success
+
+    get coordination_api_project_run_path(@project.public_id, @run_id), headers: { "Authorization" => "Bearer #{@write}" }
+    attempt_summary = body["attempts"].sole
+    assert_equal summary, attempt_summary["load"]
+    assert_equal summary, attempt_summary["events"].find { |e| e["operation"] == "complete" }["detail"]
+  end
+
+  test "a detail that is not an object, or too large, is refused and records nothing" do
+    all_prepared_and_acquiring!
+    report("target", "start")
+    assert_no_difference -> { Experiments::ParticipantEvent.count } do
+      report("target", "heartbeat", command_id: "t:hb:1", detail: { "blob" => "x" * 5000 })
+    end
+    assert_response :unprocessable_entity
+    assert_match(/detail exceeds/, body["detail"])
   end
 
   test "a load generator that never stops leaves the window incomplete" do

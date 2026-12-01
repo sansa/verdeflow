@@ -19,9 +19,13 @@
 # - `heartbeat` reports liveness during long phases; each needs its own
 #   command_id, and after the attempt concludes it is refused (attempt_concluded)
 #   so the agent stops sending.
+# - An optional `detail` object (at most DETAIL_MAX_BYTES of JSON) is recorded
+#   with the event, e.g. the load generator's load summary on `complete`. It is
+#   evidence about the run, never a state change.
 class Api::Agent::EventsController < Api::Agent::BaseController
   # progress, heartbeat, stop, collect, and artifact are recorded but drive no transition.
   TERMINAL_OPERATIONS = %w[complete fail].freeze
+  DETAIL_MAX_BYTES = 4096
 
   def create
     return unless require_grant_bearer!
@@ -96,8 +100,21 @@ class Api::Agent::EventsController < Api::Agent::BaseController
       Experiments::ParticipantEvent.create!(
         attempt_id: attempt.id, role: grant.role, machine_identity: grant.machine_identity, operation: operation,
         command_id: params[:command_id].presence, source_utc: parse_time(params[:source_utc]),
-        rtt_s: params[:rtt_s].presence && Float(params[:rtt_s]), received_at: Time.current
+        rtt_s: params[:rtt_s].presence && Float(params[:rtt_s]), received_at: Time.current,
+        payload: detail || {}
       )
+    end
+
+    # The optional `detail` object, bounded in size; nil when absent.
+    def detail
+      raw = params[:detail]
+      return nil if raw.blank?
+      raise ArgumentError, "detail must be a JSON object" unless raw.respond_to?(:permit!)
+
+      value = raw.permit!.to_h
+      raise ArgumentError, "detail exceeds #{DETAIL_MAX_BYTES} bytes" if value.to_json.bytesize > DETAIL_MAX_BYTES
+
+      value
     end
 
     def apply!(attempt, coordination, operation)

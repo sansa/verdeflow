@@ -119,8 +119,19 @@ export interface CoordinationSummary {
   participants: CoordinationParticipant[]
   window: { start_utc: string | null; stop_utc: string | null; duration_s: number | null; uncertainty_s: number | null; complete: boolean
     defined_by?: 'target' | 'load_generator' } | null
+  // What the load generator applied during the window (its `complete` detail).
+  load?: LoadSummary | null
   events: { role: string; operation: string; source_utc: string | null; received_at: string; rtt_s: number | null; command_id: string | null }[]
 }
+
+export type LoadSummary =
+  | { kind: 'idle'; duration_s: number }
+  | {
+      kind: 'http_load'; target: string; paths: string[]; concurrency: number
+      requests: number; ok: number; http_errors: number; transport_errors: number
+      duration_s: number; rps: number
+      latency_ms: { p50: number | null; p95: number | null; p99: number | null; max: number | null }
+    }
 
 export interface Membership {
   id: number

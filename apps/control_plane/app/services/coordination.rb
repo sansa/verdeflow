@@ -159,10 +159,13 @@ class Coordination
           "last_report_at" => last_report_at(role)&.utc&.iso8601(6) }
       end,
       "window" => window,
+      # What the load generator applied during the window (its `complete` detail).
+      "load" => events_for("load_generator", "complete").last&.payload.presence,
       # Heartbeats are summarized per participant above, not listed.
       "events" => events.reject { |e| e.operation == HEARTBEAT }.map do |e|
         { "role" => e.role, "operation" => e.operation, "source_utc" => e.source_utc&.utc&.iso8601(6),
-          "received_at" => e.received_at.utc.iso8601(6), "rtt_s" => e.rtt_s, "command_id" => e.command_id }
+          "received_at" => e.received_at.utc.iso8601(6), "rtt_s" => e.rtt_s, "command_id" => e.command_id,
+          "detail" => e.payload.presence }
       end
     }
   end

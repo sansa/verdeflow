@@ -126,9 +126,9 @@ The same three agents, without a kill: the collector started acquiring, the targ
 - The window was the load period: 3.095 s ± 43 ms, `defined_by: load_generator`.
 - The result was `valid`, 25.45 J over that window, and the attempt succeeded once all three had completed.
 
-The load itself is still simulated (a timed phase); the Rust load generator (#26) will drive real requests.
+**Real HTTP load:** with `--load-url`, the load generator sends real GET requests for its phase. Its `complete` carries a load summary as `detail` (requests, errors, throughput, latency percentiles), which the coordination summary exposes as `load`. Without `--load-url`, the phase is an idle baseline.
 
 ## 9. Not yet
 
-- **Real load:** the load generator's phase is timed, not real requests (#26).
+- **Load shapes:** only closed-loop GETs for now; open-loop target rates (`rps`), other methods and bodies, and a target-side agent that starts and stops the service are follow-ups (#26).
 - **Sub-millisecond claims:** out of scope (#13). Uncertainty is reported, not reduced.

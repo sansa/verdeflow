@@ -19,6 +19,9 @@ pub struct EventMeta {
     pub source_utc: Option<String>,
     pub rtt_s: Option<f64>,
     pub command_id: Option<String>,
+    /// A small JSON object recorded with the event (e.g. the load summary on
+    /// the load generator's `complete`). Sent verbatim: it must be valid JSON.
+    pub detail: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -88,6 +91,9 @@ impl ControlPlaneClient {
         }
         if let Some(command_id) = &meta.command_id {
             body.push_str(&format!(",\"command_id\":\"{}\"", json_escape(command_id)));
+        }
+        if let Some(detail) = &meta.detail {
+            body.push_str(&format!(",\"detail\":{}", detail.trim()));
         }
         body.push('}');
         let path = format!("/api/agent/attempts/{}/events", attempt_id);

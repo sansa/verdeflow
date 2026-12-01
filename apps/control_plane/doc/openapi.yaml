@@ -785,6 +785,11 @@ paths:
                 source_utc: { type: string, format: date-time, description: "When it happened on the participant's own clock (cross-host coordination)" }
                 rtt_s: { type: number, minimum: 0, description: Round-trip time of the participant's previous report; bounds its clock offset }
                 command_id: { type: string, description: Stable per logical command; a repeat is a duplicate and changes nothing }
+                detail:
+                  type: object
+                  description: >
+                    Optional evidence recorded with the event (at most 4096 bytes of JSON), e.g. the load
+                    generator's load summary on complete. Never a state change. Too large or not an object: 422.
       responses:
         '200':
           description: Authorized; attempt state returned

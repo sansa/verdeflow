@@ -339,6 +339,7 @@ fn the_load_generator_starts_once_the_target_runs_then_stops_and_completes() {
     let client = ControlPlaneClient::new("127.0.0.1", port);
     let load = LoadConfig {
         duration: std::time::Duration::from_millis(20),
+        http: None,
     };
 
     let outcome = run_load_attempt(&client, &assignment(), &load).unwrap();
