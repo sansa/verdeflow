@@ -18,6 +18,11 @@ gem "solid_cache"
 gem "solid_queue"
 gem "solid_cable"
 
+# ZIP writer for manifest raw-data exports (already locked via selenium).
+gem "rubyzip", "~> 2.3", require: "zip"
+# runs.csv in the export; csv leaves the default gems in Ruby 3.4.
+gem "csv"
+
 # Reduces boot times through caching; required in config/boot.rb
 gem "bootsnap", require: false
 

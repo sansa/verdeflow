@@ -11,6 +11,7 @@ Rails.application.routes.draw do
       resources :plans, only: %i[index show create], param: :plan_id
       resources :manifests, only: %i[index show create update], param: :manifest_id do
         post :accept, on: :member
+        get :export, on: :member
         resources :runs, only: %i[index create], param: :run_id
       end
       resources :runs, only: %i[show update], param: :run_id do

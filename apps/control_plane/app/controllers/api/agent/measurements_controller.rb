@@ -54,6 +54,9 @@ class Api::Agent::MeasurementsController < Api::Agent::BaseController
   rescue AnalysisRunner::AnalysisError => error
     Rails.logger.error("agent measurement analysis failed for #{params[:attempt_id]}: #{error.message}")
     render json: { error: "analysis_failed" }, status: :service_unavailable
+  rescue MeasurementEvidence::NotRetained, SystemCallError => error
+    Rails.logger.error("agent measurement evidence not retained for #{params[:attempt_id]}: #{error.message}")
+    render json: { error: "evidence_not_retained" }, status: :service_unavailable
   end
 
   private

@@ -133,6 +133,7 @@ class AgentMeasurementTest < ActionDispatch::IntegrationTest
       assert canonical_artifact.sealed?
       bytes, kw = calls.sole
       assert_equal Digest::SHA256.hexdigest(bytes), canonical_artifact.sha256, "analysis reads the sealed bytes"
+      assert_equal bytes, EvidenceStore.read(canonical_artifact.storage_key), "the sealed samples are retained"
       assert_equal "sha256:#{canonical_artifact.sha256}", kw[:canonical_artifact_digest]
       assert_equal 2, kw[:window_s]
       assert Experiments::Artifact.find_by!(kind: "native_samples", attempt: attempt).sealed?

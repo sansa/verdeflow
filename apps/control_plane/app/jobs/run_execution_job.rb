@@ -1,5 +1,6 @@
 # Executes a run's software-estimator measurement: runs the measurement
-# subprocess, seals the canonical samples as an artifact, ingests the energy
+# subprocess, seals (and stores) the canonical samples and native readings as
+# artifacts, ingests the energy
 # result, and advances the attempt. Execution lifecycle (attempt state) is kept
 # separate from measurement validity (the result's outcome).
 class RunExecutionJob < ApplicationJob
@@ -15,6 +16,10 @@ class RunExecutionJob < ApplicationJob
     output = MeasureRunner.run(spec)
 
     artifact, = MeasurementEvidence.seal_canonical!(run: run, attempt: attempt, canonical: output.fetch("canonical_samples"))
+    if output["raw"].present?
+      MeasurementEvidence.seal!(run: run, attempt: attempt, kind: MeasurementEvidence::NATIVE_KIND,
+        document: output["raw"], boundary: artifact.measurement_boundary)
+    end
     Experiments::Result.ingest!(attempt: attempt, document: output.fetch("result"), artifact: artifact)
 
     attempt.transition_to!(:succeeded)
