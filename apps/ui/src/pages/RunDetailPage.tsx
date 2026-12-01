@@ -1,0 +1,139 @@
+import { useCallback, useEffect, useState } from 'react'
+import { Link, useParams } from 'react-router-dom'
+import { api } from '../api/client'
+import type { Artifact, Result, Run } from '../api/types'
+import { StatusPill } from '../components/StatusPill'
+
+function energyLabel(j: number | null): string {
+  if (j === null) return '—'
+  return `${j.toLocaleString(undefined, { maximumFractionDigits: 2 })} J`
+}
+
+function coverageOf(result: Result): string {
+  const cov = (result.document?.coverage ?? null) as { known?: boolean; fraction?: number | null } | null
+  if (!cov) return '—'
+  if (cov.known === false || cov.fraction == null) return 'unknown'
+  return `${Math.round(cov.fraction * 100)}%`
+}
+
+function ResultCard({ result }: { result: Result }) {
+  const physical = result.measurement_class === 'hardware_measured'
+  return (
+    <div className="card">
+      <div className="spread" style={{ marginBottom: 10 }}>
+        <div className="row">
+          <StatusPill state={result.measurement_outcome} />
+          <span className="pill info">{result.measurement_class.replace(/_/g, ' ')}</span>
+        </div>
+        <span className="muted tiny">{result.analysis_method}@{result.analysis_version}</span>
+      </div>
+      {!physical && (
+        <div className="banner" style={{
+          borderColor: 'var(--border-info)', background: 'var(--bg-info)', color: 'var(--text-info)',
+        }}>
+          Not a commissioned physical measurement ({result.measurement_class.replace(/_/g, ' ')}).
+        </div>
+      )}
+      <div className="metric-grid">
+        <div className="metric"><div className="key">Gross energy</div><div className="val green">{energyLabel(result.gross_energy_j)}</div></div>
+        <div className="metric"><div className="key">Outcome</div><div className="val" style={{ fontSize: 16 }}>{result.measurement_outcome}</div></div>
+        <div className="metric"><div className="key">Coverage</div><div className="val" style={{ fontSize: 16 }}>{coverageOf(result)}</div></div>
+        <div className="metric"><div className="key">Boundary</div><div className="val" style={{ fontSize: 16 }}>{result.boundary ?? '—'}</div></div>
+      </div>
+      <p className="muted tiny" style={{ marginTop: 10 }}>
+        Output digest <code>{result.content_sha256.slice(0, 16)}…</code>
+        {result.artifact_id && <> · evidence <code>{result.artifact_id.slice(0, 8)}</code></>}
+      </p>
+    </div>
+  )
+}
+
+export function RunDetailPage() {
+  const { projectId = '', runId = '' } = useParams()
+  const [run, setRun] = useState<Run | null>(null)
+  const [results, setResults] = useState<Result[]>([])
+  const [artifacts, setArtifacts] = useState<Artifact[]>([])
+  const [error, setError] = useState<string | null>(null)
+
+  const refresh = useCallback(async () => {
+    try {
+      const [r, res, arts] = await Promise.all([
+        api.run(projectId, runId),
+        api.results(projectId, runId).catch(() => ({ results: [] as Result[] })),
+        api.artifacts(projectId, runId).catch(() => ({ artifacts: [] as Artifact[] })),
+      ])
+      setRun(r.run)
+      setResults(res.results)
+      setArtifacts(arts.artifacts)
+      return r.run.state
+    } catch {
+      setError('Could not load run.')
+      return 'failed'
+    }
+  }, [projectId, runId])
+
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout>
+    let active = true
+    const tick = async () => {
+      const state = await refresh()
+      if (active && (state === 'pending' || state === 'active')) timer = setTimeout(tick, 2000)
+    }
+    tick()
+    return () => { active = false; clearTimeout(timer) }
+  }, [refresh])
+
+  return (
+    <div className="page">
+      <p className="page-sub"><Link to={`/projects/${projectId}`}>← project</Link></p>
+      <div className="spread">
+        <h1 className="page-title">Run {runId.slice(0, 8)}</h1>
+        {run && <StatusPill state={run.state} />}
+      </div>
+      <p className="page-sub">Repetition #{run?.repetition_index ?? '…'}. Workload and measurement outcomes are reported separately.</p>
+      {error && <div className="banner">{error}</div>}
+
+      <div className="card">
+        <div className="section-title">Attempts</div>
+        {run?.attempts && run.attempts.length > 0 ? (
+          <table className="table">
+            <thead><tr><th>Seq</th><th>State</th><th>Started</th><th>Finished</th></tr></thead>
+            <tbody>
+              {run.attempts.map((a) => (
+                <tr key={a.public_id}>
+                  <td>#{a.sequence}</td>
+                  <td><StatusPill state={a.state} /></td>
+                  <td className="muted tiny">{a.started_at ? new Date(a.started_at).toLocaleTimeString() : '—'}</td>
+                  <td className="muted tiny">{a.finished_at ? new Date(a.finished_at).toLocaleTimeString() : '—'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ) : <p className="muted tiny">No attempts.</p>}
+      </div>
+
+      <div className="section-title" style={{ marginBottom: 12 }}>Results</div>
+      {results.length === 0
+        ? <div className="card"><p className="muted tiny" style={{ margin: 0 }}>No energy results recorded for this run yet.</p></div>
+        : results.map((r) => <ResultCard key={r.public_id} result={r} />)}
+
+      <div className="card">
+        <div className="section-title">Raw evidence</div>
+        {artifacts.length === 0 ? <p className="muted tiny">No artifacts.</p> : (
+          <table className="table">
+            <thead><tr><th>Kind</th><th>State</th><th>ID</th></tr></thead>
+            <tbody>
+              {artifacts.map((a) => (
+                <tr key={a.public_id}>
+                  <td>{a.kind}</td>
+                  <td><StatusPill state={a.state} /></td>
+                  <td><code className="muted">{a.public_id.slice(0, 8)}</code></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
+    </div>
+  )
+}

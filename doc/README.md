@@ -26,6 +26,7 @@ Start with [Project status](PROJECT_STATUS.md) for the current implementation, a
 ## Components
 
 - [Control plane](../apps/control_plane/README.md) — Rails API-only modular monolith.
+- [Web UI](../apps/ui/README.md) — React/TypeScript/Vite client: projects → plans → manifests → runs → results, with measurement honesty foregrounded.
 - [Target agent](../apps/agent/README.md) — Rust: runs a bounded workload under its assigned, grant-scoped, lease-fenced attempt.
 - [Local orchestrator](../apps/orchestrator/README.md) — Python: runs one simulated experiment end to end (prepare → warmup → measure → cooldown → teardown) with workload isolation, emitting a run record.
 - [Simulated collector](../apps/collector/README.md) — Python: exercises the collector lifecycle and emits canonical sample streams without hardware.
