@@ -129,6 +129,10 @@ Checks (2026-12-01): from `apps/agent`, `cargo test` — 11 passed (8 agent life
 
 Checks (2026-12-01): from `apps/agent`, `cargo test` — 15 passed (8 lifecycle + 4 loop + 3 transport); `cargo fmt --check` and `cargo clippy -- -D warnings` clean. The loop tests script a multi-connection `std::net::TcpListener` mock (happy path, refused-at-start, fenced-at-complete, failed-workload). Crate remains dependency-free.
 
+## Result coverage in the UI (issue #41)
+
+The result list serialization now surfaces `coverage` (from the result document) as a top-level field (`Experiments::Result#coverage` + `ResultsController#result_json`), so the run-detail result card shows coverage (e.g. 100%) without fetching the full document. Verified live in the browser. Checks: Rails result tests pass (coverage asserted in `result_ingest_test`); UI `npm run build` + vitest pass.
+
 ## Web UI (issue #39)
 
 New React + TypeScript + Vite client in `apps/ui`: a thin, honest client over the API — projects → plans → manifests → runs → attempts → results/evidence. Browser auth is session + CSRF (`GET /api/csrf` → `POST /api/session` with `X-CSRF-Token`, httpOnly cookie, `credentials: 'include'`; no token in JS). It foregrounds measurement honesty: a result shows its `valid`/`partial`/`failed` outcome, its `measurement_class` (a `simulated`/`software_estimated` reading is clearly marked "not a commissioned physical measurement"), coverage, and sealed-evidence links. Visual design follows `doc/design/UI_DESIGN_SPEC.md` (Linear/Vercel minimal, brand green `#1a6b3c`, light+dark) but screens are built for the real API, not the prototype pages; logo + favicon copied from the old UI.

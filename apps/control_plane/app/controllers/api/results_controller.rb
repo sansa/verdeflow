@@ -51,7 +51,7 @@ class Api::ResultsController < Api::BaseController
         public_id: result.public_id, run_id: result.run.public_id, attempt_id: result.attempt.public_id,
         artifact_id: result.artifact&.public_id, measurement_outcome: result.measurement_outcome,
         measurement_class: result.measurement_class, observable: result.observable, boundary: result.boundary,
-        gross_energy_j: result.gross_energy_j, analysis_method: result.analysis_method,
+        gross_energy_j: result.gross_energy_j, coverage: result.coverage, analysis_method: result.analysis_method,
         analysis_version: result.analysis_version, content_sha256: result.content_sha256, created_at: result.created_at
       }
       json[:document] = result.document if document

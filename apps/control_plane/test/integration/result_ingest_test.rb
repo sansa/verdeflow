@@ -30,6 +30,7 @@ class ResultIngestTest < ActionDispatch::IntegrationTest
       "schema_version" => "0.1.0", "protocol_version" => "v0.1",
       "measurement_outcome" => "valid", "measurement_class" => "simulated",
       "observable" => "power", "boundary" => "process_estimate", "gross_energy_j" => gross,
+      "coverage" => { "known" => true, "fraction" => 1.0 },
       "provenance" => { "analysis_method" => "energy-v0.1", "analysis_version" => version }
     }
   end
@@ -45,6 +46,7 @@ class ResultIngestTest < ActionDispatch::IntegrationTest
     assert_equal "simulated", body.dig("result", "measurement_class")
     assert_equal @attempt.public_id, body.dig("result", "attempt_id")
     assert_equal 100.0, body.dig("result", "gross_energy_j")
+    assert_equal({ "known" => true, "fraction" => 1.0 }, body.dig("result", "coverage"))
   end
 
   test "re-ingesting the same result is idempotent and a conflicting version is rejected" do
