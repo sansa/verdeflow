@@ -118,9 +118,9 @@ export function ManifestDetailPage() {
               title="ZIP: manifest.json, runs.csv, and each run's results and retained samples">
               {exporting ? 'Exporting…' : 'Export raw data'}
             </button>
-            {manifest.state === 'draft'
+            {plan?.can_write && (manifest.state === 'draft'
               ? <button className="btn" disabled={busy} onClick={accept}>Accept</button>
-              : <button className="btn primary" disabled={busy} onClick={startRun}>Start run</button>}
+              : <button className="btn primary" disabled={busy} onClick={startRun}>Start run</button>)}
           </div>
         )}
       </div>

@@ -21,6 +21,7 @@ class Api::ResultsController < Api::BaseController
     return unless authorize_project!("experiments:write")
 
     run = project_runs.find_by!(public_id: params[:run_run_id])
+    return unless authorize_plan_owner!(run.manifest.plan)
     attempt = run.attempts.find_by!(public_id: params.require(:attempt_id))
     artifact = nil
     if params[:artifact_id].present?

@@ -41,7 +41,7 @@ class AgentMeasurementTest < ActionDispatch::IntegrationTest
         "config" => { "zone_path" => "/sys/class/powercap/intel-rapl:0" } } ] },
       "resources" => { "collector_host" => COLLECTOR, "target" => TARGET }
     }
-    manifest = Experiments::Plan.create!(project: @project, title: "Plan")
+    manifest = Experiments::Plan.create!(project: @project, title: "Plan", created_by_id: @researcher.id)
       .manifests.create!(revision: 1, schema_version: "0.1.0", content: content)
     manifest.accept!
     manifest

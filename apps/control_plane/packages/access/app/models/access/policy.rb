@@ -34,6 +34,13 @@ class Access::Policy
     membership&.role
   end
 
+  # Changes any plan in the project, not only the user's own.
+  def manage_experiments?
+    return false if @user.nil? || @user.disabled?
+
+    @user.system_admin? || membership&.role == "project_maintainer"
+  end
+
   def operate_lab?
     @user&.lab_operator? && membership&.role == "lab_operator"
   end

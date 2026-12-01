@@ -143,11 +143,12 @@ export function ProjectDetailPage() {
         </form>
         {plans.length === 0 ? <p className="muted tiny">No plans yet.</p> : (
           <table className="table">
-            <thead><tr><th>Title</th><th>Created</th></tr></thead>
+            <thead><tr><th>Title</th><th>Owner</th><th>Created</th></tr></thead>
             <tbody>
               {plans.map((p) => (
                 <tr key={p.id} className="clickable" onClick={() => selectPlan(p.id)}>
                   <td>{p.title} {selected?.id === p.id && <span className="muted tiny">· selected</span>}</td>
+                  <td className="muted tiny">{p.created_by ?? 'maintainers'}</td>
                   <td className="muted tiny">{new Date(p.created_at).toLocaleString()}</td>
                 </tr>
               ))}
@@ -170,15 +171,17 @@ export function ProjectDetailPage() {
                     <td><StatusPill state={m.state} /></td>
                     <td><code className="muted">{m.content_sha256.slice(0, 12)}</code></td>
                     <td style={{ textAlign: 'right' }} onClick={(e) => e.stopPropagation()}>
-                      {m.state === 'draft'
+                      {selected.can_write && (m.state === 'draft'
                         ? <button className="btn sm" disabled={busy} onClick={() => accept(m.id)}>Accept</button>
-                        : <button className="btn sm primary" disabled={busy} onClick={() => startRun(m.id)}>Start run</button>}
+                        : <button className="btn sm primary" disabled={busy} onClick={() => startRun(m.id)}>Start run</button>)}
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
           )}
+          {selected.can_write ? (
+          <>
           <div className="card" style={{ background: 'var(--bg-secondary)', marginBottom: 12 }}>
             <div className="section-title">Measurement method</div>
             <div className="row" style={{ flexWrap: 'wrap', alignItems: 'flex-end', gap: 12 }}>
@@ -220,6 +223,12 @@ export function ProjectDetailPage() {
             </div>
             <button className="btn" type="submit" disabled={busy}>Submit draft manifest</button>
           </form>
+          </>
+          ) : (
+            <p className="muted tiny" style={{ marginBottom: 0 }}>
+              Only {selected.created_by ?? 'project maintainers'}{selected.created_by ? ' and project maintainers' : ''} can change this plan. You can open its manifests and runs.
+            </p>
+          )}
         </div>
       )}
     </div>

@@ -84,6 +84,8 @@ export interface Plan {
   id: string // public_id
   title: string
   created_at: string
+  created_by?: string | null // creator's email; null for plans from before ownership was recorded
+  can_write?: boolean // the caller may change this plan (its creator, a maintainer, or a system admin)
   manifests?: PlanManifestSummary[]
 }
 

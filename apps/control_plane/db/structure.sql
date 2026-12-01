@@ -1800,6 +1800,7 @@ ALTER TABLE ONLY public.audit_events
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261201163814'),
 ('20261201163008'),
 ('20261201163007'),
 ('20261201161701'),

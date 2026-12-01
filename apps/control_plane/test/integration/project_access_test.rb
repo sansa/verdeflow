@@ -9,7 +9,7 @@ class ProjectAccessTest < ActionDispatch::IntegrationTest
     Membership.create!(user: @user, project: @first, role: "researcher")
     Membership.create!(user: @user, project: @second, role: "researcher")
     Membership.create!(user: @viewer, project: @first, role: "viewer")
-    @manifest = Experiments::Plan.create!(project: @first, title: "Baseline")
+    @manifest = Experiments::Plan.create!(project: @first, title: "Baseline", created_by_id: @user.id)
       .manifests.create!(revision: 1, schema_version: "0.1", content: { "source" => "abc" })
     @manifest.accept!
     @run = @manifest.start_repetition!(index: 1)

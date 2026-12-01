@@ -32,7 +32,7 @@ class RunReservationTest < ActionDispatch::IntegrationTest
     content = { "measurement" => { "instruments" => [
       { "kind" => "otii_arc", "schema_version" => "1.0.0", "resource_id" => instrument_ref, "config" => {} }
     ] } }
-    manifest = Experiments::Plan.create!(project: @project, title: "Plan")
+    manifest = Experiments::Plan.create!(project: @project, title: "Plan", created_by_id: @researcher.id)
       .manifests.create!(revision: 1, schema_version: "0.1.0", content: content)
     manifest.accept!
     manifest
@@ -96,7 +96,7 @@ class RunReservationTest < ActionDispatch::IntegrationTest
   end
 
   test "a manifest without instrument references starts without a reservation" do
-    manifest = Experiments::Plan.create!(project: @project, title: "Bare")
+    manifest = Experiments::Plan.create!(project: @project, title: "Bare", created_by_id: @researcher.id)
       .manifests.create!(revision: 1, schema_version: "0.1.0", content: { "x" => 1 })
     manifest.accept!
 

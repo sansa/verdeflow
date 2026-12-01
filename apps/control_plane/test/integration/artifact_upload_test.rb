@@ -12,7 +12,7 @@ class ArtifactUploadTest < ActionDispatch::IntegrationTest
     Membership.create!(user: @researcher, project: @other, role: "researcher")
     Membership.create!(user: @viewer, project: @project, role: "viewer")
 
-    manifest = Experiments::Plan.create!(project: @project, title: "Plan")
+    manifest = Experiments::Plan.create!(project: @project, title: "Plan", created_by_id: @researcher.id)
       .manifests.create!(revision: 1, schema_version: "0.1.0", content: { "x" => 1 })
     manifest.accept!
     @run = manifest.start_repetition!(index: 1)

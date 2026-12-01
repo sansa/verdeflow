@@ -54,13 +54,13 @@ export function RunDetailPage() {
 
   // The run's manifest and plan, for the breadcrumb back to the manifest page.
   const manifestId = run?.manifest_id
-  const [lineage, setLineage] = useState<{ revision: number; planId: string; planTitle: string } | null>(null)
+  const [lineage, setLineage] = useState<{ revision: number; planId: string; planTitle: string; canWrite: boolean } | null>(null)
   useEffect(() => {
     if (manifestId === undefined) return
     api.manifest(projectId, manifestId)
       .then(async (m) => {
         const p = await api.plan(projectId, m.manifest.plan_id)
-        setLineage({ revision: m.manifest.revision, planId: p.plan.id, planTitle: p.plan.title })
+        setLineage({ revision: m.manifest.revision, planId: p.plan.id, planTitle: p.plan.title, canWrite: Boolean(p.plan.can_write) })
       })
       .catch(() => {})
   }, [projectId, manifestId])
@@ -127,7 +127,7 @@ export function RunDetailPage() {
       <div className="spread">
         <h1 className="page-title">Run {runId.slice(0, 8)}</h1>
         <div className="row">
-          {(canExecute || inProgress) && (
+          {lineage?.canWrite && (canExecute || inProgress) && (
             <button className="btn primary" onClick={execute} disabled={!canExecute || executing}>
               {executing || inProgress ? 'Measuring…' : 'Run now'}
             </button>

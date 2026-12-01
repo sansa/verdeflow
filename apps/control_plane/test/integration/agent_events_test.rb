@@ -33,7 +33,7 @@ class AgentEventsTest < ActionDispatch::IntegrationTest
       "measurement" => { "instruments" => [ { "kind" => "otii_arc", "schema_version" => "1.0.0", "resource_id" => CHANNEL, "config" => {} } ] },
       "resources" => { "target" => TARGET }
     }
-    manifest = Experiments::Plan.create!(project: @project, title: "Plan")
+    manifest = Experiments::Plan.create!(project: @project, title: "Plan", created_by_id: @researcher.id)
       .manifests.create!(revision: 1, schema_version: "0.1.0", content: content)
     manifest.accept!
     manifest

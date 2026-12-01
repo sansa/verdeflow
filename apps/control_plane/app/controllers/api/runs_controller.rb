@@ -23,6 +23,7 @@ class Api::RunsController < Api::BaseController
     return unless authorize_project!("experiments:write")
 
     run = project_runs.find_by!(public_id: params[:run_id])
+    return unless authorize_plan_owner!(run.manifest.plan)
     attempt = run.attempts.order(:sequence).last
     unless run.state == "active" && attempt&.state == "pending"
       return render json: { error: "run_not_executable" }, status: :unprocessable_entity
@@ -67,6 +68,7 @@ class Api::RunsController < Api::BaseController
     return unless authorize_project!("experiments:write")
 
     manifest = project_manifests.find(nested_manifest_id)
+    return unless authorize_plan_owner!(manifest.plan)
     unless manifest.state == "accepted"
       return render json: { error: "manifest_not_accepted" }, status: :unprocessable_entity
     end
@@ -111,6 +113,7 @@ class Api::RunsController < Api::BaseController
     return unless authorize_project!("experiments:write")
 
     run = project_runs.find_by!(public_id: params[:run_id])
+    return unless authorize_plan_owner!(run.manifest.plan)
     return render json: { error: "invalid_state" }, status: :unprocessable_entity unless params[:state] == "cancelled"
 
     run.transition_to!(:cancelled)

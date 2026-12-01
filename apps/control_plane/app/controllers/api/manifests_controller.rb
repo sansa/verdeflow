@@ -27,6 +27,7 @@ class Api::ManifestsController < Api::BaseController
     end
 
     plan = project_plans.find_by!(public_id: params.require(:plan_id))
+    return unless authorize_plan_owner!(plan)
     content = params.require(:content).permit!.to_h
     digest = Digest::SHA256.hexdigest(JSON.generate(content, rfc8785: true))
 
@@ -53,6 +54,7 @@ class Api::ManifestsController < Api::BaseController
     return unless authorize_project!("experiments:write")
 
     manifest = project_manifests.find(params[:manifest_id])
+    return unless authorize_plan_owner!(manifest.plan)
     return render json: { manifest: manifest_json(manifest) }, status: :ok if manifest.state == "accepted"
 
     manifest.accept!
@@ -79,6 +81,7 @@ class Api::ManifestsController < Api::BaseController
     return unless authorize_project!("experiments:write")
 
     manifest = project_manifests.find(params[:manifest_id])
+    return unless authorize_plan_owner!(manifest.plan)
     manifest.update!(params.permit(:schema_version, content: {}).to_h)
     AuditEvent.record!(actor: Current.user, project: current_project, action: "manifest:update",
       outcome: "allowed", resource: manifest, ip_address: request.remote_ip)

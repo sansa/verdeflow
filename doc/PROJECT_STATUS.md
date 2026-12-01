@@ -296,6 +296,14 @@ Remaining in #91: setting the `lab_operator`/`system_admin` flags from the UI, p
 - **Verified live through the UI proxy:** reset 202 → complete 204 → reuse refused (422); sign in with the new password; sessions listed; password change refused with a wrong current password and accepted with the right one; token created.
 - **Restarts:** the dev `bin/jobs` worker was restarted so the reset email picks up `config.x.ui_url`. A worker started before that setting renders `{}` as the link base.
 
+**Researcher ownership:**
+- **Recording:** `experiments_plans.created_by_id` is set when a plan is created.
+- **Backfill:** a data migration recovers the creator of existing plans from their audited `plan:create` event. All 3 dev plans got their creator back; plans with no such event stay maintainer-only.
+- **Check:** `Api::BaseController#authorize_plan_owner!` guards every experiment write: manifest create / update / accept, run start / cancel / execute, artifact declare / seal, and result ingest. Researchers may change only plans they created. Project maintainers and system admins may change any (new `Access::Policy#manage_experiments?`). A refusal is 403 `not_plan_owner`, audited as `experiments:own`.
+- **Plan JSON:** gains `created_by` and `can_write`.
+- **UI:** the plan list gets an Owner column. The authoring and Accept / Start run / Run now actions are hidden where you can't write, with a note saying who can.
+- **Test fixtures** now set the writing researcher as the plan creator.
+
 ## Next work
 
 1. Open the #85 PR; then the external power meter epic #86 starting with #33 (physical meter adapter contract). Follow-ups: release a run's reservation on agent `complete`/`fail`; the generator participant over the same `/api/agent/...` surface; run the Rust and Python suites in CI. Then mTLS enrollment (#35) to bind machine identity to a certificate.
