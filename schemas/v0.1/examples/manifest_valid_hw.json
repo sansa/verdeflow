@@ -18,6 +18,17 @@
     "schema_version": "1.0.0",
     "config": { "target_url": "http://pi-01.lab.internal:8000/", "method": "GET", "concurrency": 32, "rps": 500 }
   },
+  "target": {
+    "image_ref": "sha256:bbbb000000000000000000000000000000000000000000000000000000000002",
+    "command": ["java"],
+    "args": ["-jar", "/app/app.jar"],
+    "env": { "SPRING_PROFILES_ACTIVE": "measured" },
+    "ports": [8080],
+    "readiness": { "kind": "http", "port": 8080, "path": "/actuator/health", "status": 200, "timeout_s": 120, "interval_s": 2 },
+    "limits": { "cpu_cores": 4, "memory_mb": 2048, "pids": 512, "time_s": 900 },
+    "stop": { "signal": "SIGTERM", "grace_s": 30 },
+    "run_as": "nonroot"
+  },
   "measurement": {
     "instruments": [
       {

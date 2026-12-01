@@ -43,6 +43,26 @@
         },
         "config": { "type": "object" }
       }
+    },
+    "readiness_probe": {
+      "type": "object",
+      "description": "How the agent detects the target is ready. The measurement window may only begin after readiness; it replaces guessing a fixed warmup time.",
+      "additionalProperties": false,
+      "required": ["kind"],
+      "properties": {
+        "kind": { "enum": ["http", "tcp", "log", "exit"] },
+        "port": { "type": "integer", "minimum": 1, "maximum": 65535 },
+        "path": { "type": "string" },
+        "status": { "type": "integer", "minimum": 100, "maximum": 599 },
+        "pattern": { "type": "string", "description": "Log line pattern signalling readiness." },
+        "timeout_s": { "type": "number", "exclusiveMinimum": 0 },
+        "interval_s": { "type": "number", "exclusiveMinimum": 0 }
+      },
+      "allOf": [
+        { "if": { "required": ["kind"], "properties": { "kind": { "const": "http" } } }, "then": { "required": ["port", "path"] } },
+        { "if": { "required": ["kind"], "properties": { "kind": { "const": "tcp" } } }, "then": { "required": ["port"] } },
+        { "if": { "required": ["kind"], "properties": { "kind": { "const": "log" } } }, "then": { "required": ["pattern"] } }
+      ]
     }
   },
   "properties": {
@@ -73,8 +93,52 @@
       }
     },
     "workload": {
-      "description": "Typed workload driver payload.",
+      "description": "Typed workload driver payload (the load applied to the target, run by the generator).",
       "$ref": "#/$defs/plugin_ref"
+    },
+    "target": {
+      "type": "object",
+      "description": "How to launch and operate the software under test on resources.target. Optional; a simulated or no-op run may omit it. See doc/design/WORKLOAD_EXECUTION.md. The execution unit is a pinned OCI image; dependencies are baked in at build time, never provisioned on the measured host.",
+      "additionalProperties": false,
+      "required": ["image_ref"],
+      "properties": {
+        "image_ref": {
+          "type": "string",
+          "description": "Pinned OCI image digest. A tag is not reproducible; only a digest is accepted.",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "command": { "type": "array", "items": { "type": "string" }, "description": "Optional entrypoint override." },
+        "args": { "type": "array", "items": { "type": "string" } },
+        "env": {
+          "type": "object",
+          "additionalProperties": { "type": "string" },
+          "description": "Non-secret environment variables. Secrets are delivered out of band, never here."
+        },
+        "ports": { "type": "array", "items": { "type": "integer", "minimum": 1, "maximum": 65535 } },
+        "readiness": { "$ref": "#/$defs/readiness_probe" },
+        "limits": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Explicit resource bounds enforced by the OCI runtime, part of the reproducible record.",
+          "properties": {
+            "cpu_cores": { "type": "number", "exclusiveMinimum": 0 },
+            "memory_mb": { "type": "integer", "exclusiveMinimum": 0 },
+            "pids": { "type": "integer", "exclusiveMinimum": 0 },
+            "disk_mb": { "type": "integer", "exclusiveMinimum": 0 },
+            "time_s": { "type": "number", "exclusiveMinimum": 0 }
+          }
+        },
+        "stop": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "signal": { "enum": ["SIGTERM", "SIGINT", "SIGKILL"] },
+            "grace_s": { "type": "number", "minimum": 0 }
+          }
+        },
+        "workdir": { "type": "string" },
+        "run_as": { "type": "string", "description": "Service account/user to run as; non-root recommended." }
+      }
     },
     "measurement": {
       "type": "object",
