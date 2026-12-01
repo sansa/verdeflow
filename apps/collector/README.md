@@ -64,6 +64,18 @@ PYTHONPATH=apps/collector/src:apps/analysis/src python apps/collector/scripts/es
 # -> outcome=partial class=software_estimated gross_energy_j=3.17...
 ```
 
+On a Linux/Intel host with a readable RAPL counter, `scripts/rapl_demo.py` measures
+real package energy idle and under a generated CPU load (same `RaplSource` →
+`bundle` → `analyze` path as the control plane's "Run now"):
+
+```sh
+PYTHONPATH=apps/collector/src:apps/analysis/src python apps/collector/scripts/rapl_demo.py [--zone ...] [--seconds 5] [--workers 4] [--json]
+# idle    valid  software_estimated  15.036 J  3.01 W  coverage 1.00
+# load x4 valid  software_estimated 158.015 J 31.60 W  coverage 1.00
+```
+
+It exits 2 with a permission hint when `energy_uj` is not readable.
+
 ## Development
 
 ```sh

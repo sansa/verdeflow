@@ -93,6 +93,10 @@ sudo chmod -R a+r /sys/class/powercap/intel-rapl:0    # simplest, non-persistent
 Adjust the zone in the manifest (`config.zone_path`) if your package is not
 `intel-rapl:0`. The utilization estimator needs no special permission.
 
+To check the counter without the stack, run
+`PYTHONPATH=apps/collector/src:apps/analysis/src python3 apps/collector/scripts/rapl_demo.py`:
+it measures idle and under a generated load, and power should rise clearly under load.
+
 ## Raspberry Pi
 
 The Pi has no Intel RAPL. Two useful things to run:
