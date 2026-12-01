@@ -115,9 +115,15 @@ Checks (2026-12-01): from `apps/agent`, `cargo test` — 8 passed; `cargo fmt --
 
 Checks (2026-12-01): `RAILS_ENV=test bin/rails test` — 83 runs, 288 assertions, 0 failures (7 added in `test/integration/agent_events_test.rb`). Packwerk validate + check, boundary fixture, Zeitwerk, and RuboCop all pass. No migration. This is the server side of the Rust agent's (#25) lifecycle; the agent still needs an HTTP client to call it (it is std-only today) — a transport addition to the crate.
 
+## Rust agent HTTP transport (issue #69)
+
+The agent crate gained `ControlPlaneClient` (`apps/agent/src/transport.rs`): a minimal **std-only** HTTP/1.1 client that reports an operation to `POST /api/agent/attempts/:id/events` with the grant as `Authorization: Bearer vfgrant_…` and a JSON `{machine_identity, operation}` body. The response status carries the decision — `authorized()` (2xx), `fenced()` (409), refused (401/403/422). The crate stays dependency-free and builds offline; TLS/mTLS (#35), retries, and connection reuse are future work.
+
+Checks (2026-12-01): from `apps/agent`, `cargo test` — 11 passed (8 agent lifecycle + 3 transport); `cargo fmt --check` and `cargo clippy -- -D warnings` clean. The transport tests exercise a real HTTP round-trip against an in-process `std::net::TcpListener` mock (request shape + 200/409 handling), with no external server. The agent can now call the #67 endpoint; a full live-server agent loop (enroll → accept → report each event) is the remaining integration.
+
 ## Next work
 
-1. Give the Rust agent an HTTP transport so it registers, receives an assignment + grant, and reports events to `POST /api/agent/attempts/:attempt_id/events` (the crate is std-only; this adds its first dependency). Then collector/generator events over the same surface.
+1. A live agent loop: drive the Rust agent against a running control plane (start a run → fetch a grant → the agent reports start/progress/complete over `ControlPlaneClient`), end to end across the HTTP boundary. Then the same transport for the collector/generator participants.
 2. Reconcile `Experiments::Manifest` JSONB validation with `manifest.schema.json` (full two-layer validation on submission, incl. the `canonicalization` casing: model column `RFC8785` vs document field `rfc8785`).
 3. Remaining: Rust load generator (#26), CLI (#31/#32), React UI (#17/#39–41), machine enrollment + mTLS (#35), and the physical-lab path (#33–38, hardware-gated).
 
