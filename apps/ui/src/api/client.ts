@@ -86,6 +86,16 @@ export const api = {
   acceptManifest: (pid: string, manifestId: number) =>
     request<{ manifest: Manifest }>('POST', `/projects/${pid}/manifests/${manifestId}/accept`),
 
+  // The manifest's raw-data ZIP. Fetched (not a plain link) so an error is
+  // reported instead of saving an error body as the file.
+  async manifestExport(pid: string, manifestId: number): Promise<{ blob: Blob; filename: string }> {
+    const res = await fetch(`${BASE}/projects/${pid}/manifests/${manifestId}/export`, { credentials: 'include' })
+    if (!res.ok) throw new ApiError(res.status, await safeJson(res).catch(() => null))
+    const disposition = res.headers.get('Content-Disposition') ?? ''
+    const filename = /filename="?([^";]+)"?/.exec(disposition)?.[1] ?? `manifest-${manifestId}.zip`
+    return { blob: await res.blob(), filename }
+  },
+
   runs: (pid: string, manifestId: number) =>
     request<{ runs: RunSummary[]; pagination: Pagination }>('GET', `/projects/${pid}/manifests/${manifestId}/runs?per_page=100`),
   startRun: (pid: string, manifestId: number) =>

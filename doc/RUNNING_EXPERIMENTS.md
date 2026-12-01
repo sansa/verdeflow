@@ -82,6 +82,14 @@ Then in the browser (http://localhost:5173):
    `measurement_class`, gross energy (J), coverage, and a sealed `canonical_samples`
    artifact.
 
+### Where raw evidence is stored
+
+Each run's sealed samples (`canonical_samples`, and `native_samples` with the raw
+counter readings) are written read-only under `apps/control_plane/storage/artifacts/`
+(override with `VERDEFLOW_ARTIFACT_ROOT`) and must match their sealed digest. Back
+that directory up with the database. The manifest page's **Export raw data** button
+downloads a ZIP: manifest.json, runs.csv, and each run's results and samples.
+
 ### RAPL permission
 
 `/sys/class/powercap/intel-rapl:*/energy_uj` is often root-readable only (a

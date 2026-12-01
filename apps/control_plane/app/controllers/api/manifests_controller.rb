@@ -61,6 +61,20 @@ class Api::ManifestsController < Api::BaseController
     render json: { manifest: manifest_json(manifest) }
   end
 
+  # Downloads the manifest's raw data as a ZIP: the manifest, a runs.csv
+  # summary, and per run its result documents and retained samples.
+  def export
+    return unless authorize_project!("experiments:read")
+    return unless authorize_project!("artifacts:read")
+
+    manifest = project_manifests.find(params[:manifest_id])
+    export = ManifestExport.new(manifest)
+    data = export.build
+    AuditEvent.record!(actor: Current.user, project: current_project, action: "manifest:export",
+      outcome: "allowed", resource: manifest, ip_address: request.remote_ip)
+    send_data data, filename: export.filename, type: "application/zip", disposition: "attachment"
+  end
+
   def update
     return unless authorize_project!("experiments:write")
 

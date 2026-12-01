@@ -190,6 +190,27 @@ paths:
               schema: { type: object, properties: { manifest: { $ref: '#/components/schemas/Manifest' } } }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /projects/{projectId}/manifests/{manifestId}/export:
+    parameters:
+      - { name: projectId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: manifestId, in: path, required: true, schema: { type: integer } }
+    get:
+      tags: [manifests]
+      summary: Download the manifest's raw data as a ZIP (experiments:read + artifacts:read)
+      description: >
+        README.txt; manifest.json (the accepted manifest and its plan); runs.csv (one row per run:
+        states, outcome, class, gross energy J, mean power W, coverage, window, analysis version,
+        and evidence status); and per run `runs/run-<n>-<id>/` with every result document and the
+        retained canonical_samples.json / native_samples.json. A sample file is included only when
+        its stored bytes match the sealed digest; runs.csv marks each as retained, not_retained
+        (sealed before bytes were stored), integrity_mismatch, or none.
+      responses:
+        '200':
+          description: ZIP archive
+          content:
+            application/zip:
+              schema: { type: string, format: binary }
+        '404': { description: Not found, or the caller lacks experiments:read / artifacts:read for this project }
   /projects/{projectId}/manifests/{manifestId}/runs:
     parameters:
       - $ref: '#/components/parameters/projectId'

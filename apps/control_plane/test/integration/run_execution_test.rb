@@ -94,6 +94,21 @@ class RunExecutionTest < ActionDispatch::IntegrationTest
     assert_equal artifact.id, result.artifact_id
   end
 
+  test "the job stores the canonical samples and the native readings as retained evidence" do
+    output = measurement_output.merge("raw" => [ { "t" => 0.0, "value" => 128_514_884_868 } ])
+    with_measurer(->(_spec) { output }) do
+      perform_enqueued_jobs do
+        post execute_api_project_run_path(@project.public_id, @run.public_id), headers: write_headers
+      end
+    end
+
+    canonical = @run.artifacts.find_by!(kind: "canonical_samples")
+    native = @run.artifacts.find_by!(kind: "native_samples")
+    assert canonical.sealed? && native.sealed?
+    assert_equal output["canonical_samples"], JSON.parse(EvidenceStore.read(canonical.storage_key))
+    assert_equal output["raw"], JSON.parse(EvidenceStore.read(native.storage_key))
+  end
+
   test "the job passes a spec derived from the manifest instrument" do
     captured = nil
     with_measurer(->(spec) { captured = spec; measurement_output }) do

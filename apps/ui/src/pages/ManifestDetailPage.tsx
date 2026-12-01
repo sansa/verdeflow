@@ -31,6 +31,7 @@ export function ManifestDetailPage() {
   const [runs, setRuns] = useState<RunSummary[]>([])
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [exporting, setExporting] = useState(false)
 
   const reportError = useCallback((err: unknown, fallback: string) => {
     setError(err instanceof ApiError ? `${fallback} (${err.message})` : fallback)
@@ -67,6 +68,21 @@ export function ManifestDetailPage() {
     catch (e) { reportError(e, 'Could not accept manifest.') } finally { setBusy(false) }
   }
 
+  async function exportRawData() {
+    setExporting(true); setError(null)
+    try {
+      const { blob, filename } = await api.manifestExport(projectId, id)
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = filename
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+      URL.revokeObjectURL(url)
+    } catch (e) { reportError(e, 'Could not export raw data.') } finally { setExporting(false) }
+  }
+
   async function startRun() {
     setBusy(true); setError(null)
     try {
@@ -96,9 +112,17 @@ export function ManifestDetailPage() {
             {manifest && <code className="muted tiny">{manifest.content_sha256.slice(0, 12)}</code>}
           </p>
         </div>
-        {manifest && (manifest.state === 'draft'
-          ? <button className="btn" disabled={busy} onClick={accept}>Accept</button>
-          : <button className="btn primary" disabled={busy} onClick={startRun}>Start run</button>)}
+        {manifest && (
+          <div className="row" style={{ gap: 8 }}>
+            <button className="btn" disabled={exporting || runs.length === 0} onClick={exportRawData}
+              title="ZIP: manifest.json, runs.csv, and each run's results and retained samples">
+              {exporting ? 'Exporting…' : 'Export raw data'}
+            </button>
+            {manifest.state === 'draft'
+              ? <button className="btn" disabled={busy} onClick={accept}>Accept</button>
+              : <button className="btn primary" disabled={busy} onClick={startRun}>Start run</button>}
+          </div>
+        )}
       </div>
       {error && <div className="banner">{error}</div>}
 
