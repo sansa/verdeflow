@@ -451,6 +451,18 @@ Checks: Rails 179 tests (3 new in `agent_events_test.rb`; the two release tests 
 
 Checks: Rails 187 (8 new in `coordination_test.rb`; the agent and registry tests now acknowledge first), RuboCop + Packwerk clean; analysis 24 (4 new), collector 82 (1 new), cargo 28 (clock + loop readiness tests), fmt and clippy clean; UI tsc, vitest 22, build. **Next slice (#36):** a watchdog that fails attempts whose participants go silent, releases the reservation, and quarantines a channel whose cleanup is uncertain.
 
+## Coordination watchdog, teardown, and quarantine (issue #36) — on `feature/36-mb-coordination-watchdog`
+
+`CoordinationWatchdog` runs as the recurring `CoordinationWatchdogJob`, every 30 s in development and production (`config/recurring.yml`). It only touches agent-grant attempts.
+- **What it catches:** an expired lease (`lease_expired`); a pending attempt past `VERDEFLOW_WATCHDOG_READY_TIMEOUT_S`, default 600 s (`participants_never_started`); and a running attempt with no report for its window plus `VERDEFLOW_WATCHDOG_GRACE_S`, default 120 s (`participant_silent`).
+- **Recovery:** fail the attempt, revoke its grants, conclude the run as failed, and record a `control` participant event and a `watchdog:fail` audit.
+- **Teardown vs quarantine:** the channel is freed when nothing was acquiring, and quarantined when a collector started but never finalized or the lease expired. `Reservation#quarantine!` now releases its claims (so they never block forever) and moves its channels to `quarantined`, which a lab operator recovers on the Devices page.
+- **Bug found and fixed:** `Resources::LeaseReconciler` existed but was never scheduled, and it quarantined unconditionally. Releasing a reservation never ended its lease, so every cleanly finished run's lease would have quarantined its channel once it expired; the dev DB had three such leases on `package-0` and `cpu-util-main`. The reconciler now quarantines only active reservations, and closes the rest as `recovery_outcome: released`. Leases are deliberately left active on release, so agents retrying a final report still get an idempotent answer.
+
+**Verified live** with the real scheduler and a 5 s grace: a silent coordinated run on a drill channel was failed about 40 s after going silent (`participant_silent`, both roles, drill channel quarantined). The three stale leases were closed as `released`, and `package-0` and `cpu-util-main` stayed available. The drill channel is retired.
+
+Checks: Rails 196 (9 new in `coordination_watchdog_test.rb`; both stale-lease tests fail with the reconciler fix removed), RuboCop and Packwerk clean.
+
 ## Next work
 
 1. The external power meter epic #86: finish #34 by running `doc/protocol/INA260_QUALIFICATION.md` on the Pi with a reference instrument (the code is in); then #13/#36 cross-host coordination and #14, the first Pi DC measurement. It also carries the project `lab_operator` actions (`Access::Policy#operate_lab?`) moved from #91. Follow-ups: the generator participant over the same `/api/agent/...` surface; mTLS enrollment (#35) to bind machine identity to a certificate; an S3/MinIO evidence backend and Parquet samples (#10).

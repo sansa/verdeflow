@@ -130,6 +130,14 @@ their scopes never exceed the user's role.
 The token goes in the request body, and completing a reset ends every session and
 revokes every token.
 
+### Coordination watchdog
+
+The `bin/jobs` worker also runs a recurring watchdog (`config/recurring.yml`, every 30 s) that fails agent attempts whose participants go silent, releases their reservation, and quarantines a channel whose cleanup is uncertain. Its thresholds are plain settings, since they are not secrets:
+- `VERDEFLOW_WATCHDOG_GRACE_S` (default 120): the grace after a running attempt's measurement window;
+- `VERDEFLOW_WATCHDOG_READY_TIMEOUT_S` (default 600): how long a pending attempt may wait for its participants.
+
+See [`doc/protocol/CROSS_HOST_COORDINATION.md`](../../doc/protocol/CROSS_HOST_COORDINATION.md) §7.
+
 ### Secrets: Rails credentials
 
 Keys and secrets live only in **per-environment Rails credentials**. These are

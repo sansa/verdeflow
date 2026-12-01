@@ -14,6 +14,12 @@ module ControlPlane
 
     # Base URL of the web UI, for links sent to people (invitations).
     config.x.ui_url = ENV.fetch("VERDEFLOW_UI_URL", "http://localhost:5173")
+
+    # Coordination watchdog (#36): a running agent attempt is failed once no
+    # participant has reported for its measurement window plus this grace; an
+    # attempt that never starts is failed after the ready timeout.
+    config.x.watchdog_grace_s = Float(ENV.fetch("VERDEFLOW_WATCHDOG_GRACE_S", "120"))
+    config.x.watchdog_ready_timeout_s = Float(ENV.fetch("VERDEFLOW_WATCHDOG_READY_TIMEOUT_S", "600"))
     config.active_record.schema_format = :sql
 
     # The React browser client uses revocable Rails sessions. API-only Rails

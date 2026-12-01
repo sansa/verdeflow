@@ -46,8 +46,25 @@ class Resources::Reservation < Resources::Record
     leases.where(state: "active").order(fencing_token: :desc).first
   end
 
+  # Cleanup is uncertain (an expired lease, a collector that went silent mid
+  # acquisition): the reserved channels are quarantined, so nothing can reserve
+  # them until a lab operator checks them (Devices: quarantined -> maintenance
+  # -> available). The reservation is kept as quarantined for the record, and its
+  # claims are released so they never block the channel past that recovery.
+  # Returns the channel refs quarantined.
   def quarantine!
-    with_lock { update!(state: "quarantined") }
+    with_lock do
+      refs = claims.where(released_at: nil).pluck(:resource_ref)
+      claims.where(released_at: nil).update_all(released_at: Time.current)
+      update!(state: "quarantined")
+      refs.filter_map do |ref|
+        channel = Resources::Channel.find_by(resource_id: ref)
+        next unless channel && Resources::Channel::TRANSITIONS.fetch(channel.state, []).include?("quarantined")
+
+        channel.transition_to!(:quarantined)
+        ref
+      end
+    end
   end
 
   # Atomically reserves every resource in resource_refs, or nothing. If any
@@ -69,6 +86,9 @@ class Resources::Reservation < Resources::Record
     end
   end
 
+  # Frees the reserved resources. Its lease stays as it is, so agents that retry
+  # a final report still get an idempotent answer; when that lease later
+  # expires, the lease reconciler closes it as released (never quarantine).
   def release!
     with_lock do
       return self if state == "released"
