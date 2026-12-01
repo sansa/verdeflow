@@ -7,14 +7,19 @@
 **In the UI:** on a plan page, under *New draft manifest*, choose the method **HTTP load test (coordinated)**. The form has three parts:
 1. **Service under test:** base URL, service id, and load generator id.
 2. **Requests:** one row per endpoint: name, method, path, and weight (with its share of the mix). Expand **Body** for a JSON body (validated as you type, with Format and Clear) or **Headers** for extra headers. Rows can be reordered or removed.
-3. **Load, timing, and measurement:** concurrency, timeout, warm-up, measured window, cooldown, repetitions, baseline, order, and the channel that measures.
+3. **Load, timing, and measurement:**
+   - the load model (**fixed rate** or closed loop), the rate, and concurrency or the maximum requests in flight;
+   - timeout, warm-up, measured window, cooldown, and repetitions;
+   - **what to measure** (the whole mix, or each request separately), the baseline, the order, and the channel that measures.
 
 The manifest JSON is generated from the form (shown read-only), and Submit stays disabled until every field is valid. Edit and Duplicate on a load-test manifest reopen it in the form, and the manifest page's **Workload** card shows the mix. Everything below is what the form writes:
 
 | What | Where | Notes |
 | --- | --- | --- |
 | Endpoints, method, payload, headers, mix | `workload` with `kind: http_load`, `schema_version: 1.1.0`: `config.requests[]`, each with `name`, `method`, `path`, `body`, `headers`, and `weight` | `path` is relative to `config.target_url` (plain `http://` only). `body` is any JSON value, sent as `application/json`. `weight` sets the request's share of the mix. |
-| Concurrency, timeout | `workload.config.concurrency` (1–256), `timeout_s` | Closed loop: each worker keeps one keep-alive connection and sends its next request when the previous response is read. |
+| Load model, rate | `workload.config.rate_rps` (`http_load` **1.2.0**) | **Fixed rate (open loop):** requests are scheduled at `rate_rps` in total, and every run gets the same load. Without it, the load is a closed loop that runs at the service's own pace, so throughput varies between runs. At a fixed rate, latency is measured from each request's scheduled time, so queueing is not hidden, and requests sent more than 10 ms behind schedule are reported as `late`. |
+| Concurrency, timeout | `workload.config.concurrency` (1–256), `timeout_s` | Closed loop: the number of workers, each on one keep-alive connection. Fixed rate: the most requests in flight. |
+| What to measure | `method.profile`: `mix` (the default) or `per_request` | `per_request` runs each request of the mix **on its own**: one loaded run per request per repetition, all sharing that repetition's idle baseline, with the order rotating between repetitions. Each request type's net energy per request is then **measured**, not apportioned. |
 | Warm-up | `method.warmup_s` | Untimed load before the window (for example, JVM warm-up). It is excluded from the result. |
 | Measured window | `method.measurement_window_s` | With `http_load`, the window is the **load period**: the load generator's own start and stop. |
 | Repetitions | `repetitions` | How many loaded runs a series performs. |
@@ -62,7 +67,21 @@ Net figures require both results to be `valid`. Power, not energy, is subtracted
 - RAPL measures the whole CPU package, including the load generator itself when it runs on the same host. Subtracting the baseline removes idle draw, but not unrelated activity during a run.
 - Latency is measured by the closed-loop client, so it includes the client's own queueing.
 
-## 4. API
+## 4. Energy per request type
+
+In a mixed run, every request type shares one power reading, so it cannot honestly be split between them; splitting by latency share, for example, would be a model. A per-request profile measures each type directly: the same fixed rate, the same window, and the same baseline. The manifest page ranks the types by net energy per request (mean, 95% CI, cost relative to the cheapest, throughput, latency, errors, late requests). That shows which endpoint to optimize first.
+
+## 5. Comparing manifests (A/B)
+
+**Compare…** on a manifest opens `/projects/:id/compare?a=…&b=…`.
+- **Metrics:** for each metric (net energy per request, net power, loaded power, throughput, latency p50/p95, error rate) it shows A and B as mean ± SD with n runs, and the difference B − A with its **95% confidence interval and p-value (Welch's t-test)**.
+- **Verdict:** "B better" or "B worse" only when the interval excludes zero, otherwise "no clear difference".
+- **Per request type:** with per-request profiles on both sides, each type is also compared, matched by method and path.
+- **Setup differences:** the page warns when the two manifests differ in instrument, load model or rate, window, or what is measured.
+
+The service's own configuration (image, JVM flags, database) is not in the manifest, so record it in the plan title.
+
+## 6. API
 
 | Endpoint | Purpose |
 | --- | --- |

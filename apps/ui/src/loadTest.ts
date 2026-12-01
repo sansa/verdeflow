@@ -20,6 +20,13 @@ export interface RequestDraft {
 
 export interface LoadTestDraft {
   targetUrl: string
+  // 'closed': each worker sends when the previous answers (the service sets the
+  // pace); 'fixed': rateRps requests per second in total (open loop).
+  loadModel: 'closed' | 'fixed'
+  rateRps: number
+  // 'mix': each loaded run sends the whole mix; 'per_request': each request
+  // runs on its own, so energy per request is measured per request type.
+  profile: 'mix' | 'per_request'
   concurrency: number
   timeoutS: number
   warmupS: number
@@ -47,6 +54,7 @@ export function newRequest(over: Partial<RequestDraft> = {}): RequestDraft {
 export function defaultDraft(channel?: { channel: string; host: string; kind: string }): LoadTestDraft {
   return {
     targetUrl: 'http://127.0.0.1:9966/petclinic',
+    loadModel: 'fixed', rateRps: 500, profile: 'mix',
     concurrency: 8, timeoutS: 10, warmupS: 30, windowS: 60, cooldownS: 5,
     repetitions: 3, baseline: true, randomize: true, seed: 42,
     channel: channel?.channel ?? '', collectorHost: channel?.host ?? '', instrumentKind: channel?.kind ?? 'rapl',
@@ -67,6 +75,7 @@ export function validateDraft(d: LoadTestDraft): Record<string, string> {
   const errors: Record<string, string> = {}
   if (!/^http:\/\/[^/\s]+(\/[^\s]*)?$/.test(d.targetUrl)) errors.targetUrl = 'Must be a plain http:// URL (the agent has no TLS client)'
   if (!(d.concurrency >= 1 && d.concurrency <= 256)) errors.concurrency = '1–256'
+  if (d.loadModel === 'fixed' && !(d.rateRps > 0 && d.rateRps <= 100000)) errors.rateRps = 'Greater than 0, at most 100000'
   if (!(d.windowS > 0)) errors.windowS = 'Must be greater than 0'
   if (!(d.warmupS >= 0)) errors.warmupS = 'Must be 0 or more'
   if (!(d.repetitions >= 1 && d.repetitions <= 50)) errors.repetitions = '1–50'
@@ -94,11 +103,15 @@ export function draftToManifest(d: LoadTestDraft): Record<string, unknown> {
     schema_version: '0.1.0',
     repetitions: d.repetitions,
     ordering: { randomize: d.randomize, seed: d.seed },
-    method: { warmup_s: d.warmupS, measurement_window_s: d.windowS, cooldown_s: d.cooldownS, baseline: d.baseline ? 'idle' : 'none' },
+    method: {
+      warmup_s: d.warmupS, measurement_window_s: d.windowS, cooldown_s: d.cooldownS, baseline: d.baseline ? 'idle' : 'none',
+      profile: d.profile,
+    },
     workload: {
-      kind: 'http_load', schema_version: '1.1.0',
+      kind: 'http_load', schema_version: '1.2.0',
       config: {
         target_url: d.targetUrl.replace(/\/+$/, ''), concurrency: d.concurrency, timeout_s: d.timeoutS,
+        ...(d.loadModel === 'fixed' ? { rate_rps: d.rateRps } : {}),
         requests: d.requests.map((r) => {
           const headers = Object.fromEntries(r.headers.filter((h) => h.name.trim()).map((h) => [h.name.trim(), h.value]))
           return {
@@ -121,11 +134,11 @@ export function draftToManifest(d: LoadTestDraft): Record<string, unknown> {
 
 type Json = Record<string, unknown>
 
-/** A draft from an existing manifest with an http_load 1.1.0 workload, or null. */
+/** A draft from an existing manifest with an http_load 1.1.0+ workload, or null. */
 export function manifestToDraft(content: unknown): LoadTestDraft | null {
   const c = content as Json | null
   const workload = c?.workload as Json | undefined
-  if (!workload || workload.kind !== 'http_load' || workload.schema_version !== '1.1.0') return null
+  if (!workload || workload.kind !== 'http_load' || !['1.1.0', '1.2.0'].includes(String(workload.schema_version))) return null
   const config = (workload.config ?? {}) as Json
   const method = (c?.method ?? {}) as Json
   const ordering = (c?.ordering ?? {}) as Json
@@ -134,6 +147,9 @@ export function manifestToDraft(content: unknown): LoadTestDraft | null {
   const num = (v: unknown, fallback: number) => (typeof v === 'number' ? v : fallback)
   return {
     targetUrl: String(config.target_url ?? ''),
+    loadModel: typeof config.rate_rps === 'number' ? 'fixed' : 'closed',
+    rateRps: num(config.rate_rps, 500),
+    profile: method.profile === 'per_request' ? 'per_request' : 'mix',
     concurrency: num(config.concurrency, 8),
     timeoutS: num(config.timeout_s, 10),
     warmupS: num(method.warmup_s, 0),

@@ -24,7 +24,8 @@ class SeriesExecutionJob < ApplicationJob
       return series.update!(state: "cancelled", finished_at: Time.current) if series.cancel_requested
 
       started = RunStarter.new(manifest, actor: actor, project: project)
-        .start!(series: series, series_position: step["position"], condition: step["condition"])
+        .start!(series: series, series_position: step["position"], condition: step["condition"],
+          request_index: step["request_index"])
       series.update!(position: series.position + 1)
       execute(started, series)
       conclude_if_open(started)
@@ -58,8 +59,9 @@ class SeriesExecutionJob < ApplicationJob
     def link_baseline(series, repetition)
       positions = series.plan.select { |s| s["repetition"] == repetition }.map { |s| s["position"] }
       runs = series.runs.where(series_position: positions).to_a
-      load_run = runs.find { |r| r.condition == "load" }
       baseline = runs.find { |r| r.condition == "baseline" }
-      load_run.update!(baseline_run: baseline) if load_run && baseline && load_run.baseline_run_id.nil?
+      return unless baseline
+
+      runs.select { |r| r.condition == "load" && r.baseline_run_id.nil? }.each { |r| r.update!(baseline_run: baseline) }
     end
 end

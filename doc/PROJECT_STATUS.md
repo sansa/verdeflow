@@ -644,6 +644,35 @@ Endpoints and payloads are now defined in a form instead of raw JSON.
 
 Checks: UI tsc, vitest 45 (7 new: draft round-trip, normalization, validation, form add/edit/body-error/remove), build, lint at baseline. Checked in headless Chrome: the form, a POST body with an invalid-JSON error (Submit disabled), and the manifest page's Workload card.
 
+## Fixed rate, per-request energy, request ranking, and A/B comparison (issue #26) — on `feature/26-mb-fixed-rate-profile-compare`
+
+1. **Fixed request rate:** `http_load` **1.2.0** adds `rate_rps`.
+   - The agent schedules requests at that total rate (open loop): worker *w* takes every *n*-th slot of one schedule, so the mix and the rate are exact, and `concurrency` caps the requests in flight.
+   - Latency is measured from the scheduled time, so queueing is not hidden, and requests sent more than 10 ms behind schedule are counted as `late`.
+   - The summary reports `mode`, `rate_rps`, and `late` overall and per request.
+2. **Per-request profile:** `method.profile: per_request`.
+   - A series runs each request of the mix on its own: one loaded run per request per repetition, all linked to that repetition's idle baseline, with the order rotating between repetitions.
+   - New run column `request_index`; the load spec sends a profile run only its request.
+   - `RunMetrics` and the runs API and CSV carry `request_index` and `request_name`. Each request type's net energy per request is **measured**, not apportioned from a mix.
+3. **Request ranking** (manifest page): a view switcher ranks request types by net energy per request (with 95% CI and the cost relative to the cheapest), latency p95, p50, or p99, throughput, error rate, or late requests, worst first, with a green → red heat bar.
+4. **A/B comparison** (`/projects/:id/compare?a=&b=`, the **Compare…** button):
+   - per metric: mean ± SD (n) for each side, and B − A with its 95% CI and p-value (Welch's t-test; Student-t implemented in `stats.ts`);
+   - a verdict only when the CI excludes zero, and a headline sentence;
+   - a per-request comparison when both are profiles, and warnings when the setups differ.
+   Every metric uses the same sample: loaded runs with a **valid** result. A partial run is now also excluded from the latency and throughput summaries.
+5. **Form:** the load model (fixed rate or closed loop), the rate, and what to measure (the whole mix or each request separately).
+
+**Verified live (PetClinic, RAPL):**
+- **Per-request profile** (500 req/s, 30 s windows, 3 repetitions; 18 runs, all valid; 75,000 requests per type, 0 errors): list vets 4.31 ± 1.45 mJ, add owner 4.19 ± 0.68, list pet types 3.75 ± 1.60, get owner 3.54 ± 1.59, list specialties 3.35 ± 1.69 (95% CI). The intervals overlap, so the types cannot be told apart at n = 3 on this whole-package setup.
+- **A/B, G1 vs SerialGC** (fixed 1000 req/s): **inconclusive**. On each side the first loaded run, right after a container restart (cold JVM), fell behind (about 39,900 of 40,000 late), was correctly marked `partial`, and is excluded. That leaves n = 2 per side; net energy per request is 4.35 vs 3.67 mJ, with a CI that includes zero.
+- **Follow-up:** a series-level warm-up (or a longer `warmup_s`) for a freshly started service.
+
+Checks:
+- Rails 239 (4 new: profile plan and rotation, profile load spec with rate, profile validation, profile series with per-request net figures), RuboCop and Packwerk clean.
+- cargo 43 (2 new fixed-rate tests; the schedule-count assertion is exact and lateness is not asserted, so the test holds under CPU contention), fmt and clippy clean.
+- UI: vitest 56 (t-table values, Welch, ranking views and heat, compare verdicts, valid-only samples), build, lint at baseline.
+- Schemas: contract 12/12.
+
 ## Next work
 
 1. The external power meter epic #86: finish #34 by running `doc/protocol/INA260_QUALIFICATION.md` on the Pi with a reference instrument (the code is in); then #13/#36 cross-host coordination and #14, the first Pi DC measurement. It also carries the project `lab_operator` actions (`Access::Policy#operate_lab?`) moved from #91. Follow-ups: the generator participant over the same `/api/agent/...` surface; mTLS enrollment (#35) to bind machine identity to a certificate; an S3/MinIO evidence backend and Parquet samples (#10).

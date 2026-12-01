@@ -99,7 +99,12 @@ export function RunsTable({ projectId, runs, showManifest = false, emptyText = '
                     </Link> <span className="muted tiny">#{run.repetition_index}</span>
                   </td>
                   {showManifest && <td className="muted tiny">{run.revision !== undefined ? `#${run.revision}` : '—'}</td>}
-                  {hasBaselines && <td><span className={`pill${run.condition === 'baseline' ? '' : ' info'}`}>{run.condition === 'baseline' ? 'Baseline' : 'Load'}</span></td>}
+                  {hasBaselines && (
+                    <td>
+                      <span className={`pill${run.condition === 'baseline' ? '' : ' info'}`}>{run.condition === 'baseline' ? 'Baseline' : 'Load'}</span>
+                      {run.request_name && <div className="muted tiny" style={{ marginTop: 3 }}>{run.request_name}</div>}
+                    </td>
+                  )}
                   <td className="muted tiny">{new Date(run.created_at).toLocaleString()}</td>
                   <td><StatusPill state={run.state} /></td>
                   <td>{run.latest_attempt_state ? <StatusPill state={run.latest_attempt_state} /> : <span className="muted">—</span>}</td>

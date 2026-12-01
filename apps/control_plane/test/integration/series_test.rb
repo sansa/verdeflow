@@ -73,6 +73,41 @@ class SeriesTest < ActionDispatch::IntegrationTest
     assert_equal %w[load load], Experiments::Series.plan_for(repetitions: 2, baseline: false).map { |s| s["condition"] }
   end
 
+  test "a per-request profile plans one loaded run per request per repetition, sharing the baseline" do
+    plan = Experiments::Series.plan_for(repetitions: 2, baseline: true, requests: 3)
+    assert_equal 8, plan.size
+    first, second = plan.partition { |s| s["repetition"] == 1 }
+    assert_equal [ [ "baseline", nil ], [ "load", 0 ], [ "load", 1 ], [ "load", 2 ] ], first.map { |s| s.values_at("condition", "request_index") }
+    assert_equal [ [ "load", 1 ], [ "load", 2 ], [ "load", 0 ], [ "baseline", nil ] ], second.map { |s| s.values_at("condition", "request_index") },
+      "request order rotates; the baseline moves to the end"
+    shuffled = ->(seed) { Experiments::Series.plan_for(repetitions: 3, baseline: true, requests: 4, randomize: true, seed: seed) }
+    assert_equal shuffled.call(5), shuffled.call(5)
+  end
+
+  test "a profile run's load spec sends only its own request, at the fixed rate" do
+    doc = content(method: { "warmup_s" => 5, "measurement_window_s" => 20, "baseline" => "idle", "profile" => "per_request" },
+      workload: workload.merge("schema_version" => "1.2.0").deep_merge("config" => { "rate_rps" => 250 }))
+    manifest = accepted_manifest(doc)
+    series = Experiments::Series.for_manifest!(manifest, created_by_id: @owner.id)
+    assert_equal 2 * (1 + 2), series.total
+    started = RunStarter.new(manifest, actor: @owner, project: @project)
+      .start!(series: series, series_position: 2, condition: "load", request_index: 1)
+    secret = started.grants.find { |g, _| g.role == "load_generator" }.last
+    get api_agent_attempt_load_spec_path(started.attempt.public_id),
+      params: { machine_identity: RESOURCES["load_generator"] }, headers: { "Authorization" => "Bearer #{secret}" }
+    assert_equal [ 250.0, 1, "load" ], body.values_at("rate_rps", "request_index", "mode")
+    assert_equal [ "POST /api/owners" ], body["requests"].map { |r| r["name"] }, "only request 1, named by method and path"
+    assert_equal 1, body["requests"].sole["weight"]
+  end
+
+  test "a per-request profile needs an http_load workload" do
+    post api_project_manifests_path(@project.public_id),
+      params: { plan_id: @plan.public_id, schema_version: "0.1.0",
+                content: content(workload: nil, method: { "measurement_window_s" => 5, "profile" => "per_request" }, resources: nil).compact },
+      headers: headers, as: :json
+    assert_includes body["errors"].map { |e| e["path"] }, "/method/profile"
+  end
+
   test "an http_load workload needs its participants, and a baseline needs a load generator" do
     post api_project_manifests_path(@project.public_id),
       params: { plan_id: @plan.public_id, schema_version: "0.1.0", content: content(resources: { "collector_host" => RESOURCES["collector_host"] }) },
@@ -193,6 +228,42 @@ class SeriesTest < ActionDispatch::IntegrationTest
     end
     table = CSV.parse(files.fetch("runs.csv"), headers: true)
     assert_equal [ "4.0", "120.0", "20.0" ], table.find { |row| row["condition"] == "load" }.values_at("net_power_w", "net_energy_j", "net_mj_per_request")
+  ensure
+    AgentLauncher.define_method(:run!, original) if original
+    AgentLauncher.singleton_class.send(:remove_method, :available?) rescue nil
+  end
+
+  test "a profile series links every request's run to its repetition's baseline, with per-request net figures" do
+    doc = content(repetitions: 1, method: { "warmup_s" => 0, "measurement_window_s" => 30, "baseline" => "idle", "profile" => "per_request" })
+    manifest = accepted_manifest(doc)
+    power = { nil => 2.0, 0 => 5.0, 1 => 8.0 } # baseline, list owners, add owner
+    original = AgentLauncher.instance_method(:run!)
+    AgentLauncher.define_method(:run!) do
+      run = @started.run
+      attempt = @started.attempt
+      attempt.transition_to!(:running)
+      if run.condition == "load"
+        Experiments::ParticipantEvent.create!(attempt_id: attempt.id, role: "load_generator", machine_identity: "x",
+          operation: "complete", received_at: Time.current, payload: { "kind" => "http_load", "requests" => 3000, "rps" => 100.0 })
+      end
+      Experiments::Result.ingest!(attempt: attempt, document: {
+        "measurement_outcome" => "valid", "measurement_class" => "software_estimated",
+        "gross_energy_j" => power[run.request_index] * 30, "mean_power_w" => power[run.request_index], "window" => { "duration_s" => 30.0 },
+        "provenance" => { "analysis_method" => "energy-v0.1", "analysis_version" => "0.3.0" } })
+      attempt.transition_to!(:succeeded)
+      RunConclusion.conclude!(attempt.reload)
+      {}
+    end
+    AgentLauncher.singleton_class.define_method(:available?) { true }
+    perform_enqueued_jobs do
+      post api_project_manifest_series_index_path(@project.public_id, manifest.id), headers: headers, as: :json
+    end
+    get api_project_manifest_runs_path(@project.public_id, manifest.id), headers: headers
+    loads = body["runs"].select { |r| r["condition"] == "load" }.sort_by { |r| r["request_index"] }
+    assert_equal [ "list owners", "POST /api/owners" ], loads.map { |r| r["request_name"] }
+    baseline_id = body["runs"].find { |r| r["condition"] == "baseline" }["public_id"]
+    assert loads.all? { |r| r["baseline_run_id"] == baseline_id }, "all share the repetition's baseline"
+    assert_equal [ 30.0, 60.0 ], loads.map { |r| r["net_mj_per_request"].round(6) } # (5-2)*30/3000 J, (8-2)*30/3000 J
   ensure
     AgentLauncher.define_method(:run!, original) if original
     AgentLauncher.singleton_class.send(:remove_method, :available?) rescue nil

@@ -23,7 +23,7 @@ class RunStarter
 
   # Raises Resources::Reservation::ResourceUnavailable / Conflict when a channel
   # cannot be reserved (nothing is created then).
-  def start!(repetition_index: nil, series: nil, series_position: nil, condition: "load", baseline_run: nil)
+  def start!(repetition_index: nil, series: nil, series_position: nil, condition: "load", baseline_run: nil, request_index: nil)
     created = false
     run = attempt = nil
     grants = []
@@ -37,7 +37,8 @@ class RunStarter
         index = repetition_index || @manifest.runs.maximum(:repetition_index).to_i + 1
         run = @manifest.start_repetition!(index: index)
         if series
-          run.update!(series: series, series_position: series_position, condition: condition, baseline_run: baseline_run)
+          run.update!(series: series, series_position: series_position, condition: condition, baseline_run: baseline_run,
+            request_index: request_index)
         end
         attempt = run.start_attempt!
         reservation = reserve!(run)

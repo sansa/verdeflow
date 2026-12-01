@@ -84,6 +84,7 @@ plane answers "not yet" (`participants_not_ready`, `collector_not_acquiring`,
   the measured window.
   - **HTTP load** (`--load-url http://host:port/base`, `--load-paths a,b`, `--load-concurrency N`, default 4): closed-loop GET workers, each on one HTTP/1.1 keep-alive connection, round-robin over the paths (`src/load.rs`, std-only, no TLS). The summary (requests, ok, HTTP and transport errors, req/s, latency p50/p95/p99/max) is reported as the `detail` of `complete` and shown on the run page.
   - **Without `--load-url`:** the phase is only timed, giving an idle baseline (the target runs, nothing loads it).
+  - **Fixed rate:** with `rate_rps` (`http_load` 1.2.0), workers share one schedule at that total rate (an open loop). Latency counts from the scheduled time, and requests more than 10 ms behind schedule are counted as `late`.
   - **Manifest-driven** (`--load-generator`, the normal mode): fetches its load spec from the control plane, which is the manifest's `http_load` 1.1.0 request mix (method, path, JSON body, headers, weight), concurrency, warm-up, window, and whether the run is an idle baseline. It reports `warmup` (once the target runs), sends untimed warm-up load, then `start`, the window, `stop`, and `complete`, with per-request stats. See [`doc/protocol/LOAD_SERIES.md`](../../doc/protocol/LOAD_SERIES.md).
 
 The grant can be passed in the `VF_AGENT_GRANT` environment variable instead of `--grant`, keeping it out of the process list (the series launcher does this).

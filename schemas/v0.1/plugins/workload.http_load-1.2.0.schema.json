@@ -1,0 +1,107 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://verdeflow.org/schemas/v0.1/plugins/workload.http_load-1.2.0.schema.json",
+  "title": "Workload payload: http_load v1.2.0",
+  "description": "An HTTP request mix applied to the target by the load generator (vf-agent). Without rate_rps it is a closed loop: each of `concurrency` workers sends its next request when the previous answers. With rate_rps it is an open loop at a fixed rate: requests are scheduled at rate_rps in total, `concurrency` bounds the requests in flight, and latency is measured from each request's scheduled time (so a slowing service cannot hide queueing). The measured window is the load period (method.measurement_window_s), after method.warmup_s of untimed load. Plain http only: the agent has no TLS client.",
+  "x-plugin": {
+    "slot": "workload",
+    "kind": "http_load",
+    "schema_version": "1.2.0"
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "target_url",
+    "requests",
+    "concurrency"
+  ],
+  "properties": {
+    "target_url": {
+      "type": "string",
+      "pattern": "^http://[^/\\s]+(/[^\\s]*)?$",
+      "description": "Base URL; each request path is appended to it, e.g. http://127.0.0.1:9966/petclinic"
+    },
+    "requests": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 50,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "path"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "method": {
+            "enum": [
+              "GET",
+              "POST",
+              "PUT",
+              "PATCH",
+              "DELETE"
+            ],
+            "default": "GET"
+          },
+          "path": {
+            "type": "string",
+            "pattern": "^[^\\s]*$",
+            "maxLength": 500,
+            "description": "Relative to target_url, e.g. api/owners"
+          },
+          "body": {
+            "description": "JSON request body (sent as application/json). Any JSON value.",
+            "type": [
+              "object",
+              "array",
+              "string",
+              "number",
+              "boolean",
+              "null"
+            ]
+          },
+          "headers": {
+            "type": "object",
+            "maxProperties": 20,
+            "propertyNames": {
+              "pattern": "^[A-Za-z0-9-]+$"
+            },
+            "additionalProperties": {
+              "type": "string",
+              "maxLength": 500,
+              "pattern": "^[^\\r\\n]*$"
+            }
+          },
+          "weight": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "default": 1,
+            "description": "Relative frequency in the mix"
+          }
+        }
+      }
+    },
+    "concurrency": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 256,
+      "description": "Closed loop: the number of workers. Fixed rate: the maximum requests in flight."
+    },
+    "timeout_s": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "maximum": 120,
+      "default": 10
+    },
+    "rate_rps": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "maximum": 100000,
+      "description": "Fixed total request rate (open loop). Omit for a closed loop at the service's own pace."
+    }
+  }
+}

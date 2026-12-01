@@ -50,11 +50,18 @@ pub struct HttpLoad {
     pub host: String,
     pub port: u16,
     pub requests: Vec<HttpRequest>,
-    /// Concurrent closed-loop workers, each with its own connection.
+    /// Workers, each with its own connection: in a closed loop the number of
+    /// concurrent senders; at a fixed rate the most requests in flight.
     pub concurrency: usize,
     /// Per-request I/O timeout.
     pub timeout: Duration,
+    /// Fixed total request rate (open loop), or None for a closed loop.
+    pub rate_rps: Option<f64>,
 }
+
+/// A request sent this much after its scheduled time counts as late: the
+/// workers could not keep the fixed rate (the service or `concurrency` limits).
+const LATE_AFTER: Duration = Duration::from_millis(10);
 
 impl HttpLoad {
     /// Parses `http://host[:port]/base` plus GET `paths` relative to it (CLI use).
@@ -87,6 +94,7 @@ impl HttpLoad {
             requests,
             concurrency: concurrency.max(1),
             timeout: Duration::from_secs(10),
+            rate_rps: None,
         })
     }
 
@@ -184,6 +192,10 @@ impl LoadSpec {
                 port: target.get("port").and_then(Json::as_f64).unwrap_or(80.0) as u16,
                 requests,
                 concurrency: num("concurrency")?.max(1.0) as usize,
+                rate_rps: doc
+                    .get("rate_rps")
+                    .and_then(Json::as_f64)
+                    .filter(|r| *r > 0.0),
                 timeout: Duration::from_secs_f64(
                     doc.get("timeout_s")
                         .and_then(Json::as_f64)
@@ -203,6 +215,7 @@ pub struct Counts {
     pub http_errors: u64,       // non-2xx responses
     pub transport_errors: u64,  // connect/read/write failures and timeouts
     pub latencies_ms: Vec<f64>, // of completed responses
+    pub late: u64,              // fixed rate: sent more than LATE_AFTER behind schedule
 }
 
 impl Counts {
@@ -212,6 +225,7 @@ impl Counts {
         self.http_errors += other.http_errors;
         self.transport_errors += other.transport_errors;
         self.latencies_ms.extend_from_slice(&other.latencies_ms);
+        self.late += other.late;
     }
 
     /// Latency percentile (nearest rank) in ms, or None without responses.
@@ -269,21 +283,32 @@ impl LoadStats {
             .map(|(r, c)| {
                 format!(
                     "{{\"name\":\"{}\",\"method\":\"{}\",\"path\":\"{}\",\"weight\":{},\"requests\":{},\"ok\":{},\
-                     \"http_errors\":{},\"transport_errors\":{},\"latency_ms\":{}}}",
+                     \"http_errors\":{},\"transport_errors\":{},\"late\":{},\"latency_ms\":{}}}",
                     esc(&r.name), r.method, esc(&r.path), r.weight, c.requests, c.ok, c.http_errors,
-                    c.transport_errors, c.latency_json()
+                    c.transport_errors, c.late, c.latency_json()
                 )
             })
             .collect();
         let t = &self.total;
+        let rate = load
+            .rate_rps
+            .map_or("null".to_string(), |r| format!("{r:.2}"));
         format!(
             "{{\"kind\":\"http_load\",\"target\":\"{}:{}\",\"paths\":[{}],\"concurrency\":{},\
+             \"mode\":\"{}\",\"rate_rps\":{},\"late\":{},\
              \"requests\":{},\"ok\":{},\"http_errors\":{},\"transport_errors\":{},\
              \"duration_s\":{:.3},\"rps\":{:.2},\"latency_ms\":{},\"per_request\":[{}]}}",
             load.host,
             load.port,
             paths.join(","),
             load.concurrency,
+            if load.rate_rps.is_some() {
+                "fixed_rate"
+            } else {
+                "closed_loop"
+            },
+            rate,
+            t.late,
             t.requests,
             t.ok,
             t.http_errors,
@@ -309,7 +334,7 @@ pub fn run_http_load(load: &HttpLoad, duration: Duration) -> LoadStats {
         let workers: Vec<_> = (0..load.concurrency)
             .map(|worker| {
                 let schedule = &schedule;
-                scope.spawn(move || worker_loop(load, schedule, worker, deadline))
+                scope.spawn(move || worker_loop(load, schedule, worker, started, deadline))
             })
             .collect();
         for w in workers {
@@ -329,15 +354,39 @@ fn worker_loop(
     load: &HttpLoad,
     schedule: &[usize],
     worker: usize,
+    started: Instant,
     deadline: Instant,
 ) -> Vec<Counts> {
     let mut per = vec![Counts::default(); load.requests.len()];
     let mut conn: Option<Connection> = None;
-    // Stagger each worker's starting point in the schedule.
-    let mut i = worker * schedule.len() / load.concurrency.max(1);
-    while Instant::now() < deadline {
-        let index = schedule[i % schedule.len()];
+    let workers = load.concurrency.max(1);
+    // Closed loop: stagger each worker's starting point in the schedule.
+    // Fixed rate: worker w takes global slots w, w + n, w + 2n, ... of one
+    // schedule at rate_rps, so the mix and the total rate are exact.
+    let mut i = worker * schedule.len() / workers;
+    let mut slot = worker as u64;
+    loop {
+        let scheduled = match load.rate_rps {
+            Some(rate) => {
+                let at = started + Duration::from_secs_f64(slot as f64 / rate);
+                if at >= deadline {
+                    break;
+                }
+                let now = Instant::now();
+                if at > now {
+                    std::thread::sleep(at - now);
+                }
+                Some(at)
+            }
+            None if Instant::now() >= deadline => break,
+            None => None,
+        };
+        let index = match load.rate_rps {
+            Some(_) => schedule[(slot as usize) % schedule.len()],
+            None => schedule[i % schedule.len()],
+        };
         i += 1;
+        slot += workers as u64;
         let request = &load.requests[index];
         let counts = &mut per[index];
         counts.requests += 1;
@@ -352,11 +401,17 @@ fn worker_loop(
             }
         }
         let sent = Instant::now();
+        // At a fixed rate, latency counts from the scheduled time, so time spent
+        // waiting behind a slow response is not hidden (coordinated omission).
+        let from = scheduled.unwrap_or(sent);
+        if scheduled.is_some_and(|at| sent.duration_since(at) > LATE_AFTER) {
+            counts.late += 1;
+        }
         match conn.as_mut().unwrap().send(&load.host, request) {
             Ok((status, keep_alive)) => {
                 counts
                     .latencies_ms
-                    .push(sent.elapsed().as_secs_f64() * 1000.0);
+                    .push(from.elapsed().as_secs_f64() * 1000.0);
                 if (200..300).contains(&status) {
                     counts.ok += 1;
                 } else {
