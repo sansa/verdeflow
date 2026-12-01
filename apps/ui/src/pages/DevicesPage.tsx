@@ -43,6 +43,9 @@ export function DevicesPage() {
   const [instHost, setInstHost] = useState('')
   const [instSlug, setInstSlug] = useState('')
   const [instModel, setInstModel] = useState('')
+  const [instDriver, setInstDriver] = useState('')
+  const [instBus, setInstBus] = useState('1')
+  const [instAddress, setInstAddress] = useState('0x40')
   const [chanInst, setChanInst] = useState('')
   const [chanSlug, setChanSlug] = useState('')
   const [chanCap, setChanCap] = useState(DEFAULT_CAPABILITY)
@@ -77,7 +80,11 @@ export function DevicesPage() {
   async function addInstrument(e: FormEvent) {
     e.preventDefault()
     if (!instHost || !instSlug.trim() || !instModel.trim()) return
-    await run(() => api.createInstrument(instHost, instSlug.trim(), instModel.trim()), 'Could not commission instrument.')
+    const connection = instDriver === 'ina260'
+      ? { i2c_bus: Number(instBus), address: Number.parseInt(instAddress, instAddress.trim().toLowerCase().startsWith('0x') ? 16 : 10) }
+      : undefined
+    await run(() => api.createInstrument(instHost, instSlug.trim(), instModel.trim(), undefined, instDriver || undefined, connection),
+      'Could not commission instrument.')
     setInstSlug(''); setInstModel('')
   }
   async function addChannel(e: FormEvent) {
@@ -118,6 +125,9 @@ export function DevicesPage() {
               <div className="row" style={{ marginBottom: 6 }}>
                 <span className="muted">{inst.resource_id}</span>
                 <span className="muted tiny">· {inst.model}{inst.serial ? ` (${inst.serial})` : ''}</span>
+                {inst.connection?.address !== undefined && (
+                  <span className="pill info">i2c-{inst.connection.i2c_bus} · 0x{inst.connection.address.toString(16).padStart(2, '0')}</span>
+                )}
               </div>
               <table className="table">
                 <thead><tr><th>Channel</th><th>Capability</th><th>State</th><th>Last agent contact</th>{canManage && <th></th>}</tr></thead>
@@ -183,6 +193,26 @@ export function DevicesPage() {
               <label>Model</label>
               <input className="input" placeholder="INA260" value={instModel} onChange={(e) => setInstModel(e.target.value)} style={{ maxWidth: 160 }} />
             </div>
+            <div className="field" style={{ margin: 0 }}>
+              <label>Driver</label>
+              <select className="input" value={instDriver} onChange={(e) => setInstDriver(e.target.value)} style={{ maxWidth: 160 }}>
+                <option value="">none</option>
+                <option value="ina260">ina260 (I2C)</option>
+              </select>
+            </div>
+            {instDriver === 'ina260' && (
+              <>
+                <div className="field" style={{ margin: 0 }}>
+                  <label>I2C bus</label>
+                  <input className="input" type="number" min={0} max={255} value={instBus} onChange={(e) => setInstBus(e.target.value)} style={{ maxWidth: 80 }} />
+                </div>
+                <div className="field" style={{ margin: 0 }}>
+                  <label>Address</label>
+                  <input className="input" placeholder="0x40" value={instAddress} onChange={(e) => setInstAddress(e.target.value)} style={{ maxWidth: 90 }}
+                    title="0x40-0x4F, set by the A0/A1 pins" />
+                </div>
+              </>
+            )}
             <button className="btn" type="submit" disabled={busy}>Add instrument</button>
           </form>
 

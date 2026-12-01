@@ -1,7 +1,7 @@
 """`verdeflow-measure`: run one measurement for a run and print {canonical_samples,
 result, acquisition} as JSON. Reads a spec from stdin:
 
-    {"source": "utilization_tdp"|"rapl"|"codecarbon"|"simulated",
+    {"source": "utilization_tdp"|"rapl"|"codecarbon"|"ina260"|"simulated",
      "window_s": 5, "sample_rate_hz": 5, "run_id": "...", "attempt_id": "...",
      "channel_ref": "reg:channel/..." (optional), "config": { ... source-specific ... }}
 
@@ -75,6 +75,42 @@ def _measure_codecarbon(window_s: float, sample_rate_hz: float, config: dict) ->
     return bundle(source, readings)
 
 
+# Builds the live INA260 transport; tests replace it with a fake bus.
+def INA260_TRANSPORT(i2c_bus: int, address: int):
+    from .adapters.smbus_transport import SMBusTransport
+    return SMBusTransport(i2c_bus, address)
+
+
+def _measure_ina260(window_s: float, sample_rate_hz: float, config: dict) -> dict:
+    """A real INA260 acquisition. The device connection and calibration come from
+    the commissioned instrument in the registry (config.device / config.calibration),
+    never from the manifest's own settings."""
+    from .adapters import Calibration, INA260Adapter, INA260Config, INA260Target, run_acquisition
+
+    device = config.get("device") or {}
+    if "i2c_bus" not in device or "address" not in device:
+        raise ValueError("the commissioned INA260 instrument has no connection (i2c_bus, address)")
+    declared = config.get("calibration") or {}
+    calibration = Calibration(**{k: declared[k] for k in ("status", "reference", "performed_at", "accuracy_class", "notes")
+                                 if k in declared})
+    target = INA260Target(i2c_bus=int(device["i2c_bus"]), address=int(device["address"]),
+                          instrument_ref=config.get("instrument_ref"), channel_ref=config.get("channel_ref"),
+                          clock_source=device.get("clock_source", "host_utc"), calibration=calibration)
+    settings = INA260Config(
+        sample_rate_hz=float(config.get("sample_rate_hz", sample_rate_hz)), duration_s=window_s,
+        averaging=int(config.get("averaging", 1)),
+        bus_conversion_time_us=int(config.get("bus_conversion_time_us", 1100)),
+        current_conversion_time_us=int(config.get("current_conversion_time_us", 1100)),
+        max_consecutive_timeouts=int(config.get("max_consecutive_timeouts", 3)),
+    )
+    bundle = run_acquisition(INA260Adapter(INA260_TRANSPORT(target.i2c_bus, target.address), target), settings)
+    if bundle["canonical_samples"] is None:
+        failure = bundle["acquisition"]["failure"] or {}
+        raise RuntimeError(f"INA260 acquisition refused ({failure.get('kind')}): {failure.get('message')}")
+    return {"canonical_samples": bundle["canonical_samples"], "canonical_digest": bundle["canonical_digest"],
+            "acquisition": bundle["acquisition"], "raw": bundle["native"]}
+
+
 def _measure_simulated(window_s: float, sample_rate_hz: float, config: dict) -> dict:
     cfg = CollectorConfig(sample_rate_hz=sample_rate_hz, duration_s=window_s,
                           power_w=float(config.get("power_w", 10.0)), fault=config.get("fault"))
@@ -86,6 +122,7 @@ MEASURERS = {
     "rapl": _measure_rapl,
     "codecarbon": _measure_codecarbon,
     "simulated": _measure_simulated,
+    "ina260": _measure_ina260,
 }
 
 
@@ -94,7 +131,9 @@ def main(argv=None) -> int:
     source = spec.get("source", "simulated")
     window_s = float(spec.get("window_s", 5))
     sample_rate_hz = float(spec.get("sample_rate_hz", 5))
-    config = spec.get("config", {})
+    config = dict(spec.get("config", {}))
+    if source == "ina260":
+        config.setdefault("channel_ref", spec.get("channel_ref"))
 
     measurer = MEASURERS.get(source)
     if measurer is None:

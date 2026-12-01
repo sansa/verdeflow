@@ -143,6 +143,14 @@ class Transport(Protocol):
     def close(self) -> None: ...
 
 
+def conversion_period_from_register(word: int) -> float:
+    """Seconds between new current+voltage results for a configuration register value."""
+    averaging = AVERAGING[(word >> 9) & 0b111]
+    bus = CONVERSION_TIMES_US[(word >> 6) & 0b111]
+    current = CONVERSION_TIMES_US[(word >> 3) & 0b111]
+    return averaging * (bus + current) / 1e6
+
+
 # -- decoding -------------------------------------------------------------------
 
 def decode_current_a(raw: int) -> float:

@@ -701,6 +701,8 @@ CREATE TABLE public.resources_instruments (
     state character varying DEFAULT 'planned'::character varying NOT NULL,
     created_at timestamp(6) without time zone NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL,
+    connection jsonb DEFAULT '{}'::jsonb NOT NULL,
+    CONSTRAINT resources_instruments_connection_object CHECK ((jsonb_typeof(connection) = 'object'::text)),
     CONSTRAINT resources_instruments_resource_id_format CHECK (((resource_id)::text ~ '^reg:instrument/[A-Za-z0-9_-]+$'::text)),
     CONSTRAINT resources_instruments_state_valid CHECK (((state)::text = ANY ((ARRAY['planned'::character varying, 'commissioning'::character varying, 'available'::character varying, 'maintenance'::character varying, 'quarantined'::character varying, 'retired'::character varying])::text[])))
 );
@@ -1880,6 +1882,7 @@ ALTER TABLE ONLY public.mail_settings
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261201183826'),
 ('20261201164440'),
 ('20261201163814'),
 ('20261201163008'),

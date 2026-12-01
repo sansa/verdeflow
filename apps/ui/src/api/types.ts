@@ -226,11 +226,20 @@ export interface DeviceChannel {
   last_seen_by: string | null
 }
 
+// How the acquisition host reaches the instrument (a commissioning fact), e.g.
+// an INA260's I2C bus and address.
+export interface InstrumentConnection {
+  i2c_bus?: number
+  address?: number
+  clock_source?: 'host_utc' | 'ntp_disciplined'
+}
+
 export interface DeviceInstrument {
   resource_id: string
   model: string
   serial: string | null
   driver: string | null
+  connection: InstrumentConnection
   state: CommissionState
   channels: DeviceChannel[]
 }

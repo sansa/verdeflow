@@ -119,4 +119,26 @@ class RegistryAdminTest < ActionDispatch::IntegrationTest
     assert_equal %w[start], body["events"].map { |e| e["operation"] }
     assert_equal "allowed", body["events"].sole["outcome"]
   end
+
+  test "an INA260 is commissioned with its I2C connection, which is validated" do
+    login(@admin)
+    session_post api_registry_hosts_path, { slug: "pi-02", role: "collector" }
+    session_post api_registry_instruments_path, { host_resource_id: "reg:host/pi-02", slug: "ina260-bad", model: "INA260",
+      driver: "ina260", connection: { i2c_bus: 1, address: 0x50 } }
+    assert_response :unprocessable_entity
+    assert_match(/INA260 I2C address/, body["details"].join)
+
+    session_post api_registry_instruments_path, { host_resource_id: "reg:host/pi-02", slug: "ina260-x", model: "INA260",
+      driver: "ina260", connection: { i2c_bus: 1, address: 0x40, password: "nope" } }
+    assert_response :created
+    assert_equal({ "i2c_bus" => 1, "address" => 64 }, body.dig("instrument", "connection"), "unknown fields are dropped")
+
+    session_post api_registry_instruments_path, { host_resource_id: "reg:host/pi-02", slug: "ina260-noconn", model: "INA260",
+      driver: "ina260" }
+    assert_response :unprocessable_entity, "an INA260 needs its bus and address"
+
+    get api_registry_devices_path
+    instrument = body["hosts"].find { |h| h["resource_id"] == "reg:host/pi-02" }["instruments"].first
+    assert_equal({ "i2c_bus" => 1, "address" => 64 }, instrument["connection"])
+  end
 end

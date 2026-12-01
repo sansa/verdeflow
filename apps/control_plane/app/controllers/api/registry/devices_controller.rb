@@ -30,7 +30,7 @@ class Api::Registry::DevicesController < Api::Registry::BaseController
 
     def instrument_json(instrument, seen)
       { resource_id: instrument.resource_id, model: instrument.model, serial: instrument.serial,
-        driver: instrument.driver, state: instrument.state,
+        driver: instrument.driver, connection: instrument.connection, state: instrument.state,
         channels: instrument.channels.sort_by(&:resource_id).map { |c| channel_json(c, seen) } }
     end
 

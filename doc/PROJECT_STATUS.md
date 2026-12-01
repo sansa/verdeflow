@@ -377,9 +377,32 @@ The analysis CLI takes `--acquisition`. The measure command passes it, and so do
 
 Checks: collector `pytest` 61 (41 new), analysis 20 (6 new), Rails 172; `validate_contract` 6/6 and `validate_examples` 8/8; RuboCop clean. A live `AnalysisRunner` check: a failed acquisition gives `failed` with no energy. **Left for #34:** the live `smbus2` transport, on-hardware qualification against a reference, disconnect and reattach on hardware, and the `ina260` measure source / agent path on the Pi.
 
+## INA260 live transport and qualification tooling (issue #34, code part) — on `feature/34-mb-ina260-live-transport`
+
+The code is ready for the hardware; the qualification run on the Pi is still to do.
+
+- **Live transport:** `adapters/smbus_transport.py` (`SMBusTransport`, new `[ina260]` extra with `smbus2` 0.6, MIT).
+  - Byte-swaps the INA260's big-endian registers over SMBus words, and verifies the configuration by reading it back.
+  - Settles for one conversion period before `t0`, then paces and times reads.
+  - Maps kernel errors: timeout/busy → `TransportTimeout`; remote I/O, no device, or a missing bus → `TransportDisconnected`; missing permission → `ConfigInvalid`.
+  - Opens only the commissioned bus and address.
+  - Checked against the real `smbus2` 0.6.1 API on this host. Its `/dev/i2c-1` is laptop hardware: opening it is refused for permission (the clear error), and no device was probed.
+- **Measure source:** `source: "ina260"` runs a real acquisition and returns the native recording for sealing. A refused device (wrong ID, no connection) is an explicit error.
+- **Registry:**
+  - `resources_instruments.connection` (jsonb, a migration), validated for driver `ina260`: an I2C bus of 0–255, an address of 0x40–0x4F, an optional host clock source, and unknown fields dropped.
+  - The registry API and Devices page set and show it (driver select, bus and hex address).
+  - `ManifestSpec` merges the commissioned `device` (connection), `calibration`, and `instrument_ref` into the spec, discards those keys from the manifest's own config, and uses the manifest's `sample_rate_hz`.
+- **Qualification tooling:**
+  - `adapters/qualification.py` (`summarize`, `compare` against a reference with a tolerance, `record` keeping the native recording).
+  - `scripts/ina260_bench.py` (`probe`, `measure`, `disconnect-drill`).
+  - The procedure in [`doc/protocol/INA260_QUALIFICATION.md`](protocol/INA260_QUALIFICATION.md): prerequisites and wiring (including the Pi 5 USB-PD check), identity, a static reference check with a ±2 % default tolerance, timing and coverage, disconnect and reattach, end-to-end through the agent, and recording the calibration.
+- **Restart:** the dev server must restart after the migration before commissioning with a connection.
+
+Checks: collector `pytest` 81 (20 new: transport with a fake SMBus and clock, the measure command, qualification), Rails 176 (4 new: ManifestSpec, registry connection), RuboCop and Packwerk clean; UI tsc, vitest 22, and build pass. **Remaining for #34 (needs hardware):** run the procedure on the Pi with a reference instrument, then record the calibration in the registry.
+
 ## Next work
 
-1. The external power meter epic #86: next #34 (live INA260 `smbus2` transport and qualification on the Pi), now that #33's contract and fixtures are in. It also carries the project `lab_operator` actions (`Access::Policy#operate_lab?`) moved from #91. Follow-ups: release a run's reservation on agent `complete`/`fail`; the generator participant over the same `/api/agent/...` surface; run the Rust and Python suites in CI; mTLS enrollment (#35) to bind machine identity to a certificate; an S3/MinIO evidence backend and Parquet samples (#10).
+1. The external power meter epic #86: finish #34 by running `doc/protocol/INA260_QUALIFICATION.md` on the Pi with a reference instrument (the code is in); then #13/#36 cross-host coordination and #14, the first Pi DC measurement. It also carries the project `lab_operator` actions (`Access::Policy#operate_lab?`) moved from #91. Follow-ups: release a run's reservation on agent `complete`/`fail`; the generator participant over the same `/api/agent/...` surface; run the Rust and Python suites in CI; mTLS enrollment (#35) to bind machine identity to a certificate; an S3/MinIO evidence backend and Parquet samples (#10).
 2. Reconcile `Experiments::Manifest` JSONB validation with `manifest.schema.json` (full two-layer validation on submission, incl. the `canonicalization` casing: model column `RFC8785` vs document field `rfc8785`).
 3. Remaining: Rust load generator (#26), CLI (#31/#32), React UI (#17/#39–41), machine enrollment + mTLS (#35), and the physical-lab path (#33–38, hardware-gated).
 

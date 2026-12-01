@@ -1,21 +1,40 @@
-# Derives the measurement spec (for MeasureRunner / the Python CLI) from an
-# accepted manifest's declared instrument and method window.
+# Derives the measurement spec (for MeasureRunner / the Python CLI and the agent's
+# --measure mode) from an accepted manifest's declared instrument and window.
+#
+# Commissioning facts come from the instrument registry, never from the manifest:
+# for a manifest instrument bound to a commissioned channel, the spec carries
+# that channel's instrument connection (e.g. an INA260's I2C bus and address),
+# its declared calibration, and its instrument reference. Any such keys in the
+# manifest's own config are discarded.
 module ManifestSpec
   SOURCES = { "rapl" => "rapl", "utilization_tdp" => "utilization_tdp", "cpu_estimate" => "utilization_tdp",
-              "codecarbon" => "codecarbon" }.freeze
+              "codecarbon" => "codecarbon", "ina260" => "ina260" }.freeze
   DEFAULT_WINDOW_S = 5
+  DEFAULT_SAMPLE_RATE_HZ = 5
+  COMMISSIONED_KEYS = %w[device calibration instrument_ref].freeze
 
   def self.for(manifest, run:, attempt:)
     content = manifest.content || {}
     instrument = content.dig("measurement", "instruments", 0) || {}
+    config = (instrument["config"] || {}).except(*COMMISSIONED_KEYS)
     {
       source: SOURCES.fetch(instrument["kind"], "simulated"),
       window_s: content.dig("method", "measurement_window_s") || DEFAULT_WINDOW_S,
-      sample_rate_hz: 5,
+      sample_rate_hz: config["sample_rate_hz"] || DEFAULT_SAMPLE_RATE_HZ,
       run_id: run.public_id,
       attempt_id: attempt.public_id,
       channel_ref: instrument["resource_id"],
-      config: instrument["config"] || {}
+      config: config.merge(commissioned(instrument["resource_id"]))
     }.compact
+  end
+
+  def self.commissioned(channel_ref)
+    return {} if channel_ref.blank?
+
+    instrument = Resources::Channel.find_by(resource_id: channel_ref)&.instrument
+    return {} if instrument.nil?
+
+    { "device" => instrument.connection.presence, "calibration" => instrument.calibration.presence,
+      "instrument_ref" => instrument.resource_id }.compact
   end
 end
