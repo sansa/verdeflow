@@ -304,6 +304,13 @@ Remaining in #91: setting the `lab_operator`/`system_admin` flags from the UI, p
 - **UI:** the plan list gets an Owner column. The authoring and Accept / Start run / Run now actions are hidden where you can't write, with a note saying who can.
 - **Test fixtures** now set the writing researcher as the plan creator.
 
+**Production email:** `config/initializers/mail_delivery.rb` reads `VERDEFLOW_SMTP_ADDRESS` / `_PORT` (587) / `_USERNAME` / `_PASSWORD` / `_AUTHENTICATION` / `_DOMAIN` and `VERDEFLOW_MAIL_FROM` (the sender; it was `from@example.com`). Mail link hosts follow `VERDEFLOW_UI_URL`.
+- **With SMTP:** SMTP delivery with STARTTLS, and delivery errors are raised, so invitations report `sent` or `failed`.
+- **Without SMTP:** production does not attempt delivery (invitations report `unconfirmed`); development keeps its own settings.
+- **Checks:** `test/initializers/mail_delivery_test.rb` (6), plus a production-mode runner check of both cases.
+
+**Lab-operator actions:** moved to the meter epic #86. There are no lab actions (commissioning paths, power control) for `Access::Policy#operate_lab?` to guard yet.
+
 ## Next work
 
 1. Open the #85 PR; then the external power meter epic #86 starting with #33 (physical meter adapter contract). Follow-ups: release a run's reservation on agent `complete`/`fail`; the generator participant over the same `/api/agent/...` surface; run the Rust and Python suites in CI. Then mTLS enrollment (#35) to bind machine identity to a certificate.
