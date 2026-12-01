@@ -5,7 +5,7 @@ import pytest
 from jsonschema import Draft202012Validator
 from referencing import Registry, Resource
 
-from verdeflow_analysis import analyze, output_digest
+from verdeflow_analysis import ANALYSIS_VERSION, analyze, output_digest
 
 REPO = pathlib.Path(__file__).resolve().parents[3]
 EXAMPLES = REPO / "schemas" / "v0.1" / "examples"
@@ -90,9 +90,9 @@ def test_recomputation_does_not_overwrite_a_prior_version():
     # A later analysis version is a distinct, independently digested artifact.
     v2 = dict(v1)
     v2 = analyze(doc, run_id="r", attempt_id="a", window_s=10)
-    v2["provenance"] = dict(v2["provenance"], analysis_version="0.2.0")
+    v2["provenance"] = dict(v2["provenance"], analysis_version="9.9.9")
     assert output_digest(v1) != output_digest(v2)
-    assert v1["provenance"]["analysis_version"] == "0.1.0"
+    assert v1["provenance"]["analysis_version"] == ANALYSIS_VERSION
 
 
 def test_stream_adapter_provenance_is_carried_into_the_result(result_validator):
@@ -105,3 +105,52 @@ def test_stream_adapter_provenance_is_carried_into_the_result(result_validator):
     assert result["provenance"]["adapter_version"] == "0.1.0"
     assert result["provenance"]["canonical_artifact_digest"] == "sha256:" + "0" * 64
     assert not list(result_validator.iter_errors(result))
+
+
+def test_a_gap_is_neither_integrated_across_nor_counted_as_coverage(result_validator):
+    # 10 W sampled every second over 0..10 s, with nothing between t=4 and t=8.
+    doc = _power_doc([(t, 10.0, "ok") for t in [0, 1, 2, 3, 4, 8, 9, 10]])
+    result = analyze(doc, run_id="r", attempt_id="a", window_s=10)
+    assert result["measurement_outcome"] == "partial"
+    assert result["coverage"]["fraction"] == 0.6   # 10 s span minus the 4 s gap
+    assert result["gross_energy_j"] == 60.0        # 4 s + 2 s measured, nothing interpolated
+    assert not list(result_validator.iter_errors(result))
+
+
+def test_jitter_below_the_gap_factor_is_not_a_gap():
+    doc = _power_doc([(t, 10.0, "ok") for t in [0, 1.0, 2.2, 3.0, 4.1, 5.0]])
+    assert analyze(doc, run_id="r", attempt_id="a", window_s=5)["measurement_outcome"] == "valid"
+
+
+def test_a_clipped_sample_makes_the_result_partial(result_validator):
+    doc = _power_doc([(t, 10.0, "clipped" if t == 5 else "ok") for t in range(11)])
+    result = analyze(doc, run_id="r", attempt_id="a", window_s=10)
+    assert result["measurement_outcome"] == "partial"
+    assert "clipped" in result["quality_flags"]
+    assert not list(result_validator.iter_errors(result))
+
+
+def test_a_failed_acquisition_is_a_failed_measurement_with_no_energy(result_validator):
+    doc = _power_doc([(t, 10.0, "ok") for t in range(6)])
+    acquisition = {"outcome": "failed", "flags": [], "failure": {"kind": "disconnect", "at_s": 5.0}}
+    result = analyze(doc, run_id="r", attempt_id="a", window_s=10, acquisition=acquisition)
+    assert result["measurement_outcome"] == "failed"
+    assert result["gross_energy_j"] is None
+    assert result["acquisition"] == {"outcome": "failed", "failure_kind": "disconnect", "flags": []}
+    assert not list(result_validator.iter_errors(result))
+
+
+def test_a_partial_acquisition_caps_an_otherwise_valid_result(result_validator):
+    doc = _power_doc([(t, 10.0, "ok") for t in range(11)])
+    result = analyze(doc, run_id="r", attempt_id="a", window_s=10,
+                     acquisition={"outcome": "partial", "flags": ["clock_anomaly"], "failure": None})
+    assert result["measurement_outcome"] == "partial"
+    assert result["gross_energy_j"] == 100.0
+    assert "clock_unaligned" in result["quality_flags"]
+    assert not list(result_validator.iter_errors(result))
+
+
+def test_a_successful_acquisition_leaves_a_valid_result_valid():
+    doc = _power_doc([(t, 10.0, "ok") for t in range(11)])
+    result = analyze(doc, run_id="r", attempt_id="a", window_s=10, acquisition={"outcome": "success", "flags": []})
+    assert result["measurement_outcome"] == "valid"

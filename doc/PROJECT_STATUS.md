@@ -337,9 +337,49 @@ Checks for this branch: Rails 162 tests (admin 10, account 6, ownership 6, mail 
 
 Checks: Rails 172 tests (11 new in `test/integration/mail_settings_test.rb`; mail initializer tests now read credentials), RuboCop, Packwerk, and Zeitwerk clean; UI tsc, vitest 22, and build pass.
 
+## Meter adapter contract and INA260 fixtures (issue #33) — on `feature/33-mb-meter-adapter-contract`
+
+The first physical meter is a **TI INA260 on a Raspberry Pi**.
+
+- **Contract:** [`doc/protocol/METER_ADAPTER_CONTRACT.md`](protocol/METER_ADAPTER_CONTRACT.md) defines the native→canonical adapter contract:
+  - the lifecycle (`finalize` always returns a bundle, and a refusal before start is a complete `failed` bundle);
+  - identity, units, and clock basis (the INA260 is host-timestamped; current and voltage share each `t`);
+  - calibration metadata (no accuracy claim before calibration);
+  - native evidence, kept on failure and re-normalizable;
+  - the failure signals and how each maps to acquisition and result outcomes.
+
+  It also records the INA260-on-Pi constraints: device registers, IDs, and LSBs (to confirm at commissioning); `smbus2` (MIT) chosen over Adafruit CircuitPython/Blinka; Raspberry Pi OS with I2C via `i2c-dev`, run unprivileged in the `i2c` group; access limited to the commissioned bus and address; timing on Linux; and high-side series wiring with the Pi 5 USB-PD power-path caveat.
+- **Code** (`apps/collector/src/verdeflow_collector/adapters/`, hardware-free):
+  - `contract.py`: `MeterAdapter`, the error taxonomy, `acquisition_status`, and `run_acquisition`.
+  - `ina260.py`: identity check, config validation (refuses a rate faster than averaging × conversion times; default settings reproduce the datasheet default register `0x6127`), two's-complement decoding, and a lifecycle over an injected `Transport` with timeout and disconnect policy. Late reads become gaps.
+  - `recorded.py`: `RecordedTransport`, which replays native recordings.
+  - `conformance.py`: `check_bundle`, `check_renormalization`, and `run_fixture`.
+- **Schemas:** `plugins/instrument.ina260-1.0.0` (acquisition settings only; a manifest setting the I2C address is rejected) and `native/ina260_recording-1.0.0`, plus a valid and an invalid example manifest.
+- **Fixtures** (`apps/collector/conformance/ina260/`, from `make_fixtures.py`), all at 5.1 V and 0.8 A, 5 Hz for 2 s:
+  - clean capture: success, 8.16 J;
+  - reverse current: −8.16 J;
+  - transient timeout: partial;
+  - persistent timeout and disconnect: failed with no energy, native data kept;
+  - 0.8 s gap: partial, 4.90 J over 60% coverage;
+  - overflow: partial, clipped;
+  - slow read: partial;
+  - wrong device: failed with no samples;
+  - wrong units: rejected.
+
+  The simulated collector passes the same `check_bundle` with every fault, so the contract is proven on two shapes (hardware raw I·V and simulated power).
+
+**Measurement-validity fix found by the fixtures.** Analysis used to integrate straight across gaps and ignore clipped samples and the collector's verdict. A 0.8 s gap therefore came out `valid`, 8.16 J, and a disconnect came out `partial` with energy. Analysis is now **0.2.0**:
+- gaps (any interval over 1.5 × the median interval) are excluded from integration and coverage for power and current/voltage streams; energy counters are exempt;
+- clipped samples make a result `partial`;
+- `analyze(..., acquisition=)` caps the outcome: a failed acquisition is a `failed` result with no energy, and a partial one is at least `partial`. The verdict is recorded in a new optional `result.acquisition` block (a minor, additive schema change).
+
+The analysis CLI takes `--acquisition`. The measure command passes it, and so does the agent upload path (`AnalysisRunner`). Earlier results keep their analysis version 0.1.0; a recompute creates a new version row.
+
+Checks: collector `pytest` 61 (41 new), analysis 20 (6 new), Rails 172; `validate_contract` 6/6 and `validate_examples` 8/8; RuboCop clean. A live `AnalysisRunner` check: a failed acquisition gives `failed` with no energy. **Left for #34:** the live `smbus2` transport, on-hardware qualification against a reference, disconnect and reattach on hardware, and the `ina260` measure source / agent path on the Pi.
+
 ## Next work
 
-1. The external power meter epic #86, starting with #33 (physical meter adapter contract + conformance fixtures). It also carries the project `lab_operator` actions (`Access::Policy#operate_lab?`) moved from #91. Follow-ups: release a run's reservation on agent `complete`/`fail`; the generator participant over the same `/api/agent/...` surface; run the Rust and Python suites in CI; mTLS enrollment (#35) to bind machine identity to a certificate; an S3/MinIO evidence backend and Parquet samples (#10).
+1. The external power meter epic #86: next #34 (live INA260 `smbus2` transport and qualification on the Pi), now that #33's contract and fixtures are in. It also carries the project `lab_operator` actions (`Access::Policy#operate_lab?`) moved from #91. Follow-ups: release a run's reservation on agent `complete`/`fail`; the generator participant over the same `/api/agent/...` surface; run the Rust and Python suites in CI; mTLS enrollment (#35) to bind machine identity to a certificate; an S3/MinIO evidence backend and Parquet samples (#10).
 2. Reconcile `Experiments::Manifest` JSONB validation with `manifest.schema.json` (full two-layer validation on submission, incl. the `canonicalization` casing: model column `RFC8785` vs document field `rfc8785`).
 3. Remaining: Rust load generator (#26), CLI (#31/#32), React UI (#17/#39–41), machine enrollment + mTLS (#35), and the physical-lab path (#33–38, hardware-gated).
 

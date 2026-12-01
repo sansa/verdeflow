@@ -13,7 +13,9 @@ from typing import List, Optional
 from . import energy
 
 ANALYSIS_METHOD = "energy-v0.1"
-ANALYSIS_VERSION = "0.1.0"
+# 0.2.0: gaps are excluded from integration and coverage; clipped samples and the
+# collector's acquisition verdict cap the outcome (meter adapter contract, #33).
+ANALYSIS_VERSION = "0.2.0"
 PROTOCOL_VERSION = "v0.1"
 SCHEMA_VERSION = "0.1.0"
 
@@ -53,8 +55,13 @@ def analyze(
     window_s: Optional[float] = None,
     raw_artifact_digests: Optional[List[str]] = None,
     canonical_artifact_digest: Optional[str] = None,
+    acquisition: Optional[dict] = None,
 ) -> dict:
-    """Analyze a canonical sample document into a result dict (result.schema.json)."""
+    """Analyze a canonical sample document into a result dict (result.schema.json).
+
+    `acquisition` is the collector's verdict ({outcome, flags, failure}). The
+    result is never better than it: a failed acquisition is a failed
+    measurement with no energy, and a partial one is at least partial."""
     stream = doc["stream"]
     clock_ok = energy.timestamps_monotonic(doc)
     gross = energy.gross_energy_joules(doc) if clock_ok else None
@@ -66,8 +73,16 @@ def analyze(
         quality_flags.append("clock_unaligned")
     if any(s.get("quality") == "suspect" for s in doc["samples"]):
         quality_flags.append("suspect_span")
+    if any(s.get("quality") == "clipped" for s in doc["samples"]):
+        quality_flags.append("clipped")
+    quality_flags += [ACQUISITION_FLAGS[f] for f in (acquisition or {}).get("flags", []) if f in ACQUISITION_FLAGS]
 
     coverage, outcome, mean_power = _classify(gross, span, duration, quality_flags)
+    acquisition_outcome = (acquisition or {}).get("outcome")
+    if acquisition_outcome == "failed":
+        outcome, gross, mean_power = "failed", None, None
+    elif acquisition_outcome == "partial" and outcome == "valid":
+        outcome, mean_power = "partial", None
 
     t0 = _parse_utc(stream["t0_utc"])
     result = {
@@ -101,10 +116,20 @@ def analyze(
     for key in ("adapter", "adapter_version"):
         if source.get(key):
             result["provenance"][key] = source[key]
+    if acquisition:
+        result["acquisition"] = {"outcome": acquisition_outcome,
+                                 "failure_kind": (acquisition.get("failure") or {}).get("kind"),
+                                 "flags": sorted(set(acquisition.get("flags", [])))}
     if outcome != "failed":
         method = "counter_delta" if stream["observable"] == "energy_counter" else "trapezoid_over_timestamps"
         result["derivation"] = {"method": method, "method_version": ANALYSIS_VERSION}
     return result
+
+
+# Collector acquisition flags that map onto result quality flags. Gaps and
+# timeouts need no flag here: they already reduce coverage.
+ACQUISITION_FLAGS = {"clipped": "clipped", "clock_anomaly": "clock_unaligned", "read_latency": "suspect_span",
+                     "malformed_sample": "suspect_span"}
 
 
 def _classify(gross, span, duration, quality_flags):
@@ -117,7 +142,7 @@ def _classify(gross, span, duration, quality_flags):
         fraction = 1.0
     coverage = {"known": True, "fraction": fraction}
 
-    if fraction < 1.0 or "suspect_span" in quality_flags:
+    if fraction < 1.0 or "suspect_span" in quality_flags or "clipped" in quality_flags:
         return coverage, "partial", None
 
     mean_power = gross / span if span > 0 else None

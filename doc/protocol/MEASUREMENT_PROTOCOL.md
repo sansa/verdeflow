@@ -122,4 +122,5 @@ These are genuine unknowns (lab spec §15); v0.1 states a safe default and defer
 
 - [`VERDEFLOW_LAB_SPEC.md`](../research/VERDEFLOW_LAB_SPEC.md) — §8 collectors, §9 lifecycle, §10 results and research validity, §11 data model.
 - [`MANIFEST_AND_INSTRUMENT_MODEL.md`](../design/MANIFEST_AND_INSTRUMENT_MODEL.md) — manifest/canonical-sample/result separation and capability dispatch.
+- [`METER_ADAPTER_CONTRACT.md`](METER_ADAPTER_CONTRACT.md) — the native→canonical adapter contract (#33): lifecycle, identity, units, clock basis, calibration metadata, native evidence, failure signals, and how the acquisition verdict caps a result.
 - [`EXPERIMENT_PERSISTENCE.md`](../design/EXPERIMENT_PERSISTENCE.md) — run/attempt records this protocol's outcomes attach to.

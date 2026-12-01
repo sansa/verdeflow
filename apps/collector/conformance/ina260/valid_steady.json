@@ -1,0 +1,145 @@
+{
+  "format": "verdeflow.ina260.readings",
+  "format_version": "1.0.0",
+  "adapter": "ina260",
+  "adapter_version": "1.0.0",
+  "device": {
+    "model": "INA260",
+    "i2c_bus": 1,
+    "address": 64,
+    "manufacturer_id": 21577,
+    "die_id": 8816,
+    "config_register": 24871,
+    "instrument_ref": "reg:instrument/ina260-pi5",
+    "channel_ref": "reg:channel/pi5-dc-main",
+    "driver": "recorded-fixture"
+  },
+  "lsb": {
+    "current_a": 0.00125,
+    "bus_voltage_v": 0.00125,
+    "power_w": 0.01
+  },
+  "units": {
+    "current": "A",
+    "bus_voltage": "V",
+    "power": "W"
+  },
+  "settings": {
+    "sample_rate_hz": 5.0,
+    "duration_s": 2.0,
+    "averaging": 1,
+    "bus_conversion_time_us": 1100,
+    "current_conversion_time_us": 1100,
+    "max_consecutive_timeouts": 3
+  },
+  "clock": {
+    "source": "host_utc",
+    "t0_utc": "2026-12-01T10:00:00Z",
+    "basis": "host_monotonic"
+  },
+  "calibration": {
+    "status": "uncalibrated",
+    "reference": null,
+    "performed_at": null,
+    "accuracy_class": null,
+    "notes": null
+  },
+  "readings": [
+    {
+      "t": 0.0,
+      "current_raw": 640,
+      "bus_voltage_raw": 4080,
+      "power_raw": 408,
+      "mask_enable": 8,
+      "latency_s": 0.0004
+    },
+    {
+      "t": 0.2,
+      "current_raw": 640,
+      "bus_voltage_raw": 4080,
+      "power_raw": 408,
+      "mask_enable": 8,
+      "latency_s": 0.0004
+    },
+    {
+      "t": 0.4,
+      "current_raw": 640,
+      "bus_voltage_raw": 4080,
+      "power_raw": 408,
+      "mask_enable": 8,
+      "latency_s": 0.0004
+    },
+    {
+      "t": 0.6,
+      "current_raw": 640,
+      "bus_voltage_raw": 4080,
+      "power_raw": 408,
+      "mask_enable": 8,
+      "latency_s": 0.0004
+    },
+    {
+      "t": 0.8,
+      "current_raw": 640,
+      "bus_voltage_raw": 4080,
+      "power_raw": 408,
+      "mask_enable": 8,
+      "latency_s": 0.0004
+    },
+    {
+      "t": 1.0,
+      "current_raw": 640,
+      "bus_voltage_raw": 4080,
+      "power_raw": 408,
+      "mask_enable": 8,
+      "latency_s": 0.0004
+    },
+    {
+      "t": 1.2,
+      "current_raw": 640,
+      "bus_voltage_raw": 4080,
+      "power_raw": 408,
+      "mask_enable": 8,
+      "latency_s": 0.0004
+    },
+    {
+      "t": 1.4,
+      "current_raw": 640,
+      "bus_voltage_raw": 4080,
+      "power_raw": 408,
+      "mask_enable": 8,
+      "latency_s": 0.0004
+    },
+    {
+      "t": 1.6,
+      "current_raw": 640,
+      "bus_voltage_raw": 4080,
+      "power_raw": 408,
+      "mask_enable": 8,
+      "latency_s": 0.0004
+    },
+    {
+      "t": 1.8,
+      "current_raw": 640,
+      "bus_voltage_raw": 4080,
+      "power_raw": 408,
+      "mask_enable": 8,
+      "latency_s": 0.0004
+    },
+    {
+      "t": 2.0,
+      "current_raw": 640,
+      "bus_voltage_raw": 4080,
+      "power_raw": 408,
+      "mask_enable": 8,
+      "latency_s": 0.0004
+    }
+  ],
+  "failure": null,
+  "expect": {
+    "outcome": "success",
+    "flags": [],
+    "collected_samples": 11,
+    "energy_j": 8.16,
+    "description": "Clean 2 s capture: 5.1 V x 0.8 A = 4.08 W for 2 s = 8.16 J."
+  }
+}

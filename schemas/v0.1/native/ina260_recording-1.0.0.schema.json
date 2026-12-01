@@ -1,0 +1,127 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://verdeflow.org/schemas/v0.1/native/ina260_recording-1.0.0.schema.json",
+  "title": "INA260 native recording v1.0.0",
+  "description": "The raw evidence of record an INA260 adapter retains and seals (artifact kind native_samples): register values exactly as read, host timestamps, device identity, LSBs, settings, calibration metadata, and every read error. The canonical stream is re-derivable from it (adapters/ina260.py normalize). See doc/protocol/METER_ADAPTER_CONTRACT.md.",
+  "type": "object",
+  "required": ["format", "format_version", "adapter", "adapter_version", "device", "lsb", "units", "settings", "clock", "calibration", "readings", "failure"],
+  "properties": {
+    "format": { "const": "verdeflow.ina260.readings" },
+    "format_version": { "const": "1.0.0" },
+    "adapter": { "const": "ina260" },
+    "adapter_version": { "type": "string" },
+    "device": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["model", "i2c_bus", "address", "manufacturer_id", "die_id", "config_register"],
+      "properties": {
+        "model": { "const": "INA260" },
+        "i2c_bus": { "type": "integer", "minimum": 0 },
+        "address": { "type": "integer", "minimum": 64, "maximum": 79, "description": "7-bit I2C address 0x40-0x4F (A0/A1 pins)." },
+        "manufacturer_id": { "type": "integer", "minimum": 0, "maximum": 65535, "description": "Register 0xFE; 0x5449 for TI." },
+        "die_id": { "type": "integer", "minimum": 0, "maximum": 65535, "description": "Register 0xFF; 0x2270 for the INA260." },
+        "config_register": { "type": ["integer", "null"], "minimum": 0, "maximum": 65535, "description": "Register 0x00 as written for this acquisition." },
+        "instrument_ref": { "type": ["string", "null"] },
+        "channel_ref": { "type": ["string", "null"] },
+        "driver": { "type": ["string", "null"], "description": "Transport / driver library and version." }
+      }
+    },
+    "lsb": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["current_a", "bus_voltage_v", "power_w"],
+      "properties": {
+        "current_a": { "const": 0.00125 },
+        "bus_voltage_v": { "const": 0.00125 },
+        "power_w": { "const": 0.01 }
+      }
+    },
+    "units": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["current", "bus_voltage", "power"],
+      "properties": {
+        "current": { "const": "A" },
+        "bus_voltage": { "const": "V" },
+        "power": { "const": "W" }
+      }
+    },
+    "settings": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["sample_rate_hz", "duration_s", "averaging", "bus_conversion_time_us", "current_conversion_time_us", "max_consecutive_timeouts"],
+      "properties": {
+        "sample_rate_hz": { "type": "number", "exclusiveMinimum": 0, "maximum": 1000 },
+        "duration_s": { "type": "number", "exclusiveMinimum": 0 },
+        "averaging": { "enum": [1, 4, 16, 64, 128, 256, 512, 1024] },
+        "bus_conversion_time_us": { "enum": [140, 204, 332, 588, 1100, 2116, 4156, 8244] },
+        "current_conversion_time_us": { "enum": [140, 204, 332, 588, 1100, 2116, 4156, 8244] },
+        "max_consecutive_timeouts": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "clock": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source", "t0_utc", "basis"],
+      "properties": {
+        "source": { "enum": ["host_utc", "ntp_disciplined"], "description": "The INA260 has no clock; readings are timestamped by the acquisition host." },
+        "t0_utc": { "type": ["string", "null"], "format": "date-time" },
+        "basis": { "const": "host_monotonic", "description": "Reading times are host monotonic seconds since t0." }
+      }
+    },
+    "calibration": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status"],
+      "properties": {
+        "status": { "enum": ["uncalibrated", "factory", "calibrated", "not_applicable"] },
+        "reference": { "type": ["string", "null"] },
+        "performed_at": { "type": ["string", "null"] },
+        "accuracy_class": { "type": ["string", "null"] },
+        "notes": { "type": ["string", "null"] }
+      }
+    },
+    "readings": {
+      "type": "array",
+      "description": "Every read attempt in order. A failed read is an error row (a gap), never a fabricated value.",
+      "items": {
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["t", "current_raw", "bus_voltage_raw", "power_raw", "mask_enable", "latency_s"],
+            "properties": {
+              "t": { "type": "number", "minimum": 0 },
+              "current_raw": { "type": "integer", "minimum": 0, "maximum": 65535, "description": "Register 0x01, two's complement, 1.25 mA/LSB." },
+              "bus_voltage_raw": { "type": "integer", "minimum": 0, "maximum": 65535, "description": "Register 0x02, 1.25 mV/LSB; bit 15 is always 0." },
+              "power_raw": { "type": "integer", "minimum": 0, "maximum": 65535, "description": "Register 0x03, 10 mW/LSB (cross-check only)." },
+              "mask_enable": { "type": "integer", "minimum": 0, "maximum": 65535, "description": "Register 0x06; bit 2 OVF (math overflow), bit 3 CVRF (conversion ready)." },
+              "latency_s": { "type": "number", "minimum": 0, "description": "Wall time the register reads took." }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["t", "error"],
+            "properties": {
+              "t": { "type": "number", "minimum": 0, "description": "The time the read was due." },
+              "error": { "enum": ["timeout", "disconnect"] }
+            }
+          }
+        ]
+      }
+    },
+    "failure": {
+      "type": ["object", "null"],
+      "description": "Why acquisition ended early, or null.",
+      "required": ["kind"],
+      "properties": {
+        "kind": { "enum": ["timeout", "disconnect", "config_invalid", "device_mismatch", "invalid_units"] },
+        "at_s": { "type": "number" },
+        "consecutive": { "type": "integer" },
+        "message": { "type": "string" }
+      }
+    },
+    "expect": { "type": "object", "description": "Conformance fixtures only: the expected outcome." }
+  }
+}

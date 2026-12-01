@@ -47,7 +47,7 @@ class Api::Agent::MeasurementsController < Api::Agent::BaseController
     error = canonical_error(canonical, channel_ref)
     return render json: { error: error }, status: :unprocessable_entity if error
 
-    result = ingest!(attempt, canonical, measurement_payload["raw"])
+    result = ingest!(attempt, canonical, measurement_payload["raw"], measurement_payload["acquisition"])
     AuditEvent.record!(actor: nil, project: nil, action: "agent:finalize",
       outcome: "allowed", resource: attempt, ip_address: request.remote_ip)
     render json: measurement_json(attempt, result), status: :created
@@ -110,7 +110,7 @@ class Api::Agent::MeasurementsController < Api::Agent::BaseController
       nil
     end
 
-    def ingest!(attempt, canonical, raw)
+    def ingest!(attempt, canonical, raw, acquisition)
       run = attempt.run
       ActiveRecord::Base.transaction do
         artifact, bytes = MeasurementEvidence.seal_canonical!(run: run, attempt: attempt, canonical: canonical)
@@ -120,7 +120,8 @@ class Api::Agent::MeasurementsController < Api::Agent::BaseController
         end
         document = AnalysisRunner.run(bytes, run_id: run.public_id, attempt_id: attempt.public_id,
           window_s: run.manifest.content&.dig("method", "measurement_window_s"),
-          canonical_artifact_digest: "sha256:#{artifact.sha256}")
+          canonical_artifact_digest: "sha256:#{artifact.sha256}",
+          acquisition: acquisition.is_a?(Hash) ? acquisition : nil)
         result, = Experiments::Result.ingest!(attempt: attempt, document: document, artifact: artifact)
 
         attempt.transition_to!(:succeeded)

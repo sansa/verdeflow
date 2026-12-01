@@ -8,7 +8,9 @@ require "tempfile"
 class AnalysisRunner
   class AnalysisError < StandardError; end
 
-  def self.run(canonical_bytes, run_id:, attempt_id:, window_s:, canonical_artifact_digest:)
+  # acquisition: the collector's verdict ({outcome, flags, failure}); the result
+  # is never better than it (meter adapter contract, #33).
+  def self.run(canonical_bytes, run_id:, attempt_id:, window_s:, canonical_artifact_digest:, acquisition: nil)
     Tempfile.create([ "canonical", ".json" ]) do |file|
       file.binmode
       file.write(canonical_bytes)
@@ -18,6 +20,8 @@ class AnalysisRunner
         "--run-id", run_id.to_s, "--attempt-id", attempt_id.to_s,
         "--canonical-artifact-digest", canonical_artifact_digest ]
       args += [ "--window-s", window_s.to_s ] if window_s
+      acquisition_file = write_acquisition(acquisition)
+      args += [ "--acquisition", acquisition_file.path ] if acquisition_file
 
       out, err, status = Open3.capture3(
         { "PYTHONPATH" => File.join(MeasureRunner.repo_root, "apps", "analysis", "src") }, *args
@@ -25,8 +29,19 @@ class AnalysisRunner
       raise AnalysisError, "analysis failed (#{status.exitstatus}): #{err.presence || out}" unless status.success?
 
       JSON.parse(out).fetch("result")
+    ensure
+      acquisition_file&.close!
     end
   rescue JSON::ParserError, KeyError => error
     raise AnalysisError, "analysis produced invalid output: #{error.message}"
+  end
+
+  def self.write_acquisition(acquisition)
+    return nil unless acquisition.is_a?(Hash)
+
+    file = Tempfile.new([ "acquisition", ".json" ])
+    file.write(JSON.generate(acquisition.slice("outcome", "flags", "failure")))
+    file.flush
+    file
   end
 end

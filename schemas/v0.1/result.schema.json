@@ -108,6 +108,17 @@
         }
       }
     },
+    "acquisition": {
+      "type": "object",
+      "description": "The collector's acquisition verdict (meter adapter contract), when known. The measurement outcome is never better than it.",
+      "additionalProperties": false,
+      "required": ["outcome"],
+      "properties": {
+        "outcome": { "enum": ["success", "partial", "failed"] },
+        "failure_kind": { "type": ["string", "null"] },
+        "flags": { "type": "array", "items": { "type": "string" } }
+      }
+    },
     "provenance": {
       "type": "object",
       "additionalProperties": false,
