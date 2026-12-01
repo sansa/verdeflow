@@ -62,6 +62,28 @@ export interface PersonalToken {
   last_used_at: string | null
 }
 
+export type MailSource = 'database' | 'credentials' | 'none'
+
+export interface MailSettings {
+  smtp_address: string
+  smtp_port: number
+  enable_starttls: boolean
+  smtp_username: string | null
+  smtp_authentication: 'plain' | 'login' | 'cram_md5' | null
+  smtp_domain: string | null
+  from_address: string
+  password_set: boolean
+  password_readable: boolean // false: the stored password can no longer be decrypted; enter it again
+  updated_by: string | null
+  updated_at: string
+}
+
+export interface MailSettingsState {
+  source: MailSource // what applies right now
+  settings: MailSettings | null // saved in the UI; null when none
+  credentials: { configured: boolean; smtp_address: string | null; from_address: string }
+}
+
 export interface Membership {
   id: number
   user_id: number

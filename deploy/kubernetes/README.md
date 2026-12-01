@@ -11,8 +11,11 @@ Before a production deployment, define and review:
   entrypoint currently prepares the database when the web server starts; remove
   that behavior before running multiple web replicas.
 - A Service and Ingress with TLS, and `/up` readiness and liveness probes.
-- Kubernetes Secrets or an external secret manager for `SECRET_KEY_BASE` and
-  the primary, cache, queue, and cable PostgreSQL connection URLs.
+- Kubernetes Secrets or an external secret manager for `RAILS_MASTER_KEY` and the
+  installation's `config/credentials/production.yml.enc` (created with
+  `bin/setup-credentials production`; holds `secret_key_base`, Active Record
+  encryption keys, and SMTP settings; never committed), plus the primary,
+  cache, queue, and cable PostgreSQL connection URLs.
 - External PostgreSQL databases, persistent artifact storage, backup and
   restore procedures, resource limits, and network policies.
 

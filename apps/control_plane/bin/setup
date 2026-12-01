@@ -20,6 +20,10 @@ FileUtils.chdir APP_ROOT do
   #   FileUtils.cp "config/database.yml.sample", "config/database.yml"
   # end
 
+  puts "\n== Preparing credentials (gitignored; secrets live only here) =="
+  system! "bin/setup-credentials development"
+  system! "bin/setup-credentials test"
+
   puts "\n== Preparing database =="
   system! "bin/rails db:prepare"
   system! "bin/rails db:reset" if ARGV.include?("--reset")

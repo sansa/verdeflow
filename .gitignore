@@ -2,6 +2,9 @@
 /apps/control_plane/.bundle/
 /apps/control_plane/config/master.key
 /apps/control_plane/config/credentials.yml.enc
+# Per-environment credentials (secret_key_base, encryption keys, SMTP, ...): every
+# installation generates its own with bin/setup-credentials; none are committed.
+/apps/control_plane/config/credentials/
 /apps/control_plane/log/*
 !/apps/control_plane/log/.keep
 /apps/control_plane/tmp/*

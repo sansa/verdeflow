@@ -313,6 +313,30 @@ Remaining in #91: setting the `lab_operator`/`system_admin` flags from the UI, p
 
 Checks for this branch: Rails 162 tests (admin 10, account 6, ownership 6, mail 6 new), RuboCop + Packwerk clean; UI tsc, vitest 22, and build pass (lint at 11 warnings, all the existing `set-state-in-effect` load pattern). Projects, memberships, invitations, admin, account, and reset endpoints are documented in `doc/openapi.yaml`. Dev data: `newperson@verdeflow.local` had its password reset and changed during live checks.
 
+## Email settings in the admin UI and secrets in Rails credentials (issue #95) — on `feature/95-mb-admin-email-settings`
+
+**Secrets in Rails credentials.** Per-environment credentials `config/credentials/<env>.yml.enc` + `<env>.key` (or `RAILS_MASTER_KEY`), gitignored; every installation owns its own.
+- **`bin/setup-credentials <env>`** creates the key and adds any missing `secret_key_base` and Active Record encryption keys, never overwriting. `bin/setup` runs it for development and test, and CI for test.
+- **Production:** run it once and supply `RAILS_MASTER_KEY`. `compose.prod.yml` now requires `VERDEFLOW_RAILS_MASTER_KEY` instead of `SECRET_KEY_BASE`, and the Kubernetes notes are updated.
+- **Fallback SMTP and sender:** now come from credentials (`smtp:` / `mail_from:`) instead of the `VERDEFLOW_SMTP_*` / `VERDEFLOW_MAIL_FROM` environment variables merged in #94. `VERDEFLOW_UI_URL` stays an environment variable (not a secret).
+- **Dev side effect:** the dev `secret_key_base` now comes from credentials, so existing browser sessions and pending reset links from before were invalidated.
+
+**Admin email settings.** `MailSetting`, a single row (`mail_settings`), stores host, port, STARTTLS, username, the password (`encrypts :smtp_password`, keys in credentials, never serialized), authentication, HELO domain, and sender.
+- **Precedence:** `OutgoingMail` resolves the source when each message is built: database > credentials > none. `ApplicationMailer` applies saved settings in an `after_action`, so changes need no restart and delivery errors are raised. The default sender follows the resolved source.
+- **Invitation status:** invitation `email` status uses the resolved source.
+- **API** (system admin, browser session): `GET` / `PATCH` / `DELETE /api/admin/mail_settings` and `POST /api/admin/mail_settings/test` (rate-limited).
+  - The password is write-only (`password_set`, `password_readable`): blank keeps it, and `clear_password` removes it.
+  - Changes are audited without values. Test-email errors are scrubbed of the password.
+- **UI:** a **Settings** page (sidebar, system admins) with a status line showing which source applies, the form, Remove saved settings, and Send test email.
+
+**Verified live** with a throwaway local SMTP sink:
+- Saving switched the source from `none` to `database` without a restart.
+- The test email arrived with `AUTH PLAIN`, the saved sender, and the right recipient, and the API reported `sent`.
+- The password appears in no log or API response, and is stored only as ciphertext.
+- The dev settings were removed afterwards.
+
+Checks: Rails 172 tests (11 new in `test/integration/mail_settings_test.rb`; mail initializer tests now read credentials), RuboCop, Packwerk, and Zeitwerk clean; UI tsc, vitest 22, and build pass.
+
 ## Next work
 
 1. The external power meter epic #86, starting with #33 (physical meter adapter contract + conformance fixtures). It also carries the project `lab_operator` actions (`Access::Policy#operate_lab?`) moved from #91. Follow-ups: release a run's reservation on agent `complete`/`fail`; the generator participant over the same `/api/agent/...` surface; run the Rust and Python suites in CI; mTLS enrollment (#35) to bind machine identity to a certificate; an S3/MinIO evidence backend and Parquet samples (#10).

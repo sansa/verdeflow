@@ -8,6 +8,7 @@ import { MembersPage } from './pages/MembersPage'
 import { InvitePage } from './pages/InvitePage'
 import { UsersPage } from './pages/UsersPage'
 import { AccountPage } from './pages/AccountPage'
+import { SettingsPage } from './pages/SettingsPage'
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage'
 import { ResetPasswordPage } from './pages/ResetPasswordPage'
 import { RunDetailPage } from './pages/RunDetailPage'
@@ -26,9 +27,14 @@ function Shell() {
           Devices
         </NavLink>
         {systemAdmin && (
-          <NavLink to="/users" className={({ isActive }) => (isActive ? 'nav-item active' : 'nav-item')}>
-            Users
-          </NavLink>
+          <>
+            <NavLink to="/users" className={({ isActive }) => (isActive ? 'nav-item active' : 'nav-item')}>
+              Users
+            </NavLink>
+            <NavLink to="/settings" className={({ isActive }) => (isActive ? 'nav-item active' : 'nav-item')}>
+              Settings
+            </NavLink>
+          </>
         )}
       </aside>
       <div className="main">
@@ -45,6 +51,7 @@ function Shell() {
           <Route path="/devices" element={<DevicesPage />} />
           <Route path="/users" element={<UsersPage />} />
           <Route path="/account" element={<AccountPage />} />
+          <Route path="/settings" element={<SettingsPage />} />
           <Route path="/projects/:projectId" element={<ProjectDetailPage />} />
           <Route path="/projects/:projectId/members" element={<MembersPage />} />
           <Route path="/projects/:projectId/manifests/:manifestId" element={<ManifestDetailPage />} />

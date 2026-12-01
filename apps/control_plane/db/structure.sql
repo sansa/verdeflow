@@ -378,6 +378,49 @@ ALTER SEQUENCE public.invitations_id_seq OWNED BY public.invitations.id;
 
 
 --
+-- Name: mail_settings; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.mail_settings (
+    id bigint NOT NULL,
+    singleton boolean DEFAULT true NOT NULL,
+    smtp_address character varying NOT NULL,
+    smtp_port integer DEFAULT 587 NOT NULL,
+    enable_starttls boolean DEFAULT true NOT NULL,
+    smtp_username character varying,
+    smtp_password text,
+    smtp_authentication character varying,
+    smtp_domain character varying,
+    from_address character varying NOT NULL,
+    updated_by_id bigint,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL,
+    CONSTRAINT mail_settings_authentication_valid CHECK (((smtp_authentication IS NULL) OR ((smtp_authentication)::text = ANY ((ARRAY['plain'::character varying, 'login'::character varying, 'cram_md5'::character varying])::text[])))),
+    CONSTRAINT mail_settings_port_range CHECK (((smtp_port >= 1) AND (smtp_port <= 65535))),
+    CONSTRAINT mail_settings_single_row CHECK (singleton)
+);
+
+
+--
+-- Name: mail_settings_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.mail_settings_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: mail_settings_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.mail_settings_id_seq OWNED BY public.mail_settings.id;
+
+
+--
 -- Name: memberships; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -925,6 +968,13 @@ ALTER TABLE ONLY public.invitations ALTER COLUMN id SET DEFAULT nextval('public.
 
 
 --
+-- Name: mail_settings id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.mail_settings ALTER COLUMN id SET DEFAULT nextval('public.mail_settings_id_seq'::regclass);
+
+
+--
 -- Name: memberships id; Type: DEFAULT; Schema: public; Owner: -
 --
 
@@ -1085,6 +1135,14 @@ ALTER TABLE ONLY public.experiments_runs
 
 ALTER TABLE ONLY public.invitations
     ADD CONSTRAINT invitations_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: mail_settings mail_settings_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.mail_settings
+    ADD CONSTRAINT mail_settings_pkey PRIMARY KEY (id);
 
 
 --
@@ -1400,6 +1458,20 @@ CREATE UNIQUE INDEX index_invitations_on_token_digest ON public.invitations USIN
 --
 
 CREATE UNIQUE INDEX index_invitations_open_per_project_email ON public.invitations USING btree (project_id, email_address) WHERE ((accepted_at IS NULL) AND (revoked_at IS NULL));
+
+
+--
+-- Name: index_mail_settings_on_singleton; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_mail_settings_on_singleton ON public.mail_settings USING btree (singleton);
+
+
+--
+-- Name: index_mail_settings_on_updated_by_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_mail_settings_on_updated_by_id ON public.mail_settings USING btree (updated_by_id);
 
 
 --
@@ -1794,12 +1866,21 @@ ALTER TABLE ONLY public.audit_events
 
 
 --
+-- Name: mail_settings fk_rails_fb853f220a; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.mail_settings
+    ADD CONSTRAINT fk_rails_fb853f220a FOREIGN KEY (updated_by_id) REFERENCES public.users(id);
+
+
+--
 -- PostgreSQL database dump complete
 --
 
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261201164440'),
 ('20261201163814'),
 ('20261201163008'),
 ('20261201163007'),
