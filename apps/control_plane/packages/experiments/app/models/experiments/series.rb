@@ -17,15 +17,26 @@ class Experiments::Series < Experiments::Record
   validates :state, inclusion: { in: STATES }
   validates :repetitions, numericality: { only_integer: true, greater_than: 0, less_than_or_equal_to: 50 }
 
-  # The execution order: [{position, condition, repetition}].
-  def self.plan_for(repetitions:, baseline:, randomize: false, seed: nil)
+  # The execution order: [{position, condition, repetition, request_index?}].
+  #
+  # A mix series runs one loaded run per repetition. A per-request profile
+  # (`requests:` the mix size) runs one loaded run per request of the mix per
+  # repetition, all sharing that repetition's idle baseline; the request order
+  # rotates between repetitions so no request always runs first or last.
+  def self.plan_for(repetitions:, baseline:, randomize: false, seed: nil, requests: nil)
     rng = Random.new(seed || 0)
     position = 0
     (1..repetitions).flat_map do |repetition|
-      conditions = baseline ? %w[baseline load] : %w[load]
-      # Alternate the pair order by default; shuffle it reproducibly on request.
-      conditions = conditions.reverse if baseline && (randomize ? rng.rand(2) == 1 : repetition.even?)
-      conditions.map { |condition| { "position" => (position += 1), "condition" => condition, "repetition" => repetition } }
+      loads = requests ? (0...requests).map { |i| [ "load", i ] } : [ [ "load", nil ] ]
+      loads = loads.rotate(repetition - 1) if requests
+      loads = loads.shuffle(random: rng) if requests && randomize
+      steps = baseline ? [ [ "baseline", nil ] ] + loads : loads
+      # Baseline first or last: alternate by default; shuffle reproducibly on request.
+      steps = steps.rotate(1) if baseline && (randomize ? rng.rand(2) == 1 : repetition.even?)
+      steps.map do |condition, request_index|
+        step = { "position" => (position += 1), "condition" => condition, "repetition" => repetition }
+        request_index.nil? ? step : step.merge("request_index" => request_index)
+      end
     end
   end
 
@@ -34,8 +45,10 @@ class Experiments::Series < Experiments::Record
     baseline = content.dig("method", "baseline") == "idle"
     count = (repetitions || content["repetitions"] || 1).to_i
     ordering = content["ordering"] || {}
+    profile = content.dig("method", "profile") == "per_request" ? Array(content.dig("workload", "config", "requests")).size : nil
     create!(manifest: manifest, repetitions: count, baseline: baseline, created_by_id: created_by_id,
-      plan: plan_for(repetitions: count, baseline: baseline, randomize: ordering["randomize"] == true, seed: ordering["seed"]))
+      plan: plan_for(repetitions: count, baseline: baseline, randomize: ordering["randomize"] == true, seed: ordering["seed"],
+        requests: profile))
   end
 
   def total = plan.size

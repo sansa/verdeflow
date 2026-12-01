@@ -259,3 +259,86 @@ fn an_unusable_load_spec_is_rejected() {
     assert!(idle.idle);
     assert_eq!(idle.http.requests[0].method, "GET");
 }
+
+#[test]
+fn a_fixed_rate_sends_on_schedule_and_reports_the_rate() {
+    let (port, _, requests) = spawn_server();
+    let mut load = HttpLoad::from_url(
+        &format!("http://127.0.0.1:{port}/api"),
+        &["a".to_string(), "b".to_string()],
+        4,
+    )
+    .unwrap();
+    load.rate_rps = Some(200.0);
+
+    let stats = run_http_load(&load, Duration::from_millis(500));
+
+    // 200 req/s for 0.5 s: about 100 requests, not the closed loop's thousands.
+    assert_eq!(
+        stats.total.requests, 100,
+        "200 req/s x 0.5 s: exactly 100 scheduled slots"
+    );
+    assert_eq!(requests.load(Ordering::SeqCst) as u64, stats.total.requests);
+    assert_eq!(
+        stats.per_request[0]
+            .requests
+            .abs_diff(stats.per_request[1].requests),
+        0,
+        "the mix alternates exactly"
+    );
+    // Every slot scheduled before the deadline is sent, even if the host is
+    // busy and some go out late, so the count is exact; lateness is not (it
+    // depends on how promptly the OS wakes the workers), so it is not asserted.
+    assert!(stats.total.late <= stats.total.requests);
+    let json = stats.to_json(&load);
+    assert!(json.contains(&format!(
+        "\"mode\":\"fixed_rate\",\"rate_rps\":200.00,\"late\":{}",
+        stats.total.late
+    )));
+}
+
+#[test]
+fn a_rate_the_workers_cannot_keep_is_reported_as_late() {
+    // A server that answers in ~20 ms: one worker can do at most ~50 req/s.
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    thread::spawn(move || {
+        for stream in listener.incoming() {
+            let Ok(stream) = stream else { break };
+            thread::spawn(move || {
+                let mut reader = BufReader::new(stream.try_clone().unwrap());
+                let mut writer = stream;
+                loop {
+                    let mut line = String::new();
+                    if reader.read_line(&mut line).unwrap_or(0) == 0 {
+                        return;
+                    }
+                    loop {
+                        let mut h = String::new();
+                        if reader.read_line(&mut h).unwrap_or(0) == 0 || h == "\r\n" {
+                            break;
+                        }
+                    }
+                    thread::sleep(Duration::from_millis(20));
+                    if writer
+                        .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n{}")
+                        .is_err()
+                    {
+                        return;
+                    }
+                }
+            });
+        }
+    });
+    let mut load = HttpLoad::from_url(&format!("http://127.0.0.1:{port}"), &[], 1).unwrap();
+    load.rate_rps = Some(200.0);
+    let stats = run_http_load(&load, Duration::from_millis(400));
+    assert!(
+        stats.total.late > 0,
+        "behind schedule: {:?}",
+        stats.total.late
+    );
+    assert!(stats.rps() < 150.0, "achieved {} req/s", stats.rps());
+    // Latency counts from the scheduled time, so queueing shows up.
+    assert!(stats.total.percentile(95.0).unwrap() > 40.0);
+}

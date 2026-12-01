@@ -9,16 +9,17 @@ export function WorkloadCard({ content }: { content: unknown }) {
   const d = manifestToDraft(content)
   if (!d) return null
   const total = d.requests.reduce((a, r) => a + r.weight, 0) || 1
-  const runs = d.repetitions * (d.baseline ? 2 : 1)
+  const runs = d.repetitions * ((d.profile === 'per_request' ? d.requests.length : 1) + (d.baseline ? 1 : 0))
   return (
     <div className="card">
       <div className="section-title">Workload · HTTP load test</div>
       <div className="workload-facts">
         <span><span className="muted">Service</span> <code>{d.targetUrl}</code></span>
-        <span><span className="muted">Concurrency</span> {d.concurrency}</span>
+        <span><span className="muted">Load</span> {d.loadModel === 'fixed' ? `fixed ${d.rateRps} req/s, up to ${d.concurrency} in flight` : `closed loop, ${d.concurrency} workers`}</span>
+        <span><span className="muted">Measures</span> {d.profile === 'per_request' ? 'each request separately' : 'the whole mix'}</span>
         <span><span className="muted">Warm-up</span> {d.warmupS} s</span>
         <span><span className="muted">Measured window</span> {d.windowS} s</span>
-        <span><span className="muted">Series</span> {d.repetitions} × {d.baseline ? 'loaded + idle baseline' : 'loaded'} = {runs} runs</span>
+        <span><span className="muted">Series</span> {runs} runs</span>
         <span><span className="muted">Measured by</span> <code>{d.channel.replace(/^reg:channel\//, '')}</code></span>
       </div>
       <table className="table" style={{ marginTop: 10 }}>

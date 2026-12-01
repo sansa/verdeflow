@@ -405,3 +405,25 @@ a.series-step:hover { border-color: var(--border-secondary); background: var(--b
 .manifest-preview summary { cursor: pointer; }
 .workload-facts { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 12px; }
 .workload-facts code { font-size: 12px; }
+
+/* Request ranking (components/RequestRankingCard.tsx) */
+.segmented { display: inline-flex; flex-wrap: wrap; border: 0.5px solid var(--border-secondary); border-radius: var(--radius-sm); overflow: hidden; }
+.segmented button {
+  font: inherit; font-size: 11px; padding: 5px 10px; border: none; border-right: 0.5px solid var(--border-tertiary);
+  background: var(--bg-primary); color: var(--text-secondary); cursor: pointer;
+}
+.segmented button:last-child { border-right: none; }
+.segmented button:hover { background: var(--bg-secondary); color: var(--text-primary); }
+.segmented button.on { background: var(--brand); color: #fff; font-weight: 500; }
+.segmented button:focus-visible { outline: 2px solid var(--border-info); outline-offset: -2px; }
+.table.ranking td.ranked, .table.ranking th.ranked { background: var(--bg-tertiary); }
+.heat-bar { height: 10px; border-radius: 99px; background: var(--bg-secondary); overflow: hidden; }
+.heat-bar span { display: block; height: 100%; border-radius: 99px; transition: width 0.25s ease, background 0.25s ease; }
+.heat-legend { display: inline-flex; align-items: center; gap: 6px; font-weight: 400; }
+.heat-legend i { display: inline-block; width: 60px; height: 6px; border-radius: 99px; background: linear-gradient(90deg, hsl(130,65%,46%), hsl(65,65%,46%), hsl(0,65%,46%)); }
+@media (prefers-reduced-motion: reduce) { .heat-bar span { transition: none; } }
+
+/* Compare page (pages/ComparePage.tsx) */
+.compare-pick { display: flex; align-items: flex-end; gap: 16px; flex-wrap: wrap; }
+.compare-headline { font-size: 14px; font-weight: 500; border-left: 3px solid var(--brand); }
+.table tr.differs td { background: var(--bg-warning); }

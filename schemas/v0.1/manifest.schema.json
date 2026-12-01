@@ -389,6 +389,14 @@
           ],
           "default": "none",
           "description": "With 'idle', each repetition pairs the loaded run with an idle-baseline run (the target running, no load) so net energy can be reported. Needs a load generator."
+        },
+        "profile": {
+          "enum": [
+            "mix",
+            "per_request"
+          ],
+          "default": "mix",
+          "description": "For an http_load workload: 'mix' sends the whole request mix in each loaded run; 'per_request' runs each request of the mix on its own (one loaded run per request per repetition, sharing the repetition's idle baseline), so net energy per request is measured for each request type."
         }
       }
     },

@@ -104,6 +104,8 @@ export const api = {
     request<{ manifest: Manifest }>('POST', `/projects/${pid}/manifests`, {
       plan_id: planId, schema_version: schemaVersion, content,
     }),
+  manifests: (pid: string) =>
+    request<{ manifests: Manifest[]; pagination: Pagination }>('GET', `/projects/${pid}/manifests?per_page=100`),
   manifest: (pid: string, manifestId: number) =>
     request<{ manifest: Manifest }>('GET', `/projects/${pid}/manifests/${manifestId}`),
   acceptManifest: (pid: string, manifestId: number) =>

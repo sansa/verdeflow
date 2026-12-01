@@ -32,7 +32,7 @@ Registered instrument plugins:
 - `utilization_tdp` 1.0.0, `codecarbon` 1.0.0, `simulated` 1.0.0;
 - `ina260` 1.0.0, `otii_arc` 1.0.0.
 
-Registered workload plugins: `http_load` 1.0.0 (a single URL, kept for old manifests) and **1.1.0**, a request mix: `target_url` (http only), `requests[]` (each with `name`, `method`, `path`, JSON `body`, `headers`, `weight`), `concurrency`, and `timeout_s`. With 1.1.0 the manifest also uses `method.warmup_s`, `method.measurement_window_s` (the load period), `method.baseline: "idle"`, `repetitions`, and `ordering`. See [`doc/protocol/LOAD_SERIES.md`](../../doc/protocol/LOAD_SERIES.md).
+Registered workload plugins: `http_load` 1.0.0 (a single URL, kept for old manifests), 1.1.0, and **1.2.0** (1.1.0 plus an optional `rate_rps` for a fixed request rate). 1.1.0 is a request mix: `target_url` (http only), `requests[]` (each with `name`, `method`, `path`, JSON `body`, `headers`, `weight`), `concurrency`, and `timeout_s`. With 1.1.0 the manifest also uses `method.warmup_s`, `method.measurement_window_s` (the load period), `method.baseline: "idle"`, `repetitions`, and `ordering`. See [`doc/protocol/LOAD_SERIES.md`](../../doc/protocol/LOAD_SERIES.md).
 
 ## Meter adapters (issue #33)
 
@@ -68,6 +68,7 @@ Manifest and run records (issue #4):
 | Document | Expectation |
 | --- | --- |
 | `manifest_valid_hw.json` | valid — http_load workload + otii_arc (hardware raw I·V) instrument |
+| `manifest_valid_http_load_profile.json` | valid: a per-request profile at a fixed 500 req/s (`http_load` 1.2.0, `method.profile: per_request`) |
 | `manifest_valid_http_load_series.json` | valid: a coordinated PetClinic-style load series (mix with a POST body, idle baseline, 3 repetitions) |
 | `manifest_invalid_http_load_https.json` | rejected: `https://` target (the agent has no TLS client) |
 | `manifest_valid_estimator_light.json` | valid — light spine: rapl 1.1.0, no workload or resource_id |

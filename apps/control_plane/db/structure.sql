@@ -355,8 +355,10 @@ CREATE TABLE public.experiments_runs (
     series_position integer,
     condition character varying DEFAULT 'load'::character varying NOT NULL,
     baseline_run_id bigint,
+    request_index integer,
     CONSTRAINT runs_condition_valid CHECK (((condition)::text = ANY ((ARRAY['load'::character varying, 'baseline'::character varying])::text[]))),
     CONSTRAINT runs_repetition_positive CHECK ((repetition_index > 0)),
+    CONSTRAINT runs_request_index_nonnegative CHECK (((request_index IS NULL) OR (request_index >= 0))),
     CONSTRAINT runs_state_valid CHECK (((state)::text = ANY ((ARRAY['pending'::character varying, 'active'::character varying, 'finished'::character varying, 'failed'::character varying, 'cancelled'::character varying])::text[])))
 );
 
@@ -2090,6 +2092,7 @@ ALTER TABLE ONLY public.mail_settings
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261202120000'),
 ('20261202090000'),
 ('20261201191529'),
 ('20261201183826'),

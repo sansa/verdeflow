@@ -3,7 +3,7 @@ class Api::RunsController < Api::BaseController
     return unless authorize_project!("experiments:read")
 
     manifest = project_manifests.find(nested_manifest_id)
-    runs, pagination = paginate(manifest.runs.order(:id).includes(:attempts, :series))
+    runs, pagination = paginate(manifest.runs.order(:id).includes(:attempts, :series, :manifest))
     latest = latest_results(runs.map(&:id))
     metrics = RunMetrics.for(runs)
     render json: { runs: runs.map { |run| run_summary_json(run, latest[run.id]).merge(metrics[run.id]) }, pagination: pagination }
@@ -135,7 +135,7 @@ class Api::RunsController < Api::BaseController
       json = { public_id: run.public_id, manifest_id: run.manifest_id, repetition_index: run.repetition_index,
         state: run.state, condition: run.condition, created_at: run.created_at, updated_at: run.updated_at }
       if detailed
-        json.merge!(RunMetrics.for([ run ])[run.id].slice(:series_id, :series_position, :baseline_run_id, :mean_power_w,
+        json.merge!(RunMetrics.for([ run ])[run.id].slice(:series_id, :series_position, :request_index, :request_name, :baseline_run_id, :mean_power_w,
           :window_s, :baseline_mean_power_w, :net_power_w, :net_energy_j, :net_mj_per_request))
       end
       json[:attempts] = run.attempts.order(:sequence).map { |attempt| attempt_json(attempt) } if detailed

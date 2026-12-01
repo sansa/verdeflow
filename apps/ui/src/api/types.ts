@@ -128,6 +128,7 @@ export type LoadSummary =
   | { kind: 'idle'; duration_s: number }
   | {
       kind: 'http_load'; target: string; paths: string[]; concurrency: number
+      mode?: 'closed_loop' | 'fixed_rate'; rate_rps?: number | null; late?: number
       requests: number; ok: number; http_errors: number; transport_errors: number
       duration_s: number; rps: number
       latency_ms: LatencyMs
@@ -138,7 +139,7 @@ export interface LatencyMs { p50: number | null; p95: number | null; p99: number
 
 export interface RequestLoad {
   name: string; method: string; path: string; weight: number
-  requests: number; ok: number; http_errors: number; transport_errors: number
+  requests: number; ok: number; http_errors: number; transport_errors: number; late?: number
   latency_ms: LatencyMs
 }
 
@@ -229,6 +230,8 @@ export type RunCondition = 'load' | 'baseline'
 export interface RunComparison {
   series_id?: string | null
   series_position?: number | null
+  request_index?: number | null // a per-request profile run: which request of the mix
+  request_name?: string | null
   baseline_run_id?: string | null
   mean_power_w?: number | null
   window_s?: number | null
@@ -276,11 +279,11 @@ export interface Series {
   position: number // runs started
   cancel_requested: boolean
   error: string | null
-  plan: { position: number; condition: RunCondition; repetition: number }[]
+  plan: { position: number; condition: RunCondition; repetition: number; request_index?: number }[]
   started_at: string | null
   finished_at: string | null
   created_at: string
-  runs: { public_id: string; position: number; condition: RunCondition; state: RunState }[]
+  runs: { public_id: string; position: number; condition: RunCondition; request_index?: number | null; state: RunState }[]
 }
 
 export interface GrantSecret {

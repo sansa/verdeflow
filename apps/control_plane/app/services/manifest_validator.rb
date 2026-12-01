@@ -104,13 +104,17 @@ class ManifestValidator
       resources = @content["resources"].is_a?(Hash) ? @content["resources"] : {}
       method = @content["method"].is_a?(Hash) ? @content["method"] : {}
       workload = @content["workload"]
-      if workload.is_a?(Hash) && workload["kind"] == "http_load" && workload["schema_version"] == "1.1.0"
+      http_load = workload.is_a?(Hash) && workload["kind"] == "http_load" && %w[1.1.0 1.2.0].include?(workload["schema_version"])
+      if http_load
         %w[target load_generator].each do |role|
           errors << Error.new("/resources/#{role}", "an http_load workload needs resources.#{role}") if resources[role].blank?
         end
         unless method["measurement_window_s"]
           errors << Error.new("/method/measurement_window_s", "an http_load workload needs a measurement window (the load period)")
         end
+      end
+      if method["profile"] == "per_request" && !http_load
+        errors << Error.new("/method/profile", "a per-request profile needs an http_load 1.1.0+ workload")
       end
       if method["baseline"] == "idle" && resources["load_generator"].blank?
         errors << Error.new("/method/baseline", "an idle baseline needs a load generator (resources.load_generator)")

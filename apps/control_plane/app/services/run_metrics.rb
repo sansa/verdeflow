@@ -17,12 +17,15 @@ module RunMetrics
     results = Experiments::Result.where(run_id: all_ids).order(:created_at).index_by(&:run_id)
     baselines = Experiments::Run.where(id: baseline_ids).index_by(&:id)
     loads = load_summaries(runs)
+    mixes = runs.map(&:manifest).uniq.to_h { |m| [ m.id, Array(m.content&.dig("workload", "config", "requests")) ] }
 
     runs.to_h do |run|
       result = results[run.id]
       power, window = power_and_window(result)
       metrics = {
         condition: run.condition, series_id: run.series&.public_id, series_position: run.series_position,
+        request_index: run.request_index,
+        request_name: (LoadSpec.request_name(mixes[run.manifest_id][run.request_index]) if run.request_index && mixes[run.manifest_id][run.request_index]),
         baseline_run_id: baselines[run.baseline_run_id]&.public_id,
         mean_power_w: power, window_s: window, load: loads[run.id]
       }

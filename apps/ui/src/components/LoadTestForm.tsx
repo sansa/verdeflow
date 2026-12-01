@@ -123,7 +123,8 @@ export function LoadTestForm({ draft, onChange, channels, errors }: {
 }) {
   const set = <K extends keyof LoadTestDraft>(key: K, value: LoadTestDraft[K]) => onChange({ ...draft, [key]: value })
   const totalWeight = draft.requests.reduce((a, r) => a + (r.weight > 0 ? r.weight : 0), 0) || 1
-  const runs = draft.repetitions * (draft.baseline ? 2 : 1)
+  const loadsPerRep = draft.profile === 'per_request' ? draft.requests.length : 1
+  const runs = draft.repetitions * (loadsPerRep + (draft.baseline ? 1 : 0))
   const perRunS = draft.warmupS + draft.windowS + 15 + draft.cooldownS
   const minutes = Math.max(1, Math.round((runs * perRunS) / 60))
 
@@ -181,8 +182,21 @@ export function LoadTestForm({ draft, onChange, channels, errors }: {
       <section>
         <div className="load-form-title">3 · Load, timing, and measurement</div>
         <div className="row" style={{ flexWrap: 'wrap', alignItems: 'flex-start', gap: 12 }}>
-          <NumberField label="Concurrency" value={draft.concurrency} onChange={(v) => set('concurrency', v)} min={1} max={256} error={errors.concurrency}
-            hint="Workers sending in a closed loop, each on one keep-alive connection" />
+          <div className="field" style={{ margin: 0 }}>
+            <label>Load model</label>
+            <Select<'fixed' | 'closed'> ariaLabel="Load model" value={draft.loadModel} onChange={(v) => set('loadModel', v)} style={{ width: 200 }}
+              options={[
+                { value: 'fixed', label: 'Fixed rate', hint: 'The same requests/s in every run: comparable energy per request' },
+                { value: 'closed', label: 'Closed loop', hint: 'As fast as the service answers; throughput varies between runs' },
+              ]} />
+          </div>
+          {draft.loadModel === 'fixed' && (
+            <NumberField label="Rate (requests/s)" value={draft.rateRps} onChange={(v) => set('rateRps', v)} min={1} max={100000} error={errors.rateRps} width={130}
+              hint="Total requests per second across all workers" />
+          )}
+          <NumberField label={draft.loadModel === 'fixed' ? 'Max in flight' : 'Concurrency'} value={draft.concurrency} onChange={(v) => set('concurrency', v)}
+            min={1} max={256} error={errors.concurrency}
+            hint={draft.loadModel === 'fixed' ? 'Connections; requests that cannot be sent on time are reported as late' : 'Workers sending in a closed loop, each on one keep-alive connection'} />
           <NumberField label="Timeout (s)" value={draft.timeoutS} onChange={(v) => set('timeoutS', v)} min={0.1} max={120} step={0.5} />
           <NumberField label="Warm-up (s)" value={draft.warmupS} onChange={(v) => set('warmupS', v)} min={0} error={errors.warmupS}
             hint="Untimed load before the window (e.g. JVM warm-up); not measured" />
@@ -190,6 +204,14 @@ export function LoadTestForm({ draft, onChange, channels, errors }: {
             hint="The load period that is measured" />
           <NumberField label="Cooldown (s)" value={draft.cooldownS} onChange={(v) => set('cooldownS', v)} min={0} hint="Pause between runs" />
           <NumberField label="Repetitions" value={draft.repetitions} onChange={(v) => set('repetitions', v)} min={1} max={50} error={errors.repetitions} />
+          <div className="field" style={{ margin: 0 }}>
+            <label>What to measure</label>
+            <Select<'mix' | 'per_request'> ariaLabel="What to measure" value={draft.profile} onChange={(v) => set('profile', v)} style={{ width: 230 }}
+              options={[
+                { value: 'mix', label: 'The whole mix', hint: 'One loaded run per repetition sends every request' },
+                { value: 'per_request', label: 'Each request separately', hint: 'One loaded run per request: energy per request type, to find what to optimize' },
+              ]} />
+          </div>
           <div className="field" style={{ margin: 0 }}>
             <label>Baseline</label>
             <Select<'idle' | 'none'> ariaLabel="Baseline" value={draft.baseline ? 'idle' : 'none'} onChange={(v) => set('baseline', v === 'idle')} style={{ width: 210 }}
@@ -219,8 +241,9 @@ export function LoadTestForm({ draft, onChange, channels, errors }: {
           </div>
         </div>
         <p className="muted tiny" style={{ marginBottom: 0 }}>
-          Each run: {draft.warmupS} s warm-up, then {draft.windowS} s measured. A series is {draft.repetitions} repetition{draft.repetitions === 1 ? '' : 's'}
-          {draft.baseline ? ' × (loaded + idle baseline)' : ''} = {runs} run{runs === 1 ? '' : 's'}, about {minutes} min.
+          Each run: {draft.warmupS} s warm-up, then {draft.windowS} s measured
+          {draft.loadModel === 'fixed' ? ` at ${draft.rateRps} requests/s` : ''}. A series is {draft.repetitions} repetition{draft.repetitions === 1 ? '' : 's'} ×
+          ({draft.profile === 'per_request' ? `${draft.requests.length} request runs` : 'a loaded run'}{draft.baseline ? ' + an idle baseline' : ''}) = {runs} run{runs === 1 ? '' : 's'}, about {minutes} min.
         </p>
       </section>
     </div>

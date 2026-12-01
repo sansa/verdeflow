@@ -65,6 +65,7 @@ class Api::SeriesController < Api::BaseController
       { id: series.public_id, state: series.state, repetitions: series.repetitions, baseline: series.baseline,
         total: series.total, position: series.position, cancel_requested: series.cancel_requested, error: series.error,
         plan: series.plan, started_at: series.started_at, finished_at: series.finished_at, created_at: series.created_at,
-        runs: series.runs.map { |r| { public_id: r.public_id, position: r.series_position, condition: r.condition, state: r.state } } }
+        runs: series.runs.map { |r| { public_id: r.public_id, position: r.series_position, condition: r.condition,
+                                      request_index: r.request_index, state: r.state } } }
     end
 end

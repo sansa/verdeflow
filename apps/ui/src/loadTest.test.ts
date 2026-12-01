@@ -9,8 +9,8 @@ describe('load test draft', () => {
     draft.requests[0].headers = [{ key: 'h', name: 'X-Trace', value: 'abc' }]
     const manifest = draftToManifest(draft) as Record<string, any>
     expect(manifest.workload.kind).toBe('http_load')
-    expect(manifest.workload.schema_version).toBe('1.1.0')
-    expect(manifest.method).toEqual({ warmup_s: 30, measurement_window_s: 60, cooldown_s: 5, baseline: 'idle' })
+    expect(manifest.workload.schema_version).toBe('1.2.0')
+    expect(manifest.method).toEqual({ warmup_s: 30, measurement_window_s: 60, cooldown_s: 5, baseline: 'idle', profile: 'mix' })
     const add = manifest.workload.config.requests[2]
     expect(add).toMatchObject({ name: 'add owner', method: 'POST', path: 'api/owners', weight: 1 })
     expect(add.body.firstName).toBe('Load') // parsed JSON, not a string
@@ -46,7 +46,21 @@ describe('load test draft', () => {
     expect(validateDraft(defaultDraft(channel))).toEqual({})
   })
 
-  it('reads only http_load 1.1.0 manifests', () => {
+  it('writes a fixed rate and a per-request profile, and reads them back', () => {
+    const draft = { ...defaultDraft(channel), loadModel: 'fixed' as const, rateRps: 750, profile: 'per_request' as const }
+    const m = draftToManifest(draft) as Record<string, any>
+    expect(m.workload.schema_version).toBe('1.2.0')
+    expect(m.workload.config.rate_rps).toBe(750)
+    expect(m.method.profile).toBe('per_request')
+    const back = manifestToDraft(m)!
+    expect([back.loadModel, back.rateRps, back.profile]).toEqual(['fixed', 750, 'per_request'])
+    const closed = draftToManifest({ ...draft, loadModel: 'closed' }) as Record<string, any>
+    expect('rate_rps' in closed.workload.config).toBe(false)
+    expect(manifestToDraft(closed)!.loadModel).toBe('closed')
+    expect(validateDraft({ ...draft, rateRps: 0 }).rateRps).toBeTruthy()
+  })
+
+  it('reads only http_load 1.1.0+ manifests', () => {
     expect(manifestToDraft({ measurement: {} })).toBeNull()
     expect(manifestToDraft({ workload: { kind: 'http_load', schema_version: '1.0.0', config: {} } })).toBeNull()
   })

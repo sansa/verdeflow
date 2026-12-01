@@ -6,7 +6,8 @@ import { Breadcrumb } from '../components/Breadcrumb'
 import { RunsTable } from '../components/RunsTable'
 import { StatusPill } from '../components/StatusPill'
 import { energyLabel } from '../format'
-import { loadStats, manifestStats } from '../stats'
+import { loadStats, manifestStats, requestEnergy } from '../stats'
+import { RequestRankingCard } from '../components/RequestRankingCard'
 import { LoadStatsCard } from '../components/LoadStatsCard'
 import { SeriesCard } from '../components/SeriesCard'
 import { WorkloadCard } from '../components/WorkloadCard'
@@ -77,12 +78,15 @@ export function ManifestDetailPage() {
   const windowS = windowOf(manifest)
   const stats = useMemo(() => manifestStats(runs, windowS), [runs, windowS])
   const load_ = useMemo(() => loadStats(runs), [runs])
+  const perRequest = useMemo(() => requestEnergy(runs), [runs])
   const content = manifest?.content as {
     repetitions?: number
     method?: { warmup_s?: number; measurement_window_s?: number; cooldown_s?: number; baseline?: string }
     workload?: { kind?: string }
   } | undefined
   const httpLoad = content?.workload?.kind === 'http_load'
+  const requestCount = ((content?.workload as { config?: { requests?: unknown[] } } | undefined)?.config?.requests ?? []).length
+  const perRequestProfile = (content?.method as { profile?: string } | undefined)?.profile === 'per_request'
   const perRunS = (httpLoad ? (content?.method?.warmup_s ?? 0) + 15 : 0) + (windowS ?? 5) + (content?.method?.cooldown_s ?? 0)
 
   async function startSeries() {
@@ -162,6 +166,10 @@ export function ManifestDetailPage() {
         </div>
         {manifest && (
           <div className="row" style={{ gap: 8 }}>
+            {manifest.state === 'accepted' && (
+              <button className="btn" onClick={() => navigate(`/projects/${projectId}/compare?a=${id}`)}
+                title="Compare this manifest's runs with another manifest's (A/B)">Compare…</button>
+            )}
             <button className="btn" disabled={exporting || runs.length === 0} onClick={exportRawData}
               title="ZIP: manifest.json, runs.csv, and each run's results and retained samples">
               {exporting ? 'Exporting…' : 'Export raw data'}
@@ -237,9 +245,12 @@ export function ManifestDetailPage() {
 
       {manifest?.state === 'accepted' && (
         <SeriesCard projectId={projectId} series={series} perRunS={perRunS} canRun={!!plan?.can_write} busy={busy}
-          plannedRuns={{ repetitions: content?.repetitions ?? 1, baseline: content?.method?.baseline === 'idle' }}
+          plannedRuns={{ repetitions: content?.repetitions ?? 1, baseline: content?.method?.baseline === 'idle',
+            loadsPerRepetition: perRequestProfile ? requestCount : 1 }}
           onStart={startSeries} onCancel={cancelSeries} />
       )}
+
+      {perRequest.length > 0 && <RequestRankingCard rows={perRequest} />}
 
       {load_.loadRuns > 0 && <LoadStatsCard stats={load_} />}
 

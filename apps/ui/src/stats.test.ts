@@ -86,3 +86,50 @@ describe('loadStats', () => {
     expect([s.total, s.n, s.meanJ]).toEqual([1, 1, 10])
   })
 })
+
+describe('inference', () => {
+  it('matches Student t tables', async () => {
+    const { tCdf, tQuantile } = await import('./stats')
+    expect(tCdf(0, 5)).toBeCloseTo(0.5, 10)
+    expect(tQuantile(0.975, 10)).toBeCloseTo(2.228, 3)
+    expect(tQuantile(0.975, 2)).toBeCloseTo(4.303, 3)
+    expect(tQuantile(0.975, 1000)).toBeCloseTo(1.962, 3)
+    expect(tCdf(2.228, 10)).toBeCloseTo(0.975, 3)
+  })
+
+  it("computes Welch's difference, CI, and p-value", async () => {
+    const { welch, summarize } = await import('./stats')
+    // a: mean 10, var 1 (n=4); b: mean 8, var 1 (n=4): se = sqrt(1/4 + 1/4), df = 6
+    const d = welch([9, 9.5, 10.5, 11].map((x) => x), [7, 7.5, 8.5, 9])!
+    expect(d.diff).toBeCloseTo(-2, 10)
+    expect(d.df).toBeCloseTo(6, 6)
+    const half = 2.447 * Math.sqrt(0.8333 / 4 + 0.8333 / 4)
+    expect(d.lo).toBeCloseTo(-2 - half, 2)
+    expect(d.hi).toBeCloseTo(-2 + half, 2)
+    expect(d.p).toBeLessThan(0.05)
+    expect(d.pct).toBeCloseTo(-20, 6)
+    expect(welch([1], [2, 3])).toBeNull()
+    const s = summarize([2, 4, 6])
+    expect([s.n, s.mean, s.sd]).toEqual([3, 4, 2])
+    expect(s.ci95).toBeCloseTo(4.303 * (2 / Math.sqrt(3)), 3)
+  })
+})
+
+describe('requestEnergy', () => {
+  it('ranks request types by measured net energy per request', async () => {
+    const { requestEnergy } = await import('./stats')
+    const prof = (index: number, name: string, mj: number): RunSummary => ({
+      ...run('valid', 100), condition: 'load', request_index: index, request_name: name, net_mj_per_request: mj,
+      load: { kind: 'http_load', target: 'h:1', paths: ['/x'], concurrency: 4, requests: 1000, ok: 1000, http_errors: 0, transport_errors: 0,
+        duration_s: 10, rps: 100, latency_ms: { p50: 2, p95: 4, p99: 5, max: 6 }, late: 3,
+        per_request: [{ name, method: 'GET', path: `/x${index}`, weight: 1, requests: 1000, ok: 1000, http_errors: 0, transport_errors: 0, latency_ms: { p50: 2, p95: 4, p99: 5, max: 6 } }] },
+    })
+    const rows = requestEnergy([prof(0, 'cheap', 1), prof(1, 'pricey', 5), prof(0, 'cheap', 1.2), prof(1, 'pricey', 4.6),
+      { ...run('valid', 50), condition: 'baseline' }])
+    expect(rows.map((r) => r.name)).toEqual(['pricey', 'cheap'])
+    expect(rows[0].energy.mean).toBeCloseTo(4.8)
+    expect(rows[0].energy.n).toBe(2)
+    expect(rows[0].path).toBe('/x1')
+    expect(rows[0].late).toBe(6)
+  })
+})

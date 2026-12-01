@@ -16,7 +16,7 @@ export function LoadStatsCard({ stats }: { stats: LoadStats }) {
         <div className="metric">
           <div className="key">Throughput</div>
           <div className="val">{stats.meanRps === null ? '—' : stats.meanRps.toFixed(0)}</div>
-          <div className="sub">req/s, mean of {stats.loadRuns} loaded run{stats.loadRuns === 1 ? '' : 's'}</div>
+          <div className="sub">req/s, mean of {stats.loadRuns} valid loaded run{stats.loadRuns === 1 ? '' : 's'}</div>
         </div>
         <div className="metric">
           <div className="key">Latency p50</div>
@@ -69,7 +69,7 @@ export function LoadStatsCard({ stats }: { stats: LoadStats }) {
         </table>
       )}
       <p className="muted tiny" style={{ marginTop: 10, marginBottom: 0 }}>
-        Latency percentiles are averaged per run. Power covers the measured boundary (e.g. the whole CPU package),
+        Valid runs only. Latency percentiles are averaged per run. Power covers the measured boundary (e.g. the whole CPU package),
         so the baseline subtraction removes idle draw but not unrelated activity during a run.
       </p>
     </div>
