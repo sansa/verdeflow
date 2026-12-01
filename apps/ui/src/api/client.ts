@@ -3,7 +3,7 @@
 // mutations, and include credentials so the cookie flows. No token is stored in
 // JS. A 401 means the session expired or is absent.
 import type {
-  AgentEvent, Artifact, Attempt, DeviceHost, Manifest, Membership, Pagination, Plan, Project, ProjectRole, Result, Run,
+  AgentEvent, Artifact, Attempt, DeviceHost, Invitation, InvitationEmail, InvitationPreview, Manifest, Membership, Pagination, Plan, Project, ProjectRole, Result, Run,
   RunSummary, SessionUser,
 } from './types'
 
@@ -83,6 +83,19 @@ export const api = {
   updateMember: (pid: string, id: number, role: ProjectRole) =>
     request<{ membership: Membership }>('PATCH', `/projects/${pid}/memberships/${id}`, { role }),
   removeMember: (pid: string, id: number) => request<unknown>('DELETE', `/projects/${pid}/memberships/${id}`),
+
+  // Invitations for people without an account. The invite URL is returned once.
+  invitations: (pid: string) => request<{ invitations: Invitation[] }>('GET', `/projects/${pid}/invitations`),
+  invite: (pid: string, email: string, role: ProjectRole) =>
+    request<{ invitation: Invitation; invite_url: string; email: InvitationEmail }>(
+      'POST', `/projects/${pid}/invitations`, { email_address: email, role }),
+  revokeInvitation: (pid: string, id: string) => request<unknown>('DELETE', `/projects/${pid}/invitations/${id}`),
+  // The invitee's side; the secret travels in the body, never the URL.
+  lookupInvitation: (token: string) =>
+    request<{ invitation: InvitationPreview }>('POST', '/invitation/lookup', { token }),
+  acceptInvitation: (token: string, password: string, passwordConfirmation: string) =>
+    request<{ user: { id: number; email_address: string }; project: { id: string; name: string } }>(
+      'POST', '/invitation/accept', { token, password, password_confirmation: passwordConfirmation }),
 
   plans: (pid: string) => request<{ plans: Plan[]; pagination: Pagination }>('GET', `/projects/${pid}/plans`),
   plan: (pid: string, planId: string) => request<{ plan: Plan }>('GET', `/projects/${pid}/plans/${planId}`),

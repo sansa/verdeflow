@@ -9,6 +9,28 @@ export interface Project {
   can_manage_members?: boolean // on show / create
 }
 
+export interface Invitation {
+  id: string
+  email_address: string
+  role: ProjectRole
+  state: 'pending' | 'expired' | 'accepted' | 'revoked'
+  invited_by: string
+  expires_at: string
+  created_at: string
+}
+
+// Delivery status of an invitation email: "unconfirmed" when the server cannot
+// know (delivery disabled or errors suppressed) — share the link yourself.
+export type InvitationEmail = 'sent' | 'failed' | 'unconfirmed'
+
+export interface InvitationPreview {
+  email_address: string
+  role: ProjectRole
+  project_name: string
+  invited_by: string
+  expires_at: string
+}
+
 export interface Membership {
   id: number
   user_id: number

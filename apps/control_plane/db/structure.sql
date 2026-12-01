@@ -334,6 +334,49 @@ ALTER SEQUENCE public.experiments_runs_id_seq OWNED BY public.experiments_runs.i
 
 
 --
+-- Name: invitations; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.invitations (
+    id bigint NOT NULL,
+    project_id bigint NOT NULL,
+    invited_by_id bigint NOT NULL,
+    accepted_by_id bigint,
+    public_id uuid DEFAULT gen_random_uuid() NOT NULL,
+    email_address character varying NOT NULL,
+    role character varying NOT NULL,
+    token_digest character varying(64) NOT NULL,
+    expires_at timestamp(6) without time zone NOT NULL,
+    accepted_at timestamp(6) without time zone,
+    revoked_at timestamp(6) without time zone,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL,
+    CONSTRAINT invitations_digest_sha256 CHECK (((token_digest)::text ~ '^[0-9a-f]{64}$'::text)),
+    CONSTRAINT invitations_role_valid CHECK (((role)::text = ANY ((ARRAY['viewer'::character varying, 'researcher'::character varying, 'project_maintainer'::character varying])::text[]))),
+    CONSTRAINT invitations_single_outcome CHECK ((NOT ((accepted_at IS NOT NULL) AND (revoked_at IS NOT NULL))))
+);
+
+
+--
+-- Name: invitations_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.invitations_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: invitations_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.invitations_id_seq OWNED BY public.invitations.id;
+
+
+--
 -- Name: memberships; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -873,6 +916,13 @@ ALTER TABLE ONLY public.experiments_runs ALTER COLUMN id SET DEFAULT nextval('pu
 
 
 --
+-- Name: invitations id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.invitations ALTER COLUMN id SET DEFAULT nextval('public.invitations_id_seq'::regclass);
+
+
+--
 -- Name: memberships id; Type: DEFAULT; Schema: public; Owner: -
 --
 
@@ -1025,6 +1075,14 @@ ALTER TABLE ONLY public.experiments_results
 
 ALTER TABLE ONLY public.experiments_runs
     ADD CONSTRAINT experiments_runs_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: invitations invitations_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.invitations
+    ADD CONSTRAINT invitations_pkey PRIMARY KEY (id);
 
 
 --
@@ -1294,6 +1352,48 @@ CREATE UNIQUE INDEX index_experiments_runs_on_public_id ON public.experiments_ru
 
 
 --
+-- Name: index_invitations_on_accepted_by_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_invitations_on_accepted_by_id ON public.invitations USING btree (accepted_by_id);
+
+
+--
+-- Name: index_invitations_on_invited_by_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_invitations_on_invited_by_id ON public.invitations USING btree (invited_by_id);
+
+
+--
+-- Name: index_invitations_on_project_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_invitations_on_project_id ON public.invitations USING btree (project_id);
+
+
+--
+-- Name: index_invitations_on_public_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_invitations_on_public_id ON public.invitations USING btree (public_id);
+
+
+--
+-- Name: index_invitations_on_token_digest; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_invitations_on_token_digest ON public.invitations USING btree (token_digest);
+
+
+--
+-- Name: index_invitations_open_per_project_email; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_invitations_open_per_project_email ON public.invitations USING btree (project_id, email_address) WHERE ((accepted_at IS NULL) AND (revoked_at IS NULL));
+
+
+--
 -- Name: index_memberships_on_project_id; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -1485,6 +1585,14 @@ ALTER TABLE ONLY public.personal_access_tokens
 
 
 --
+-- Name: invitations fk_rails_0eadd567db; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.invitations
+    ADD CONSTRAINT fk_rails_0eadd567db FOREIGN KEY (project_id) REFERENCES public.projects(id);
+
+
+--
 -- Name: personal_access_tokens fk_rails_1fbbab259d; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -1506,6 +1614,14 @@ ALTER TABLE ONLY public.resources_channel_revisions
 
 ALTER TABLE ONLY public.resources_reservations
     ADD CONSTRAINT fk_rails_3d77733db9 FOREIGN KEY (project_id) REFERENCES public.projects(id);
+
+
+--
+-- Name: invitations fk_rails_3d8c31759f; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.invitations
+    ADD CONSTRAINT fk_rails_3d8c31759f FOREIGN KEY (accepted_by_id) REFERENCES public.users(id);
 
 
 --
@@ -1621,6 +1737,14 @@ ALTER TABLE ONLY public.resources_instruments
 
 
 --
+-- Name: invitations fk_rails_d799c974a1; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.invitations
+    ADD CONSTRAINT fk_rails_d799c974a1 FOREIGN KEY (invited_by_id) REFERENCES public.users(id);
+
+
+--
 -- Name: experiments_attempts fk_rails_da04578d99; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -1659,6 +1783,7 @@ ALTER TABLE ONLY public.audit_events
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261201161701'),
 ('20261201132000'),
 ('20261201090011'),
 ('20261201090010'),

@@ -1,5 +1,5 @@
 // Project roles as defined in doc/SECURITY_ARCHITECTURE.md, and readable
-// messages for the membership API's refusals.
+// messages for the membership and invitation APIs' refusals.
 import { ApiError } from './api/client'
 import type { ProjectRole } from './api/types'
 
@@ -26,9 +26,18 @@ export function membershipError(err: unknown, fallback: string): string {
       return 'A project needs at least one maintainer. Make someone else a maintainer first.'
     case 'invalid_record':
       return body.details?.length ? body.details.join('; ') : fallback
+    case 'account_exists':
+      return 'That email already has an account. Add it as a member instead.'
+    case 'invitation_invalid':
+      return 'This invitation is no longer valid. It may have expired, been revoked, or already been used. Ask for a new one.'
+    case 'rate_limited':
+      return 'Too many attempts. Wait a few minutes and try again.'
     case 'missing_parameter':
       return 'Fill in all fields.'
     default:
       return `${fallback} (${err.message})`
   }
 }
+
+// Roles an invitation may grant: a new account is never an approved lab operator.
+export const INVITABLE_ROLES: ProjectRole[] = ['viewer', 'researcher', 'project_maintainer']

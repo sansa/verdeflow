@@ -11,6 +11,9 @@ module ControlPlane
     # Initialize configuration defaults for originally generated Rails version.
     config.load_defaults 8.1
     config.api_only = true
+
+    # Base URL of the web UI, for links sent to people (invitations).
+    config.x.ui_url = ENV.fetch("VERDEFLOW_UI_URL", "http://localhost:5173")
     config.active_record.schema_format = :sql
 
     # The React browser client uses revocable Rails sessions. API-only Rails

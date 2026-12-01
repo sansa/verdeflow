@@ -90,6 +90,25 @@ named database volume.
 the future Kubernetes deployment, not the production runtime. The required
 Kubernetes work is listed in [`deploy/kubernetes/README.md`](../../deploy/kubernetes/README.md).
 
+## Accounts, members, and invitations
+
+A project maintainer manages members from the UI's **Members** page. Adding an
+email that already has an account makes it a member immediately. For anyone else
+the page offers an **invitation**, which works like this:
+
+- **The link:** shown once to the maintainer and also emailed when delivery
+  works. It is valid for 7 days and works once.
+- **Accepting:** the invitee sets a password of at least 12 characters, which
+  creates the account, joins the project, and signs them in.
+- **Secrecy:** only a SHA-256 of the secret is stored. The secret travels in the
+  link's `#fragment` and in request bodies, never in a request path.
+  - Request logs filter it.
+  - Development logs every email body at debug level, invitation links included.
+  - Production logs at `info`, where email bodies are not written.
+- **Link base URL:** set by `VERDEFLOW_UI_URL` (default `http://localhost:5173`).
+- **Email status:** with SMTP unconfigured, the API reports the email as
+  `unconfirmed`, and the maintainer shares the link directly.
+
 ## Checks
 
 ```sh

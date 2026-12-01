@@ -229,6 +229,46 @@ This slice:
 
 Verified live through the UI proxy as the seeded user: create → maintainer; add `colleague@verdeflow.local` as viewer; unknown email refused; removing the only maintainer refused. A dev-only `colleague@verdeflow.local` account was created via the console for this check. Checks: Rails 124 tests (10 new in `test/integration/project_administration_test.rb`), RuboCop + Packwerk clean; UI tsc, vitest 20 (2 new), and build pass. The lint warning count is 8: one new instance of the existing `set-state-in-effect` load pattern, no errors.
 
+## Invitations (issue #91, second slice) — on `feature/91-mb-member-invitations`
+
+People without an account can now be invited to a project.
+
+**Model and migration:** `Invitation` (access package, table `invitations`).
+- Stores the project, the inviter, the email, and the role (`viewer` / `researcher` / `project_maintainer`; never `lab_operator`, since a new account is not an approved lab operator).
+- Only a SHA-256 of the `vfinv_…` secret is stored.
+- Expires after 7 days. Has `accepted_at` / `revoked_at` and a unique partial index giving at most one open invitation per project and email.
+- `structure.sql` was regenerated with the dev container's `pg_dump` 16 to match the server. The host's 18.6 adds unrelated churn; keep that in mind when dumping on this host.
+
+**API** (maintainer or system admin, browser session):
+- `GET/POST /api/projects/:pid/invitations`. Creating one returns `invite_url` **once** and an `email` status of `sent` / `failed` / `unconfirmed`. An email with an account gets 422 `account_exists`. Re-inviting the same email replaces the open invitation.
+- `DELETE /api/projects/:pid/invitations/:id` revokes.
+
+**API for the invitee** (no account; rate-limited; the secret in the JSON body, never the path):
+- `POST /api/invitation/lookup` returns the email, role, project, inviter, and expiry.
+- `POST /api/invitation/accept` creates the user, adds the membership, closes the invitation, and starts a session, in one locked transaction.
+- An unknown, expired, revoked, or used invitation gets 404 `invitation_invalid`, indistinguishably.
+- If an account appeared meanwhile, 409 `account_exists`.
+
+**Mail:** `InvitationsMailer` is sent synchronously, because a queued job would persist the secret link in the job queue. The link base is `VERDEFLOW_UI_URL` (`config.x.ui_url`, default `http://localhost:5173`).
+
+**Passwords:** `User` now requires at least 12 characters, which also applies to password resets.
+
+**UI:**
+- **Members page:** when Add hits an unknown email, it offers "Invite as <role>". The link is then shown once with a Copy button and an honest email-status note. A Pending invitations table has Revoke.
+- **New `/invite` page:** works signed in or out. It reads the secret from the `#fragment`, previews the invitation, sets a password with checks, and on success drops the secret from the address bar, refreshes the session, and opens the project.
+
+**Logging:** request logs filter the token and passwords. Development logs email bodies, including the link, at debug level; production logs at `info`, which does not include them.
+
+**Verified live** through the UI proxy:
+- **Inviter:** invite a new address; the link base is correct after a server restart picked up the new config.
+- **Invitee:** a separate signed-out session looked up the invitation; a short password was refused; accepting signed it in as a researcher of the project; a reuse was refused (404).
+- **Revoke** worked.
+- Dev-only accounts created: `newperson@verdeflow.local` (accepted) and a revoked invitation for `second-invitee@verdeflow.local`.
+
+Checks: Rails 134 tests (10 new in `test/integration/invitations_test.rb`), RuboCop + Packwerk clean; UI tsc, vitest 21 (1 new), build, and lint pass, with lint unchanged at 8 warnings.
+
+Remaining in #91: setting the `lab_operator`/`system_admin` flags from the UI, personal-token / password-reset / account pages, researcher ownership, project `lab_operator` actions, and production SMTP (plus a real mail `from` address; `ApplicationMailer` still uses `from@example.com`).
+
 ## Next work
 
 1. Open the #85 PR; then the external power meter epic #86 starting with #33 (physical meter adapter contract). Follow-ups: release a run's reservation on agent `complete`/`fail`; the generator participant over the same `/api/agent/...` surface; run the Rust and Python suites in CI. Then mTLS enrollment (#35) to bind machine identity to a certificate.

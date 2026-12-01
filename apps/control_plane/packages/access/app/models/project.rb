@@ -2,6 +2,7 @@ class Project < Access::Record
   has_many :memberships, dependent: :restrict_with_error
   has_many :users, through: :memberships
   has_many :personal_access_tokens, dependent: :restrict_with_error
+  has_many :invitations, dependent: :destroy
 
   validates :name, presence: true
 

@@ -9,6 +9,7 @@ interface AuthValue {
   login: (email: string, password: string) => Promise<void>
   logout: () => Promise<void>
   onUnauthorized: () => void
+  refresh: () => Promise<void> // re-probe the session (e.g. after accepting an invitation)
 }
 
 const AuthContext = createContext<AuthValue | null>(null)
@@ -44,8 +45,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const onUnauthorized = useCallback(() => setState('anonymous'), [])
 
+  const refresh = useCallback(async () => {
+    try {
+      const r = await api.session()
+      setLabAdmin(r.user.lab_admin)
+      setState('authenticated')
+    } catch {
+      setState('anonymous')
+    }
+  }, [])
+
   return (
-    <AuthContext.Provider value={{ state, labAdmin, login, logout, onUnauthorized }}>
+    <AuthContext.Provider value={{ state, labAdmin, login, logout, onUnauthorized, refresh }}>
       {children}
     </AuthContext.Provider>
   )
