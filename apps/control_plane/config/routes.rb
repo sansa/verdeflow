@@ -5,9 +5,13 @@ Rails.application.routes.draw do
     get :csrf, to: "csrf#show"
     resource :session, only: %i[show create destroy]
     resources :password_resets, only: %i[create update], param: :token
+    # An invitee accepts before having an account; the secret travels in the body.
+    post "invitation/lookup", to: "invitation_acceptances#show", as: :invitation_lookup
+    post "invitation/accept", to: "invitation_acceptances#create", as: :invitation_accept
     resources :projects, only: %i[index show create] do
       resources :personal_access_tokens, only: %i[index create destroy], param: :token_id
       resources :memberships, only: %i[index create update destroy]
+      resources :invitations, only: %i[index create destroy]
       resources :plans, only: %i[index show create], param: :plan_id
       resources :manifests, only: %i[index show create update], param: :manifest_id do
         post :accept, on: :member

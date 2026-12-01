@@ -1,0 +1,6 @@
+<%= @invitation.invited_by.email_address %> invited you to join "<%= @invitation.project.name %>" on VerdeFlow as <%= @invitation.role.humanize.downcase %>.
+
+Create your account here:
+<%= @url %>
+
+This invitation expires on <%= @invitation.expires_at.utc.strftime("%Y-%m-%d %H:%M UTC") %>. If you did not expect it, you can ignore this email.

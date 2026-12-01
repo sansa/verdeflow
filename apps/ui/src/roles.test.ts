@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { ApiError } from './api/client'
-import { membershipError, roleLabel } from './roles'
+import { INVITABLE_ROLES, membershipError, roleLabel } from './roles'
 
 describe('roles', () => {
   it('labels roles and non-members', () => {
@@ -14,5 +14,11 @@ describe('roles', () => {
     expect(membershipError(new ApiError(422, { error: 'invalid_record', details: ['Role requires lab operator approval'] }), 'x'))
       .toBe('Role requires lab operator approval')
     expect(membershipError(new Error('boom'), 'Could not add member.')).toBe('Could not add member.')
+  })
+
+  it('explains invitation refusals and never offers lab operator by invitation', () => {
+    expect(membershipError(new ApiError(422, { error: 'account_exists' }), 'x')).toMatch(/Add it as a member/)
+    expect(membershipError(new ApiError(404, { error: 'invitation_invalid' }), 'x')).toMatch(/no longer valid/)
+    expect(INVITABLE_ROLES).not.toContain('lab_operator')
   })
 })

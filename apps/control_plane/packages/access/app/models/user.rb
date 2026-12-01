@@ -7,5 +7,8 @@ class User < Access::Record
 
   normalizes :email_address, with: ->(e) { e.strip.downcase }
 
+  PASSWORD_MIN_LENGTH = 12
+
   validates :email_address, presence: true, uniqueness: true
+  validates :password, length: { minimum: PASSWORD_MIN_LENGTH }, allow_nil: true
 end

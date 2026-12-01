@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { useParams } from 'react-router-dom'
 import { api, ApiError } from '../api/client'
-import type { Membership, ProjectRole } from '../api/types'
+import type { Invitation, InvitationEmail, Membership, ProjectRole } from '../api/types'
 import { Breadcrumb } from '../components/Breadcrumb'
-import { membershipError, ROLE_INFO, roleLabel } from '../roles'
+import { INVITABLE_ROLES, membershipError, ROLE_INFO, roleLabel } from '../roles'
 
 const ROLES = Object.keys(ROLE_INFO) as ProjectRole[]
 
@@ -17,11 +17,18 @@ export function MembersPage() {
   const [busy, setBusy] = useState(false)
   const [email, setEmail] = useState('')
   const [role, setRole] = useState<ProjectRole>('researcher')
+  const [invitations, setInvitations] = useState<Invitation[]>([])
+  // An email with no account yet, offered as an invitation after Add.
+  const [candidate, setCandidate] = useState<{ email: string; role: ProjectRole } | null>(null)
+  // The just-created invite link: shown once, never retrievable again.
+  const [issued, setIssued] = useState<{ email: string; url: string; status: InvitationEmail } | null>(null)
+  const [copied, setCopied] = useState(false)
 
   const load = useCallback(async () => {
     try {
-      const r = await api.memberships(projectId)
+      const [r, inv] = await Promise.all([api.memberships(projectId), api.invitations(projectId)])
       setMembers(r.memberships)
+      setInvitations(inv.invitations)
     } catch (e) {
       if (e instanceof ApiError && (e.status === 404 || e.status === 403)) setDenied(true)
       else setError('Could not load members.')
@@ -44,9 +51,41 @@ export function MembersPage() {
     e.preventDefault()
     const address = email.trim()
     if (!address) return
-    const ok = await act(() => api.addMember(projectId, address, role), 'Could not add member.',
-      `Added ${address} as ${roleLabel(role)}.`)
-    if (ok) setEmail('')
+    setBusy(true); setError(null); setNotice(null); setCandidate(null); setIssued(null)
+    try {
+      await api.addMember(projectId, address, role)
+      await load()
+      setNotice(`Added ${address} as ${roleLabel(role)}.`)
+      setEmail('')
+    } catch (err) {
+      const code = (err instanceof ApiError ? (err.body as { error?: string } | null)?.error : undefined)
+      if (code === 'user_not_found') setCandidate({ email: address, role })
+      else setError(membershipError(err, 'Could not add member.'))
+    } finally { setBusy(false) }
+  }
+
+  async function sendInvitation() {
+    if (!candidate) return
+    setBusy(true); setError(null); setNotice(null); setCopied(false)
+    try {
+      const r = await api.invite(projectId, candidate.email, candidate.role)
+      setIssued({ email: candidate.email, url: r.invite_url, status: r.email })
+      setCandidate(null)
+      setEmail('')
+      await load()
+    } catch (err) { setError(membershipError(err, 'Could not create the invitation.')) }
+    finally { setBusy(false) }
+  }
+
+  async function copyLink() {
+    if (!issued) return
+    try { await navigator.clipboard.writeText(issued.url); setCopied(true) } catch { setCopied(false) }
+  }
+
+  function revoke(invitation: Invitation) {
+    if (!window.confirm(`Revoke the invitation for ${invitation.email_address}? The link will stop working.`)) return
+    act(() => api.revokeInvitation(projectId, invitation.id), 'Could not revoke the invitation.',
+      `Revoked the invitation for ${invitation.email_address}.`)
   }
 
   function changeRole(member: Membership, next: ProjectRole) {
@@ -91,9 +130,67 @@ export function MembersPage() {
             <button className="btn primary" type="submit" disabled={busy}>Add</button>
           </form>
           <p className="muted tiny" style={{ marginTop: 8, marginBottom: 0 }}>
-            The person needs an account already; inviting new people is coming in a later change.
+            An existing account is added right away; for anyone else you can send an invitation.
           </p>
+
+          {candidate && (
+            <div className="banner" style={{ marginTop: 12, marginBottom: 0, borderColor: 'var(--border-info)', background: 'var(--bg-info)', color: 'var(--text-info)' }}>
+              No account for <strong>{candidate.email}</strong> yet.{' '}
+              {INVITABLE_ROLES.includes(candidate.role) ? (
+                <>
+                  <button className="btn sm primary" disabled={busy} onClick={sendInvitation} style={{ marginLeft: 8 }}>
+                    Invite as {roleLabel(candidate.role)}
+                  </button>
+                  <button className="btn sm" disabled={busy} onClick={() => setCandidate(null)} style={{ marginLeft: 6 }}>Cancel</button>
+                </>
+              ) : (
+                <> Lab operator can't be granted by invitation: invite them with another role; an administrator approves lab operators.</>
+              )}
+            </div>
+          )}
+
+          {issued && (
+            <div style={{ marginTop: 12 }}>
+              <div className="section-title">Invitation link for {issued.email}</div>
+              <div className="row" style={{ gap: 8 }}>
+                <input className="input" readOnly value={issued.url} onFocus={(e) => e.currentTarget.select()} aria-label="Invitation link" />
+                <button className="btn sm" type="button" onClick={copyLink}>{copied ? 'Copied' : 'Copy'}</button>
+              </div>
+              <p className="muted tiny" style={{ marginBottom: 0 }}>
+                {issued.status === 'sent'
+                  ? 'Also emailed to them. '
+                  : issued.status === 'failed'
+                    ? 'The email could not be sent; share this link with them yourself. '
+                    : 'Email delivery is not confirmed on this server; share this link with them yourself. '}
+                It is shown only now, works once, and expires in 7 days.
+              </p>
+            </div>
+          )}
         </div>
+
+        {invitations.length > 0 && (
+          <div className="card">
+            <div className="section-title">Pending invitations</div>
+            <table className="table">
+              <thead><tr><th>Email</th><th>Role</th><th>Invited by</th><th>Expires</th><th></th></tr></thead>
+              <tbody>
+                {invitations.map((inv) => (
+                  <tr key={inv.id}>
+                    <td>{inv.email_address}</td>
+                    <td>{roleLabel(inv.role)}</td>
+                    <td className="muted tiny">{inv.invited_by}</td>
+                    <td className="muted tiny">
+                      {inv.state === 'expired' ? <span className="pill warning">Expired</span> : new Date(inv.expires_at).toLocaleDateString()}
+                    </td>
+                    <td style={{ textAlign: 'right' }}>
+                      <button className="btn sm" disabled={busy} onClick={() => revoke(inv)}>Revoke</button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
 
         <div className="card">
           <div className="section-title">Members</div>

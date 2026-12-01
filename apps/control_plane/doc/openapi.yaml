@@ -17,6 +17,7 @@ security:
 tags:
   - name: projects
   - name: memberships
+  - name: invitations
   - name: plans
   - name: manifests
   - name: runs
@@ -128,6 +129,99 @@ paths:
       responses:
         '204': { description: Removed }
         '422': { description: Would remove the last project_maintainer (last_maintainer) }
+  /projects/{projectId}/invitations:
+    parameters:
+      - { name: projectId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [invitations]
+      summary: List open invitations (project maintainer or system admin; browser session only)
+      security: [ { cookieAuth: [] } ]
+      responses:
+        '200':
+          description: Open invitations (pending or expired; never the secret)
+          content:
+            application/json:
+              schema: { type: object, properties: { invitations: { type: array, items: { $ref: '#/components/schemas/Invitation' } } } }
+        '404': { description: Not found or not permitted }
+    post:
+      tags: [invitations]
+      summary: Invite an email that has no account
+      description: >
+        Returns the invite link once (`invite_url`, secret in the #fragment, valid 7 days, single use) and
+        tries to email it. `email` is sent, failed, or unconfirmed (delivery disabled or errors
+        suppressed); share the link yourself unless it is sent. Re-inviting the same email replaces the
+        open invitation. lab_operator cannot be granted by invitation.
+      security: [ { cookieAuth: [] } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email_address, role]
+              properties:
+                email_address: { type: string }
+                role: { type: string, enum: [viewer, researcher, project_maintainer] }
+      responses:
+        '201':
+          description: Invitation created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  invitation: { $ref: '#/components/schemas/Invitation' }
+                  invite_url: { type: string }
+                  email: { type: string, enum: [sent, failed, unconfirmed] }
+        '403': { description: Personal access token used (browser_session_required) }
+        '404': { description: Not found or not permitted }
+        '422': { description: The email already has an account (account_exists), or invalid role/email (invalid_record) }
+  /projects/{projectId}/invitations/{invitationId}:
+    parameters:
+      - { name: projectId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: invitationId, in: path, required: true, schema: { type: string, format: uuid } }
+    delete:
+      tags: [invitations]
+      summary: Revoke an invitation; its link stops working
+      security: [ { cookieAuth: [] } ]
+      responses:
+        '204': { description: Revoked }
+  /invitation/lookup:
+    post:
+      tags: [invitations]
+      summary: Preview an invitation by its secret (no account needed)
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [token], properties: { token: { type: string } } }
+      responses:
+        '200': { description: 'Invitation preview: email_address, role, project_name, invited_by, expires_at' }
+        '404': { description: Unknown, expired, revoked, or used (invitation_invalid; indistinguishable) }
+        '429': { description: Rate limited }
+  /invitation/accept:
+    post:
+      tags: [invitations]
+      summary: Accept an invitation; creates the account, joins the project, and signs in
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token, password, password_confirmation]
+              properties:
+                token: { type: string }
+                password: { type: string, minLength: 12 }
+                password_confirmation: { type: string }
+      responses:
+        '201': { description: Account created and signed in; returns user and project }
+        '404': { description: Unknown, expired, revoked, or used (invitation_invalid) }
+        '409': { description: An account with this email now exists (account_exists); sign in and ask to be added }
+        '422': { description: Password too short or confirmation mismatch (invalid_record) }
+        '429': { description: Rate limited }
   /projects/{projectId}/plans:
     parameters:
       - $ref: '#/components/parameters/projectId'
@@ -716,6 +810,16 @@ components:
         name: { type: string }
         role: { type: [string, 'null'], description: "The caller's role in the project; null for a system admin who is not a member" }
         can_manage_members: { type: boolean, description: Present on show and create }
+    Invitation:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        email_address: { type: string }
+        role: { type: string, enum: [viewer, researcher, project_maintainer] }
+        state: { type: string, enum: [pending, expired, accepted, revoked] }
+        invited_by: { type: string }
+        expires_at: { type: string, format: date-time }
+        created_at: { type: string, format: date-time }
     Membership:
       type: object
       properties:

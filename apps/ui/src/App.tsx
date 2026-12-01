@@ -1,10 +1,11 @@
-import { NavLink, Navigate, Route, Routes } from 'react-router-dom'
+import { NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { useAuth } from './auth'
 import { LoginPage } from './pages/LoginPage'
 import { ProjectsPage } from './pages/ProjectsPage'
 import { ProjectDetailPage } from './pages/ProjectDetailPage'
 import { ManifestDetailPage } from './pages/ManifestDetailPage'
 import { MembersPage } from './pages/MembersPage'
+import { InvitePage } from './pages/InvitePage'
 import { RunDetailPage } from './pages/RunDetailPage'
 import { DevicesPage } from './pages/DevicesPage'
 
@@ -43,6 +44,9 @@ function Shell() {
 
 export default function App() {
   const { state } = useAuth()
+  const location = useLocation()
+  // An invitation link works whether or not anyone is signed in.
+  if (location.pathname === '/invite') return <InvitePage />
   if (state === 'unknown') return <div className="center-note">Loading…</div>
   if (state === 'anonymous') return <LoginPage />
   return <Shell />
