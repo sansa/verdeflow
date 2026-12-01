@@ -96,9 +96,15 @@ Starting a run now reserves the manifest's declared instrument channels. `Api::R
 
 Checks (2026-12-01): `RAILS_ENV=test bin/rails test` — 71 runs, 245 assertions, 0 failures (5 added in `test/integration/run_reservation_test.rb`: reserve+lease on start, uncommissioned→fail+no-run, contention→conflict+no-run, cancel→release+reuse, no-instrument→no-reservation). Packwerk validate + check, boundary fixture, Zeitwerk, and RuboCop all pass. No migration (controller logic over existing tables).
 
+## Attempt grants at run start (issue #62)
+
+When a run with instruments starts, the control plane now issues an opaque `AttemptGrant` per declared participant role (target, collector, load_generator from the manifest `resources`), over the run's lease (#24), each scoped to its machine identity (the host resource id), the attempt, permitted resources (the collector's grant includes the reserved channels), permitted operations, and expiry. Grant secrets (`vfgrant_…`) are returned once in the run-start response and only hashes are stored. A returned grant authorizes a permitted operation for its machine via `AttemptGrant.authorize!` and is refused for a wrong machine (`WrongMachine`) or operation (`NotPermitted`). Runs without participant resources or without instruments issue no grants. Machine identity is the host resource id until mTLS enrollment (#35). The run-start response and errors are documented in `apps/control_plane/doc/openapi.yaml`.
+
+Checks (2026-12-01): `RAILS_ENV=test bin/rails test` — 76 runs, 266 assertions, 0 failures (5 added in `test/integration/attempt_grant_issuance_test.rb`). Packwerk validate + check, boundary fixture, Zeitwerk, and RuboCop all pass. No migration.
+
 ## Next work
 
-1. Issue attempt grants to agents at run start (over the lease from #24) and bind the reservation/lease to the attempt, so an agent presents a grant to act; add target/generator/outlet reservation beyond the instrument channel.
+1. Add target/generator/outlet reservation (beyond the instrument channel) and an agent-facing operation-authorization surface that checks a presented grant + machine identity before a state mutation (the fencing check from #24 wired to an endpoint).
 2. Reconcile `Experiments::Manifest` JSONB validation with `manifest.schema.json` (full two-layer validation on submission, incl. the `canonicalization` casing: model column `RFC8785` vs document field `rfc8785`).
 3. Remaining cross-language slices: Rust target agent (#25) and load generator (#26), CLI (#31/#32), React UI (#17/#39–41), and the physical-lab path (#33–38, hardware-gated).
 2. Reconcile `Experiments::Manifest` JSONB validation with `manifest.schema.json` (full two-layer validation on submission, incl. the `canonicalization` casing: model column `RFC8785` vs document field `rfc8785`), resolving manifest instrument `resource_id`s through `Resources::Registry` and reserving them via `Resources::Reservation`, then issuing leases/grants, so a run/attempt is bound to reserved, fenced resources end to end.
