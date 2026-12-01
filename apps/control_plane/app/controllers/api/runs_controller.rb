@@ -33,6 +33,22 @@ class Api::RunsController < Api::BaseController
     render json: { run: run_json(run, detailed: true), status: "queued" }, status: :accepted
   end
 
+  # The agent activity trail for this run: each authorized participant contact
+  # (start / progress heartbeat / stop / complete / fail) recorded against the
+  # run's attempts, so you can watch an agent report in. Reads from the audit log.
+  def agent_events
+    return unless authorize_project!("experiments:read")
+
+    run = project_runs.find_by!(public_id: params[:run_id])
+    attempts_by_id = run.attempts.index_by { |attempt| attempt.id.to_s }
+    events = AuditEvent.where(resource_type: "Experiments::Attempt", resource_id: attempts_by_id.keys)
+      .where("action LIKE 'agent:%'").order(:created_at)
+    render json: { events: events.map { |event|
+      { operation: event.action.delete_prefix("agent:"), outcome: event.outcome, at: event.created_at,
+        attempt_sequence: attempts_by_id[event.resource_id]&.sequence }
+    } }
+  end
+
   LEASE_TTL = 1.hour
   ROLE_OPERATIONS = {
     "target" => %w[prepare start progress stop complete fail],

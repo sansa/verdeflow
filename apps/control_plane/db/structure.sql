@@ -59,7 +59,7 @@ CREATE TABLE public.audit_events (
     ip_address character varying,
     created_at timestamp(6) without time zone NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL,
-    CONSTRAINT audit_events_outcome_valid CHECK (((outcome)::text = ANY (ARRAY[('allowed'::character varying)::text, ('denied'::character varying)::text])))
+    CONSTRAINT audit_events_outcome_valid CHECK (((outcome)::text = ANY ((ARRAY['allowed'::character varying, 'denied'::character varying])::text[])))
 );
 
 
@@ -107,7 +107,7 @@ CREATE TABLE public.experiments_artifacts (
     CONSTRAINT artifacts_expected_bytes_positive CHECK ((expected_bytes > 0)),
     CONSTRAINT artifacts_expected_digest_sha256 CHECK (((expected_sha256)::text ~ '^[0-9a-f]{64}$'::text)),
     CONSTRAINT artifacts_sealed_timestamp CHECK ((((state)::text = 'sealed'::text) = (sealed_at IS NOT NULL))),
-    CONSTRAINT artifacts_state_valid CHECK (((state)::text = ANY (ARRAY[('pending'::character varying)::text, ('sealed'::character varying)::text, ('rejected'::character varying)::text])))
+    CONSTRAINT artifacts_state_valid CHECK (((state)::text = ANY ((ARRAY['pending'::character varying, 'sealed'::character varying, 'rejected'::character varying])::text[])))
 );
 
 
@@ -146,7 +146,7 @@ CREATE TABLE public.experiments_attempts (
     created_at timestamp(6) without time zone NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL,
     CONSTRAINT attempts_sequence_positive CHECK ((sequence > 0)),
-    CONSTRAINT attempts_state_valid CHECK (((state)::text = ANY (ARRAY[('pending'::character varying)::text, ('running'::character varying)::text, ('succeeded'::character varying)::text, ('failed'::character varying)::text, ('cancelled'::character varying)::text]))),
+    CONSTRAINT attempts_state_valid CHECK (((state)::text = ANY ((ARRAY['pending'::character varying, 'running'::character varying, 'succeeded'::character varying, 'failed'::character varying, 'cancelled'::character varying])::text[]))),
     CONSTRAINT attempts_time_order CHECK (((finished_at IS NULL) OR (started_at IS NULL) OR (finished_at >= started_at)))
 );
 
@@ -191,7 +191,7 @@ CREATE TABLE public.experiments_manifests (
     CONSTRAINT manifests_content_object CHECK ((jsonb_typeof(content) = 'object'::text)),
     CONSTRAINT manifests_digest_sha256 CHECK (((content_sha256)::text ~ '^[0-9a-f]{64}$'::text)),
     CONSTRAINT manifests_revision_positive CHECK ((revision > 0)),
-    CONSTRAINT manifests_state_valid CHECK (((state)::text = ANY (ARRAY[('draft'::character varying)::text, ('accepted'::character varying)::text])))
+    CONSTRAINT manifests_state_valid CHECK (((state)::text = ANY ((ARRAY['draft'::character varying, 'accepted'::character varying])::text[])))
 );
 
 
@@ -310,7 +310,7 @@ CREATE TABLE public.experiments_runs (
     created_at timestamp(6) without time zone NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL,
     CONSTRAINT runs_repetition_positive CHECK ((repetition_index > 0)),
-    CONSTRAINT runs_state_valid CHECK (((state)::text = ANY (ARRAY[('pending'::character varying)::text, ('active'::character varying)::text, ('finished'::character varying)::text, ('failed'::character varying)::text, ('cancelled'::character varying)::text])))
+    CONSTRAINT runs_state_valid CHECK (((state)::text = ANY ((ARRAY['pending'::character varying, 'active'::character varying, 'finished'::character varying, 'failed'::character varying, 'cancelled'::character varying])::text[])))
 );
 
 
@@ -344,7 +344,7 @@ CREATE TABLE public.memberships (
     role character varying NOT NULL,
     created_at timestamp(6) without time zone NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL,
-    CONSTRAINT memberships_role_valid CHECK (((role)::text = ANY (ARRAY[('viewer'::character varying)::text, ('researcher'::character varying)::text, ('project_maintainer'::character varying)::text, ('lab_operator'::character varying)::text])))
+    CONSTRAINT memberships_role_valid CHECK (((role)::text = ANY ((ARRAY['viewer'::character varying, 'researcher'::character varying, 'project_maintainer'::character varying, 'lab_operator'::character varying])::text[])))
 );
 
 
@@ -459,10 +459,11 @@ CREATE TABLE public.resources_attempt_grants (
     state character varying DEFAULT 'active'::character varying NOT NULL,
     created_at timestamp(6) without time zone NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL,
+    last_seen_at timestamp(6) without time zone,
     CONSTRAINT resources_attempt_grants_operations_array CHECK ((jsonb_typeof(operations) = 'array'::text)),
     CONSTRAINT resources_attempt_grants_refs_array CHECK ((jsonb_typeof(resource_refs) = 'array'::text)),
-    CONSTRAINT resources_attempt_grants_role_valid CHECK (((role)::text = ANY (ARRAY[('target'::character varying)::text, ('load_generator'::character varying)::text, ('collector'::character varying)::text, ('control'::character varying)::text]))),
-    CONSTRAINT resources_attempt_grants_state_valid CHECK (((state)::text = ANY (ARRAY[('active'::character varying)::text, ('revoked'::character varying)::text])))
+    CONSTRAINT resources_attempt_grants_role_valid CHECK (((role)::text = ANY ((ARRAY['target'::character varying, 'load_generator'::character varying, 'collector'::character varying, 'control'::character varying])::text[]))),
+    CONSTRAINT resources_attempt_grants_state_valid CHECK (((state)::text = ANY ((ARRAY['active'::character varying, 'revoked'::character varying])::text[])))
 );
 
 
@@ -536,7 +537,7 @@ CREATE TABLE public.resources_channels (
     updated_at timestamp(6) without time zone NOT NULL,
     CONSTRAINT resources_channels_capability_object CHECK ((jsonb_typeof(capability) = 'object'::text)),
     CONSTRAINT resources_channels_resource_id_format CHECK (((resource_id)::text ~ '^reg:channel/[A-Za-z0-9_-]+$'::text)),
-    CONSTRAINT resources_channels_state_valid CHECK (((state)::text = ANY (ARRAY[('planned'::character varying)::text, ('commissioning'::character varying)::text, ('available'::character varying)::text, ('maintenance'::character varying)::text, ('quarantined'::character varying)::text, ('retired'::character varying)::text]))),
+    CONSTRAINT resources_channels_state_valid CHECK (((state)::text = ANY ((ARRAY['planned'::character varying, 'commissioning'::character varying, 'available'::character varying, 'maintenance'::character varying, 'quarantined'::character varying, 'retired'::character varying])::text[]))),
     CONSTRAINT resources_channels_version_positive CHECK ((version > 0))
 );
 
@@ -574,8 +575,8 @@ CREATE TABLE public.resources_hosts (
     updated_at timestamp(6) without time zone NOT NULL,
     CONSTRAINT resources_hosts_capabilities_object CHECK ((jsonb_typeof(capabilities) = 'object'::text)),
     CONSTRAINT resources_hosts_resource_id_format CHECK (((resource_id)::text ~ '^reg:host/[A-Za-z0-9_-]+$'::text)),
-    CONSTRAINT resources_hosts_role_valid CHECK (((role)::text = ANY (ARRAY[('target'::character varying)::text, ('load_generator'::character varying)::text, ('collector'::character varying)::text, ('control'::character varying)::text, ('other'::character varying)::text]))),
-    CONSTRAINT resources_hosts_state_valid CHECK (((state)::text = ANY (ARRAY[('planned'::character varying)::text, ('commissioning'::character varying)::text, ('available'::character varying)::text, ('maintenance'::character varying)::text, ('quarantined'::character varying)::text, ('retired'::character varying)::text])))
+    CONSTRAINT resources_hosts_role_valid CHECK (((role)::text = ANY ((ARRAY['target'::character varying, 'load_generator'::character varying, 'collector'::character varying, 'control'::character varying, 'other'::character varying])::text[]))),
+    CONSTRAINT resources_hosts_state_valid CHECK (((state)::text = ANY ((ARRAY['planned'::character varying, 'commissioning'::character varying, 'available'::character varying, 'maintenance'::character varying, 'quarantined'::character varying, 'retired'::character varying])::text[])))
 );
 
 
@@ -614,7 +615,7 @@ CREATE TABLE public.resources_instruments (
     created_at timestamp(6) without time zone NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL,
     CONSTRAINT resources_instruments_resource_id_format CHECK (((resource_id)::text ~ '^reg:instrument/[A-Za-z0-9_-]+$'::text)),
-    CONSTRAINT resources_instruments_state_valid CHECK (((state)::text = ANY (ARRAY[('planned'::character varying)::text, ('commissioning'::character varying)::text, ('available'::character varying)::text, ('maintenance'::character varying)::text, ('quarantined'::character varying)::text, ('retired'::character varying)::text])))
+    CONSTRAINT resources_instruments_state_valid CHECK (((state)::text = ANY ((ARRAY['planned'::character varying, 'commissioning'::character varying, 'available'::character varying, 'maintenance'::character varying, 'quarantined'::character varying, 'retired'::character varying])::text[])))
 );
 
 
@@ -653,8 +654,8 @@ CREATE TABLE public.resources_leases (
     created_at timestamp(6) without time zone NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL,
     CONSTRAINT resources_leases_fencing_positive CHECK ((fencing_token > 0)),
-    CONSTRAINT resources_leases_recovery_outcome_valid CHECK (((recovery_outcome IS NULL) OR ((recovery_outcome)::text = ANY (ARRAY[('released'::character varying)::text, ('quarantined'::character varying)::text])))),
-    CONSTRAINT resources_leases_state_valid CHECK (((state)::text = ANY (ARRAY[('active'::character varying)::text, ('expired'::character varying)::text, ('released'::character varying)::text])))
+    CONSTRAINT resources_leases_recovery_outcome_valid CHECK (((recovery_outcome IS NULL) OR ((recovery_outcome)::text = ANY ((ARRAY['released'::character varying, 'quarantined'::character varying])::text[])))),
+    CONSTRAINT resources_leases_state_valid CHECK (((state)::text = ANY ((ARRAY['active'::character varying, 'expired'::character varying, 'released'::character varying])::text[])))
 );
 
 
@@ -689,7 +690,7 @@ CREATE TABLE public.resources_reservations (
     project_id bigint,
     created_at timestamp(6) without time zone NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL,
-    CONSTRAINT resources_reservations_state_valid CHECK (((state)::text = ANY (ARRAY[('active'::character varying)::text, ('released'::character varying)::text, ('quarantined'::character varying)::text])))
+    CONSTRAINT resources_reservations_state_valid CHECK (((state)::text = ANY ((ARRAY['active'::character varying, 'released'::character varying, 'quarantined'::character varying])::text[])))
 );
 
 
@@ -1658,6 +1659,7 @@ ALTER TABLE ONLY public.audit_events
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261201132000'),
 ('20261201090011'),
 ('20261201090010'),
 ('20261201090009'),

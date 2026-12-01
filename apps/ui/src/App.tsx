@@ -4,6 +4,7 @@ import { LoginPage } from './pages/LoginPage'
 import { ProjectsPage } from './pages/ProjectsPage'
 import { ProjectDetailPage } from './pages/ProjectDetailPage'
 import { RunDetailPage } from './pages/RunDetailPage'
+import { DevicesPage } from './pages/DevicesPage'
 
 function Shell() {
   const { logout } = useAuth()
@@ -14,6 +15,9 @@ function Shell() {
         <NavLink to="/projects" className={({ isActive }) => (isActive ? 'nav-item active' : 'nav-item')}>
           Projects
         </NavLink>
+        <NavLink to="/devices" className={({ isActive }) => (isActive ? 'nav-item active' : 'nav-item')}>
+          Devices
+        </NavLink>
       </aside>
       <div className="main">
         <div className="topbar">
@@ -23,6 +27,7 @@ function Shell() {
         <Routes>
           <Route path="/" element={<Navigate to="/projects" replace />} />
           <Route path="/projects" element={<ProjectsPage />} />
+          <Route path="/devices" element={<DevicesPage />} />
           <Route path="/projects/:projectId" element={<ProjectDetailPage />} />
           <Route path="/projects/:projectId/runs/:runId" element={<RunDetailPage />} />
           <Route path="*" element={<Navigate to="/projects" replace />} />

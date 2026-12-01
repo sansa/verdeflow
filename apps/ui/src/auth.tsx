@@ -1,10 +1,11 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
-import { api, ApiError } from './api/client'
+import { api } from './api/client'
 
 type SessionState = 'unknown' | 'authenticated' | 'anonymous'
 
 interface AuthValue {
   state: SessionState
+  labAdmin: boolean
   login: (email: string, password: string) => Promise<void>
   logout: () => Promise<void>
   onUnauthorized: () => void
@@ -14,17 +15,21 @@ const AuthContext = createContext<AuthValue | null>(null)
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<SessionState>('unknown')
+  const [labAdmin, setLabAdmin] = useState(false)
 
-  // Probe the session on load: listing projects succeeds only when authenticated.
+  // Probe the session on load: GET /api/session succeeds only when authenticated
+  // and tells us whether this user may manage the lab registry.
   useEffect(() => {
     api
-      .projects()
-      .then(() => setState('authenticated'))
-      .catch((err) => setState(err instanceof ApiError && err.unauthorized ? 'anonymous' : 'anonymous'))
+      .session()
+      .then((r) => { setLabAdmin(r.user.lab_admin); setState('authenticated') })
+      .catch(() => setState('anonymous'))
   }, [])
 
   const login = useCallback(async (email: string, password: string) => {
     await api.login(email, password)
+    const r = await api.session()
+    setLabAdmin(r.user.lab_admin)
     setState('authenticated')
   }, [])
 
@@ -32,13 +37,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       await api.logout()
     } finally {
+      setLabAdmin(false)
       setState('anonymous')
     }
   }, [])
 
   const onUnauthorized = useCallback(() => setState('anonymous'), [])
 
-  return <AuthContext.Provider value={{ state, login, logout, onUnauthorized }}>{children}</AuthContext.Provider>
+  return (
+    <AuthContext.Provider value={{ state, labAdmin, login, logout, onUnauthorized }}>
+      {children}
+    </AuthContext.Provider>
+  )
 }
 
 export function useAuth(): AuthValue {

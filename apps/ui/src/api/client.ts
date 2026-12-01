@@ -3,7 +3,7 @@
 // mutations, and include credentials so the cookie flows. No token is stored in
 // JS. A 401 means the session expired or is absent.
 import type {
-  Artifact, Attempt, Manifest, Pagination, Plan, Project, Result, Run,
+  AgentEvent, Artifact, Attempt, DeviceHost, Manifest, Pagination, Plan, Project, Result, Run, SessionUser,
 } from './types'
 
 const BASE = import.meta.env.VITE_API_BASE ?? '/api'
@@ -68,6 +68,7 @@ export const api = {
   },
 
   logout: () => request<unknown>('DELETE', '/session'),
+  session: () => request<{ user: SessionUser }>('GET', '/session'),
 
   projects: () => request<{ projects: Project[] }>('GET', '/projects'),
   project: (id: string) => request<{ project: Project }>('GET', `/projects/${id}`),
@@ -95,6 +96,19 @@ export const api = {
     request<{ results: Result[]; pagination: Pagination }>('GET', `/projects/${pid}/runs/${runId}/results`),
   artifacts: (pid: string, runId: string) =>
     request<{ artifacts: Artifact[]; pagination: Pagination }>('GET', `/projects/${pid}/runs/${runId}/artifacts`),
+  agentEvents: (pid: string, runId: string) =>
+    request<{ events: AgentEvent[] }>('GET', `/projects/${pid}/runs/${runId}/agent_events`),
+
+  // Lab-global instrument registry.
+  devices: () => request<{ hosts: DeviceHost[]; can_manage: boolean }>('GET', '/registry/devices'),
+  createHost: (slug: string, role: string) =>
+    request<unknown>('POST', '/registry/hosts', { slug, role }),
+  createInstrument: (hostResourceId: string, slug: string, model: string, serial?: string, driver?: string) =>
+    request<unknown>('POST', '/registry/instruments', { host_resource_id: hostResourceId, slug, model, serial, driver }),
+  createChannel: (instrumentResourceId: string, slug: string, capability: unknown) =>
+    request<unknown>('POST', '/registry/channels', { instrument_resource_id: instrumentResourceId, slug, capability }),
+  transitionChannel: (resourceId: string, state: string) =>
+    request<unknown>('POST', '/registry/channels/transition', { resource_id: resourceId, state }),
 }
 
 export type Api = typeof api
