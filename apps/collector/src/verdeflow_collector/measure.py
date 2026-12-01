@@ -23,7 +23,7 @@ from verdeflow_analysis import analyze
 
 from .collector import run_collection
 from .scenarios import CollectorConfig
-from .sources import CodeCarbonSource, RaplSource, UtilizationTdpSource, _digest, bundle
+from .sources import CodeCarbonSource, RaplSource, UtilizationTdpSource, _digest, _utc_now_iso, bundle
 
 BUSY = "x=0\nwhile True: x = (x*x + 1) % 2147483647"
 
@@ -41,6 +41,7 @@ def _measure_utilization(window_s: float, sample_rate_hz: float, config: dict) -
         for h in handles:
             h.cpu_percent(None)  # prime
         dt = 1.0 / sample_rate_hz
+        t0_utc = _utc_now_iso()
         start = time.monotonic()
         readings = []
         while True:
@@ -56,7 +57,7 @@ def _measure_utilization(window_s: float, sample_rate_hz: float, config: dict) -
         for p in procs:
             p.wait()
 
-    return bundle(UtilizationTdpSource(tdp_w=tdp_w, cores=cores), readings)
+    return bundle(UtilizationTdpSource(tdp_w=tdp_w, cores=cores), readings, t0_utc=t0_utc)
 
 
 def _measure_rapl(window_s: float, sample_rate_hz: float, config: dict) -> dict:

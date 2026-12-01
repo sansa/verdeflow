@@ -68,10 +68,24 @@ The manifest must name the channel (`measurement.instruments[0].resource_id`) an
 the collector host (`resources.collector_host`) so run start issues a collector
 grant.
 
+## Cross-host coordination (#13/#36)
+
+Every report carries the agent's own clock (`source_utc`), the round-trip time
+of its previous report (`rtt_s`), and a stable `command_id` (`<role>:<op>`), so
+the control plane can relate clocks, derive the measured window, and ignore
+duplicates. Each participant sends `prepare` first, and retries `start` while the
+control plane answers `participants_not_ready` or `collector_not_acquiring`
+(timeout: `--ready-timeout`, default 60 s).
+- **Target:** prepare → start → workload (`--workload-seconds N` keeps it busy)
+  → stop → complete/fail.
+- **Collector:** prepare → spec → start → collect → measure → upload.
+
+See [`doc/protocol/CROSS_HOST_COORDINATION.md`](../../doc/protocol/CROSS_HOST_COORDINATION.md).
+
 ## Build, test, run
 
 ```sh
-cargo test       # 25 tests (8 lifecycle + 4 loop + 8 measure + 5 transport)
+cargo test       # 28 tests (1 clock + 8 lifecycle + 6 loop + 8 measure + 5 transport)
 cargo fmt --check
 cargo clippy --all-targets -- -D warnings
 cargo run --bin vf-agent   # drives one simulated attempt and prints the report

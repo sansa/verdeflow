@@ -41,11 +41,10 @@ fn run_live(args: &[String], attempt_id: String, grant_secret: String) {
     let fail = args.iter().any(|a| a == "--fail-workload");
 
     let client = ControlPlaneClient::new(&host, port);
-    let assignment = AttemptAssignment {
-        attempt_id,
-        machine_identity,
-        grant_secret,
-    };
+    let mut assignment = AttemptAssignment::new(&attempt_id, &machine_identity, &grant_secret);
+    if let Some(seconds) = arg(args, "--ready-timeout").and_then(|s| s.parse::<f64>().ok()) {
+        assignment.ready.timeout = std::time::Duration::from_secs_f64(seconds);
+    }
     let outcome = if args.iter().any(|a| a == "--measure") {
         // The measure pipeline from a repository checkout on this host.
         let python = arg(args, "--python")
@@ -64,6 +63,9 @@ fn run_live(args: &[String], attempt_id: String, grant_secret: String) {
             version: "sut@1.0.0".to_string(),
             iterations: 1_000_000,
             fail,
+            busy_s: arg(args, "--workload-seconds")
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(0.0),
         };
         run_attempt(&client, &assignment, &workload)
     };
@@ -125,6 +127,7 @@ fn run_demo() {
                 version: "sut@1.0.0".to_string(),
                 iterations: 1_000_000,
                 fail: false,
+                busy_s: 0.0,
             },
             now + 5,
         )

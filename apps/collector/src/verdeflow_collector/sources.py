@@ -17,7 +17,9 @@ from typing import Callable, List, Optional, Tuple
 
 
 def _utc_now_iso() -> str:
-    return datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    """UTC now with microseconds: a stream origin must be precise enough to place
+    a coordinated window on it (#13/#36)."""
+    return datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
 
 
 def _digest(value) -> str:
@@ -73,6 +75,7 @@ class RaplSource:
 
     def acquire(self, duration_s: float, sample_rate_hz: float = 1.0) -> List[Tuple[float, int]]:
         dt = 1.0 / sample_rate_hz
+        self.t0_utc = _utc_now_iso()  # the stream origin: when acquisition starts, not when it is bundled
         start = time.monotonic()
         readings: List[Tuple[float, int]] = []
         while True:
@@ -124,6 +127,7 @@ class UtilizationTdpSource:
 
         proc = psutil.Process(pid) if pid is not None else None
         dt = 1.0 / sample_rate_hz
+        self.t0_utc = _utc_now_iso()
         start = time.monotonic()
         readings: List[Tuple[float, float]] = []
         # prime cpu_percent (first call returns 0.0)
@@ -173,6 +177,7 @@ class CodeCarbonSource:
         ]
 
     def acquire(self, duration_s: float, sample_rate_hz: float = None) -> List[Tuple[float, float]]:
+        self.t0_utc = _utc_now_iso()
         energy_j = (self._measure_fn or self._run_codecarbon)(duration_s)
         # CodeCarbon reports one aggregate over the window; present it as a
         # monotonic energy counter from 0 so the analyzer derives it by delta.
@@ -223,7 +228,9 @@ def bundle(source, readings, t0_utc: Optional[str] = None) -> dict:
     """Normalize readings into a finalize-style bundle (capability, canonical
     samples, digest, acquisition)."""
     samples = source.normalize(readings)
-    canonical = build_canonical_stream(source, samples, t0_utc=t0_utc)
+    # The stream origin is when acquisition started (recorded by acquire()), never
+    # when the bundle is built.
+    canonical = build_canonical_stream(source, samples, t0_utc=t0_utc or getattr(source, "t0_utc", None))
     return {
         "capability": source.capability(),
         "canonical_samples": canonical,

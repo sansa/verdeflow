@@ -3,7 +3,7 @@
 // mutations, and include credentials so the cookie flows. No token is stored in
 // JS. A 401 means the session expired or is absent.
 import type {
-  AccountSession, AdminUser, AgentEvent, MailSettingsState, Artifact, Attempt, DeviceHost, Invitation, InvitationEmail, InvitationPreview, InstrumentConnection, Manifest, Membership, Pagination, PersonalToken, Plan, Project, ProjectRole, Result, Run,
+  AccountSession, AdminUser, AgentEvent, CoordinationSummary, MailSettingsState, Artifact, Attempt, DeviceHost, Invitation, InvitationEmail, InvitationPreview, InstrumentConnection, Manifest, Membership, Pagination, PersonalToken, Plan, Project, ProjectRole, Result, Run,
   RunSummary, SessionUser, TokenScope,
 } from './types'
 
@@ -132,6 +132,8 @@ export const api = {
     request<{ results: Result[]; pagination: Pagination }>('GET', `/projects/${pid}/runs/${runId}/results`),
   artifacts: (pid: string, runId: string) =>
     request<{ artifacts: Artifact[]; pagination: Pagination }>('GET', `/projects/${pid}/runs/${runId}/artifacts`),
+  coordination: (pid: string, runId: string) =>
+    request<{ attempts: CoordinationSummary[] }>('GET', `/projects/${pid}/runs/${runId}/coordination`),
   agentEvents: (pid: string, runId: string) =>
     request<{ events: AgentEvent[] }>('GET', `/projects/${pid}/runs/${runId}/agent_events`),
 

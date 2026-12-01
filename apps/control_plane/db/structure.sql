@@ -215,6 +215,47 @@ ALTER SEQUENCE public.experiments_manifests_id_seq OWNED BY public.experiments_m
 
 
 --
+-- Name: experiments_participant_events; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.experiments_participant_events (
+    id bigint NOT NULL,
+    attempt_id bigint NOT NULL,
+    role character varying NOT NULL,
+    machine_identity character varying NOT NULL,
+    operation character varying NOT NULL,
+    command_id character varying,
+    source_utc timestamp(6) without time zone,
+    received_at timestamp(6) without time zone NOT NULL,
+    rtt_s double precision,
+    payload jsonb DEFAULT '{}'::jsonb NOT NULL,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL,
+    CONSTRAINT participant_events_role_valid CHECK (((role)::text = ANY ((ARRAY['target'::character varying, 'collector'::character varying, 'load_generator'::character varying, 'control'::character varying])::text[]))),
+    CONSTRAINT participant_events_rtt_nonnegative CHECK (((rtt_s IS NULL) OR (rtt_s >= (0)::double precision)))
+);
+
+
+--
+-- Name: experiments_participant_events_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.experiments_participant_events_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: experiments_participant_events_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.experiments_participant_events_id_seq OWNED BY public.experiments_participant_events.id;
+
+
+--
 -- Name: experiments_plans; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -942,6 +983,13 @@ ALTER TABLE ONLY public.experiments_manifests ALTER COLUMN id SET DEFAULT nextva
 
 
 --
+-- Name: experiments_participant_events id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.experiments_participant_events ALTER COLUMN id SET DEFAULT nextval('public.experiments_participant_events_id_seq'::regclass);
+
+
+--
 -- Name: experiments_plans id; Type: DEFAULT; Schema: public; Owner: -
 --
 
@@ -1108,6 +1156,14 @@ ALTER TABLE ONLY public.experiments_manifests
 
 
 --
+-- Name: experiments_participant_events experiments_participant_events_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.experiments_participant_events
+    ADD CONSTRAINT experiments_participant_events_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: experiments_plans experiments_plans_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -1260,6 +1316,13 @@ ALTER TABLE ONLY public.users
 
 
 --
+-- Name: idx_on_attempt_id_received_at_0c338336ce; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_on_attempt_id_received_at_0c338336ce ON public.experiments_participant_events USING btree (attempt_id, received_at);
+
+
+--
 -- Name: index_active_resource_claims_on_ref; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -1348,6 +1411,13 @@ CREATE INDEX index_experiments_manifests_on_plan_id ON public.experiments_manife
 --
 
 CREATE UNIQUE INDEX index_experiments_manifests_on_plan_id_and_revision ON public.experiments_manifests USING btree (plan_id, revision);
+
+
+--
+-- Name: index_experiments_participant_events_on_attempt_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_experiments_participant_events_on_attempt_id ON public.experiments_participant_events USING btree (attempt_id);
 
 
 --
@@ -1495,6 +1565,13 @@ CREATE INDEX index_memberships_on_user_id ON public.memberships USING btree (use
 --
 
 CREATE UNIQUE INDEX index_memberships_on_user_id_and_project_id ON public.memberships USING btree (user_id, project_id);
+
+
+--
+-- Name: index_participant_events_on_command; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_participant_events_on_command ON public.experiments_participant_events USING btree (attempt_id, role, command_id) WHERE (command_id IS NOT NULL);
 
 
 --
@@ -1796,6 +1873,14 @@ ALTER TABLE ONLY public.memberships
 
 
 --
+-- Name: experiments_participant_events fk_rails_9e12a6a8d9; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.experiments_participant_events
+    ADD CONSTRAINT fk_rails_9e12a6a8d9 FOREIGN KEY (attempt_id) REFERENCES public.experiments_attempts(id);
+
+
+--
 -- Name: experiments_artifacts fk_rails_a64bade71d; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -1882,6 +1967,7 @@ ALTER TABLE ONLY public.mail_settings
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261201191529'),
 ('20261201183826'),
 ('20261201164440'),
 ('20261201163814'),

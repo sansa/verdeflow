@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { api } from '../api/client'
-import type { AgentEvent, Artifact, Result, Run } from '../api/types'
+import type { AgentEvent, Artifact, CoordinationSummary, Result, Run } from '../api/types'
 import { Breadcrumb } from '../components/Breadcrumb'
 import { StatusPill } from '../components/StatusPill'
 import { coverageLabel, energyLabel } from '../format'
@@ -44,6 +44,7 @@ export function RunDetailPage() {
   const [results, setResults] = useState<Result[]>([])
   const [artifacts, setArtifacts] = useState<Artifact[]>([])
   const [agentEvents, setAgentEvents] = useState<AgentEvent[]>([])
+  const [coordination, setCoordination] = useState<CoordinationSummary[]>([])
   const [projectName, setProjectName] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [executing, setExecuting] = useState(false)
@@ -67,12 +68,14 @@ export function RunDetailPage() {
 
   const refresh = useCallback(async () => {
     try {
-      const [r, res, arts, evts] = await Promise.all([
+      const [r, res, arts, evts, coord] = await Promise.all([
         api.run(projectId, runId),
         api.results(projectId, runId).catch(() => ({ results: [] as Result[] })),
         api.artifacts(projectId, runId).catch(() => ({ artifacts: [] as Artifact[] })),
         api.agentEvents(projectId, runId).catch(() => ({ events: [] as AgentEvent[] })),
+        api.coordination(projectId, runId).catch(() => ({ attempts: [] as CoordinationSummary[] })),
       ])
+      setCoordination(coord.attempts)
       setRun(r.run)
       setResults(res.results)
       setArtifacts(arts.artifacts)
@@ -161,6 +164,38 @@ export function RunDetailPage() {
       {results.length === 0
         ? <div className="card"><p className="muted tiny" style={{ margin: 0 }}>No energy results recorded for this run yet.</p></div>
         : results.map((r) => <ResultCard key={r.public_id} result={r} />)}
+
+      {coordination.filter((c) => c.participants.length > 0).map((c) => (
+        <div className="card" key={c.attempt_id}>
+          <div className="section-title">Coordination · attempt {c.attempt_id.slice(0, 8)}</div>
+          <table className="table">
+            <thead><tr><th>Role</th><th>Machine</th><th>Acknowledged</th><th>Started</th><th>Completed</th><th>Clock offset</th></tr></thead>
+            <tbody>
+              {c.participants.map((p) => (
+                <tr key={p.role}>
+                  <td>{p.role.replace(/_/g, ' ')}{p.failed && <> <StatusPill state="failed" /></>}</td>
+                  <td className="muted tiny">{p.machine_identity}</td>
+                  <td>{p.acknowledged ? 'yes' : <span className="muted">no</span>}</td>
+                  <td>{p.started ? 'yes' : <span className="muted">no</span>}</td>
+                  <td>{p.completed ? 'yes' : <span className="muted">no</span>}</td>
+                  <td className="muted tiny">
+                    {p.clock ? `${p.clock.offset_s >= 0 ? '+' : ''}${p.clock.offset_s.toFixed(3)} s ± ${p.clock.uncertainty_s === null ? 'unknown' : `${(p.clock.uncertainty_s * 1000).toFixed(1)} ms`}` : '—'}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {c.window && (
+            <p className="muted tiny" style={{ marginTop: 10, marginBottom: 0 }}>
+              Measured window (target's own start/stop, on the control-plane clock):{' '}
+              {c.window.complete
+                ? <>{new Date(c.window.start_utc ?? '').toLocaleTimeString()} → {new Date(c.window.stop_utc ?? '').toLocaleTimeString()},
+                   {' '}{c.window.duration_s?.toFixed(3)} s ± {c.window.uncertainty_s === null ? 'unknown' : `${((c.window.uncertainty_s ?? 0) * 1000).toFixed(1)} ms`}</>
+                : <strong>incomplete</strong>}
+            </p>
+          )}
+        </div>
+      ))}
 
       <div className="card">
         <div className="section-title">Agent activity</div>

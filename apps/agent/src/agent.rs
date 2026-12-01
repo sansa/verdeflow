@@ -43,6 +43,9 @@ pub struct WorkloadConfig {
     pub version: String,
     pub iterations: u64,
     pub fail: bool,
+    /// Keep the CPU busy for at least this many seconds (0 = just the iterations),
+    /// so the measured window spans real work.
+    pub busy_s: f64,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

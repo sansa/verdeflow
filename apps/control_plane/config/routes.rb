@@ -27,6 +27,7 @@ Rails.application.routes.draw do
       resources :runs, only: %i[show update], param: :run_id do
         post :execute, on: :member
         get :agent_events, on: :member
+        get :coordination, on: :member
         resources :artifacts, only: %i[index create], param: :artifact_id
         resources :results, only: %i[index create], param: :result_id
       end

@@ -705,6 +705,20 @@ paths:
               schema: { $ref: '#/components/schemas/Error' }
               examples:
                 invalidState: { value: { error: invalid_state } }
+  /projects/{projectId}/runs/{runId}/coordination:
+    parameters:
+      - { name: projectId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: runId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [runs]
+      summary: Cross-host coordination per attempt
+      description: >
+        For each attempt: participants (role, machine, acknowledged/started/completed/failed, clock offset
+        and uncertainty), the measured window from the target's own start/stop (on the control-plane clock,
+        with its uncertainty), and every recorded participant event.
+      responses:
+        '200': { description: '{attempts: [{attempt_id, attempt_state, participants[], window, events[]}]}' }
+        '404': { description: Not found or not permitted }
   /agent/attempts/{attemptId}/events:
     parameters:
       - { name: attemptId, in: path, required: true, schema: { type: string, format: uuid } }
@@ -729,6 +743,9 @@ paths:
               properties:
                 machine_identity: { type: string }
                 operation: { type: string, enum: [prepare, start, progress, stop, complete, fail, collect, artifact, finalize] }
+                source_utc: { type: string, format: date-time, description: "When it happened on the participant's own clock (cross-host coordination)" }
+                rtt_s: { type: number, minimum: 0, description: Round-trip time of the participant's previous report; bounds its clock offset }
+                command_id: { type: string, description: Stable per logical command; a repeat is a duplicate and changes nothing }
       responses:
         '200':
           description: Authorized; attempt state returned
@@ -762,14 +779,21 @@ paths:
                 op: { value: { error: operation_not_permitted } }
                 mismatch: { value: { error: grant_attempt_mismatch } }
         '409':
-          description: The grant's lease was fenced by a newer lease
+          description: >
+            The grant's lease was fenced by a newer lease (lease_fenced); not every participant has
+            acknowledged (participants_not_ready, with `missing`); the target started before every
+            collector is acquiring (collector_not_acquiring, with `waiting`); or the attempt has already
+            concluded (attempt_concluded). See doc/protocol/CROSS_HOST_COORDINATION.md.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
               examples:
                 fenced: { value: { error: lease_fenced } }
+                not_ready: { value: { error: participants_not_ready, missing: [collector] } }
+                not_acquiring: { value: { error: collector_not_acquiring, waiting: [collector] } }
+                concluded: { value: { error: attempt_concluded } }
         '422':
-          description: Illegal attempt transition
+          description: Illegal attempt transition (invalid_transition), stop_before_start, or complete_before_start
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }

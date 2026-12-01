@@ -8,14 +8,17 @@ valid, partial, or failed without ever reporting a fabricated energy.
 import datetime
 import hashlib
 import json
-from typing import List, Optional
+from typing import List, Optional, Tuple
 
 from . import energy
 
 ANALYSIS_METHOD = "energy-v0.1"
 # 0.2.0: gaps are excluded from integration and coverage; clipped samples and the
 # collector's acquisition verdict cap the outcome (meter adapter contract, #33).
-ANALYSIS_VERSION = "0.2.0"
+# 0.3.0: an optional coordinated window (window_offsets): integration and
+# coverage are restricted to the measured window, with boundary samples
+# interpolated between the readings on either side (never across a gap).
+ANALYSIS_VERSION = "0.3.0"
 PROTOCOL_VERSION = "v0.1"
 SCHEMA_VERSION = "0.1.0"
 
@@ -27,7 +30,10 @@ def _canonical_digest(value) -> str:
 
 
 def _iso(dt: datetime.datetime) -> str:
-    return dt.astimezone(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    """UTC ISO 8601; sub-second precision only when present (coordinated windows
+    start at arbitrary instants), so whole-second times format as before."""
+    dt = dt.astimezone(datetime.timezone.utc)
+    return dt.strftime("%Y-%m-%dT%H:%M:%S.%fZ" if dt.microsecond else "%Y-%m-%dT%H:%M:%SZ")
 
 
 def _parse_utc(value: str) -> datetime.datetime:
@@ -56,6 +62,7 @@ def analyze(
     raw_artifact_digests: Optional[List[str]] = None,
     canonical_artifact_digest: Optional[str] = None,
     acquisition: Optional[dict] = None,
+    window_offsets: Optional[Tuple[float, float]] = None,
 ) -> dict:
     """Analyze a canonical sample document into a result dict (result.schema.json).
 
@@ -63,6 +70,14 @@ def analyze(
     result is never better than it: a failed acquisition is a failed
     measurement with no energy, and a partial one is at least partial."""
     stream = doc["stream"]
+    offset_start = 0.0
+    if window_offsets is not None:
+        start_s, end_s = float(window_offsets[0]), float(window_offsets[1])
+        if not end_s > start_s:
+            raise ValueError("window end must be after its start")
+        doc = clip_to_window(doc, start_s, end_s)
+        window_s = end_s - start_s
+        offset_start = start_s
     clock_ok = energy.timestamps_monotonic(doc)
     gross = energy.gross_energy_joules(doc) if clock_ok else None
     span = energy.covered_span_seconds(doc)
@@ -84,7 +99,7 @@ def analyze(
     elif acquisition_outcome == "partial" and outcome == "valid":
         outcome, mean_power = "partial", None
 
-    t0 = _parse_utc(stream["t0_utc"])
+    t0 = _parse_utc(stream["t0_utc"]) + datetime.timedelta(seconds=offset_start)
     result = {
         "schema_version": SCHEMA_VERSION,
         "protocol_version": PROTOCOL_VERSION,
@@ -124,6 +139,38 @@ def analyze(
         method = "counter_delta" if stream["observable"] == "energy_counter" else "trapezoid_over_timestamps"
         result["derivation"] = {"method": method, "method_version": ANALYSIS_VERSION}
     return result
+
+
+def clip_to_window(doc: dict, start_s: float, end_s: float) -> dict:
+    """The canonical document restricted to [start_s, end_s] (seconds since t0).
+    Each channel gets a boundary sample at each window edge, linearly
+    interpolated between its readings on either side, unless the edge falls in a
+    gap or outside the channel's data (then coverage shows the shortfall)."""
+    by_channel = {}
+    for sample in doc["samples"]:
+        by_channel.setdefault(sample["channel"], []).append(sample)
+    clipped = []
+    for rows in by_channel.values():
+        rows = sorted(rows, key=lambda r: r["t"])
+        times = [r["t"] for r in rows]
+        nominal = energy.nominal_interval(times)
+        inside = [r for r in rows if start_s <= r["t"] <= end_s]
+        for edge in (start_s, end_s):
+            if any(abs(r["t"] - edge) < 1e-9 for r in inside):
+                continue
+            before = [r for r in rows if r["t"] < edge]
+            after = [r for r in rows if r["t"] > edge]
+            if not before or not after:
+                continue
+            a, b = before[-1], after[0]
+            if energy.is_gap(b["t"] - a["t"], nominal):
+                continue
+            fraction = (edge - a["t"]) / (b["t"] - a["t"])
+            inside.append({**a, "t": round(edge, 6), "value": a["value"] + (b["value"] - a["value"]) * fraction,
+                           "quality": "interpolated" if a["quality"] == "ok" and b["quality"] == "ok" else "suspect"})
+        clipped.extend(inside)
+    clipped.sort(key=lambda r: (r["t"], r["channel"]))
+    return {**doc, "samples": clipped}
 
 
 # Collector acquisition flags that map onto result quality flags. Gaps and
