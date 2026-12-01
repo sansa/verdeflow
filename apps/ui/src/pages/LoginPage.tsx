@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom'
 import { useState, type FormEvent } from 'react'
 import { useAuth } from '../auth'
 
@@ -40,6 +41,7 @@ export function LoginPage() {
         <button className="btn primary" type="submit" disabled={busy} style={{ width: '100%' }}>
           {busy ? 'Signing in…' : 'Sign in'}
         </button>
+        <p className="muted tiny" style={{ marginBottom: 0, textAlign: 'center' }}><Link to="/forgot-password">Forgot password?</Link></p>
       </form>
     </div>
   )

@@ -7,6 +7,9 @@ import { ManifestDetailPage } from './pages/ManifestDetailPage'
 import { MembersPage } from './pages/MembersPage'
 import { InvitePage } from './pages/InvitePage'
 import { UsersPage } from './pages/UsersPage'
+import { AccountPage } from './pages/AccountPage'
+import { ForgotPasswordPage } from './pages/ForgotPasswordPage'
+import { ResetPasswordPage } from './pages/ResetPasswordPage'
 import { RunDetailPage } from './pages/RunDetailPage'
 import { DevicesPage } from './pages/DevicesPage'
 
@@ -31,13 +34,17 @@ function Shell() {
       <div className="main">
         <div className="topbar">
           <span className="breadcrumb">Control plane</span>
-          <button className="btn sm" onClick={() => logout()}>Sign out</button>
+          <div className="row" style={{ gap: 8 }}>
+            <NavLink to="/account" className="btn sm">Account</NavLink>
+            <button className="btn sm" onClick={() => logout()}>Sign out</button>
+          </div>
         </div>
         <Routes>
           <Route path="/" element={<Navigate to="/projects" replace />} />
           <Route path="/projects" element={<ProjectsPage />} />
           <Route path="/devices" element={<DevicesPage />} />
           <Route path="/users" element={<UsersPage />} />
+          <Route path="/account" element={<AccountPage />} />
           <Route path="/projects/:projectId" element={<ProjectDetailPage />} />
           <Route path="/projects/:projectId/members" element={<MembersPage />} />
           <Route path="/projects/:projectId/manifests/:manifestId" element={<ManifestDetailPage />} />
@@ -52,8 +59,10 @@ function Shell() {
 export default function App() {
   const { state } = useAuth()
   const location = useLocation()
-  // An invitation link works whether or not anyone is signed in.
+  // Invitation and password-reset links work whether or not anyone is signed in.
   if (location.pathname === '/invite') return <InvitePage />
+  if (location.pathname === '/forgot-password') return <ForgotPasswordPage />
+  if (location.pathname === '/reset-password') return <ResetPasswordPage />
   if (state === 'unknown') return <div className="center-note">Loading…</div>
   if (state === 'anonymous') return <LoginPage />
   return <Shell />

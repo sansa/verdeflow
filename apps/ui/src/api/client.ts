@@ -3,8 +3,8 @@
 // mutations, and include credentials so the cookie flows. No token is stored in
 // JS. A 401 means the session expired or is absent.
 import type {
-  AdminUser, AgentEvent, Artifact, Attempt, DeviceHost, Invitation, InvitationEmail, InvitationPreview, Manifest, Membership, Pagination, Plan, Project, ProjectRole, Result, Run,
-  RunSummary, SessionUser,
+  AccountSession, AdminUser, AgentEvent, Artifact, Attempt, DeviceHost, Invitation, InvitationEmail, InvitationPreview, Manifest, Membership, Pagination, PersonalToken, Plan, Project, ProjectRole, Result, Run,
+  RunSummary, SessionUser, TokenScope,
 } from './types'
 
 const BASE = import.meta.env.VITE_API_BASE ?? '/api'
@@ -134,6 +134,24 @@ export const api = {
     request<{ artifacts: Artifact[]; pagination: Pagination }>('GET', `/projects/${pid}/runs/${runId}/artifacts`),
   agentEvents: (pid: string, runId: string) =>
     request<{ events: AgentEvent[] }>('GET', `/projects/${pid}/runs/${runId}/agent_events`),
+
+  // Forgot / reset password (no session needed; the token travels in the body).
+  requestPasswordReset: (email: string) => request<unknown>('POST', '/password_resets', { email_address: email }),
+  completePasswordReset: (token: string, password: string, passwordConfirmation: string) =>
+    request<unknown>('POST', '/password_reset/complete', { token, password, password_confirmation: passwordConfirmation }),
+
+  // The signed-in user's own account.
+  accountSessions: () => request<{ sessions: AccountSession[] }>('GET', '/account/sessions'),
+  endSession: (id: number) => request<unknown>('DELETE', `/account/sessions/${id}`),
+  changePassword: (current: string, password: string, passwordConfirmation: string) =>
+    request<unknown>('PATCH', '/account/password', { current_password: current, password, password_confirmation: passwordConfirmation }),
+
+  // Personal access tokens are project-bound; the secret is returned once.
+  tokens: (pid: string) => request<{ tokens: PersonalToken[] }>('GET', `/projects/${pid}/personal_access_tokens`),
+  createToken: (pid: string, name: string, scopes: TokenScope[], expiresAt: string) =>
+    request<{ token: PersonalToken; secret: string }>('POST', `/projects/${pid}/personal_access_tokens`,
+      { name, scopes, expires_at: expiresAt }),
+  revokeToken: (pid: string, id: string) => request<unknown>('DELETE', `/projects/${pid}/personal_access_tokens/${id}`),
 
   // Installation administration (system admins, browser session).
   adminUsers: () => request<{ users: AdminUser[] }>('GET', '/admin/users'),

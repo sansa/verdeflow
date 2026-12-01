@@ -43,6 +43,25 @@ export interface AdminUser {
   memberships: { project_id: string; project_name: string; role: ProjectRole }[]
 }
 
+export interface AccountSession {
+  id: number
+  created_at: string
+  user_agent: string | null
+  ip_address: string | null
+  current: boolean
+}
+
+export type TokenScope = 'experiments:read' | 'experiments:write' | 'artifacts:read'
+
+export interface PersonalToken {
+  id: string
+  name: string
+  scopes: TokenScope[]
+  expires_at: string
+  revoked_at: string | null
+  last_used_at: string | null
+}
+
 export interface Membership {
   id: number
   user_id: number

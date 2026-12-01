@@ -1,6 +1,3 @@
-<p>
-  Use this one-time token in the VerdeFlow password reset form:
-  <code><%= @user.password_reset_token %></code>.
-
-  This link will expire in <%= distance_of_time_in_words(0, @user.password_reset_token_expires_in) %>.
-</p>
+<p>Someone asked to reset the password for your VerdeFlow account (<%= @user.email_address %>).</p>
+<p><a href="<%= @url %>">Choose a new password</a></p>
+<p>This link expires in <%= distance_of_time_in_words(0, @user.password_reset_token_expires_in) %> and signs you out everywhere once used. If you did not ask for this, you can ignore this email.</p>

@@ -42,6 +42,12 @@ export function membershipError(err: unknown, fallback: string): string {
     }
     case 'account_disabled':
       return 'This account is disabled. Contact an administrator.'
+    case 'invalid_reset_token':
+      return 'This reset link is no longer valid. It may have expired or already been used. Request a new one.'
+    case 'invalid_current_password':
+      return 'Your current password is not correct.'
+    case 'invalid_expiry':
+      return 'Choose a valid expiry date.'
     case 'missing_parameter':
       return 'Fill in all fields.'
     default:

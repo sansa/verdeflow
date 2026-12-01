@@ -281,6 +281,21 @@ Remaining in #91: setting the `lab_operator`/`system_admin` flags from the UI, p
 - **UI:** `/api/session` returns `system_admin`. System admins get a **Users** sidebar page (filter by email, flag checkboxes, Disable / Enable with confirmation).
 - **Verified live:** disabling ends an existing session (401) and refuses sign-in, and enabling restores access. This needed a server restart after the migration: a server started before it still writes without the new column.
 
+**Self-service:**
+- **Password reset:**
+  - The email now links to the UI's `/reset-password#<token>`; the token is generated when the mail job renders, so it is never a job argument.
+  - The new `POST /api/password_reset/complete {token, password, password_confirmation}` replaces `PUT /api/password_resets/:token`, which carried the token in the logged request path.
+  - A completed reset ends every session and revokes every token, and the link works once. Requests for unknown emails are accepted silently.
+- **Account API** (browser session):
+  - `PATCH /api/account/password` needs the current password (rate-limited, audited) and ends your other sessions.
+  - `GET /api/account/sessions` lists your active sessions; `DELETE /api/account/sessions/:id` ends one, including the current one.
+- **UI:**
+  - **Signed-out pages:** `/forgot-password`, always the same message, so it never reveals whether an email has an account; and `/reset-password`, which drops the token from the address bar after use.
+  - **Login page:** a "Forgot password?" link.
+  - **Account page** (topbar): change password; signed-in sessions with End or Sign out; personal access tokens per project, with scopes, a 7/30/90-day expiry, the secret shown once with Copy, and Revoke.
+- **Verified live through the UI proxy:** reset 202 → complete 204 → reuse refused (422); sign in with the new password; sessions listed; password change refused with a wrong current password and accepted with the right one; token created.
+- **Restarts:** the dev `bin/jobs` worker was restarted so the reset email picks up `config.x.ui_url`. A worker started before that setting renders `{}` as the link base.
+
 ## Next work
 
 1. Open the #85 PR; then the external power meter epic #86 starting with #33 (physical meter adapter contract). Follow-ups: release a run's reservation on agent `complete`/`fail`; the generator participant over the same `/api/agent/...` surface; run the Rust and Python suites in CI. Then mTLS enrollment (#35) to bind machine identity to a certificate.
