@@ -630,6 +630,20 @@ Checks:
 - UI: tsc, vitest 38 (loadStats; baselines kept out of energy stats), build, lint at baseline.
 - Schemas: contract 11/11 and examples 8/8.
 
+## Load test form (UI, issue #26) — on `feature/26-mb-load-test-form`
+
+Endpoints and payloads are now defined in a form instead of raw JSON.
+- **Plan page:** the method "HTTP load test (coordinated)" opens `LoadTestForm`:
+  1. **Service under test:** base URL, service id, load generator id.
+  2. **Request mix:** one row per endpoint with name, method (themed Select), path (prefixed by the base URL), weight and share %, an expandable **JSON body** editor (live validation, Format, Clear), **headers** (key/value rows), reorder, and remove.
+  3. **Load and measurement:** concurrency, timeout, warm-up, window, cooldown, repetitions, baseline, order, and the measuring channel (an energy instrument is preferred over a utilization estimate).
+
+  The model is `loadTest.ts` (draft ↔ manifest, `validateDraft`, which mirrors the server's rules). The manifest JSON is generated (a read-only preview), and Submit stays disabled while any field is invalid. Edit and Duplicate on a load-test manifest reopen it in the form.
+- **Manifest page:** a **Workload** card shows the service, concurrency, timing, series size, measuring channel, and the request mix (method, path, weight, share, headers, expandable body).
+- The old JSON-only template (`buildHttpLoadManifest`) is removed.
+
+Checks: UI tsc, vitest 45 (7 new: draft round-trip, normalization, validation, form add/edit/body-error/remove), build, lint at baseline. Checked in headless Chrome: the form, a POST body with an invalid-JSON error (Submit disabled), and the manifest page's Workload card.
+
 ## Next work
 
 1. The external power meter epic #86: finish #34 by running `doc/protocol/INA260_QUALIFICATION.md` on the Pi with a reference instrument (the code is in); then #13/#36 cross-host coordination and #14, the first Pi DC measurement. It also carries the project `lab_operator` actions (`Access::Policy#operate_lab?`) moved from #91. Follow-ups: the generator participant over the same `/api/agent/...` surface; mTLS enrollment (#35) to bind machine identity to a certificate; an S3/MinIO evidence backend and Parquet samples (#10).

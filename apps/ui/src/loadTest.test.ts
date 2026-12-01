@@ -1,0 +1,53 @@
+import { describe, expect, it } from 'vitest'
+import { defaultDraft, draftToManifest, manifestToDraft, newRequest, validateDraft } from './loadTest'
+
+const channel = { channel: 'reg:channel/package-0', host: 'reg:host/lab', kind: 'rapl' }
+
+describe('load test draft', () => {
+  it('round-trips through the manifest', () => {
+    const draft = defaultDraft(channel)
+    draft.requests[0].headers = [{ key: 'h', name: 'X-Trace', value: 'abc' }]
+    const manifest = draftToManifest(draft) as Record<string, any>
+    expect(manifest.workload.kind).toBe('http_load')
+    expect(manifest.workload.schema_version).toBe('1.1.0')
+    expect(manifest.method).toEqual({ warmup_s: 30, measurement_window_s: 60, cooldown_s: 5, baseline: 'idle' })
+    const add = manifest.workload.config.requests[2]
+    expect(add).toMatchObject({ name: 'add owner', method: 'POST', path: 'api/owners', weight: 1 })
+    expect(add.body.firstName).toBe('Load') // parsed JSON, not a string
+    expect(manifest.workload.config.requests[0].headers).toEqual({ 'X-Trace': 'abc' })
+    expect(manifest.resources).toEqual({ collector_host: 'reg:host/lab', target: 'reg:host/service-under-test', load_generator: 'reg:host/loadgen-local' })
+
+    const back = manifestToDraft(manifest)!
+    expect(back.requests.map((r) => [r.method, r.path, r.weight])).toEqual(draft.requests.map((r) => [r.method, r.path, r.weight]))
+    expect(JSON.parse(back.requests[2].bodyText)).toEqual(JSON.parse(draft.requests[2].bodyText))
+    expect(back.requests[0].headers.map((h) => [h.name, h.value])).toEqual([['X-Trace', 'abc']])
+    expect([back.channel, back.baseline, back.repetitions]).toEqual(['reg:channel/package-0', true, 3])
+  })
+
+  it('normalizes paths and omits empty names, headers, and bodies', () => {
+    const draft = { ...defaultDraft(channel), targetUrl: 'http://h:1/base/', requests: [newRequest({ path: '/api/x', headers: [{ key: 'k', name: '  ', value: 'v' }] })] }
+    const req = (draftToManifest(draft) as Record<string, any>).workload.config
+    expect(req.target_url).toBe('http://h:1/base')
+    expect(req.requests[0]).toEqual({ method: 'GET', path: 'api/x', weight: 1 })
+  })
+
+  it('validates fields the way the server will', () => {
+    const draft = defaultDraft()
+    draft.targetUrl = 'https://secure.test'
+    draft.requests[2].bodyText = '{ not json'
+    draft.requests[0].path = 'api/a b'
+    draft.requests[1].weight = 0
+    const errors = validateDraft(draft)
+    expect(errors.targetUrl).toMatch(/http:\/\//)
+    expect(errors.channel).toBeTruthy()
+    expect(errors[`requests.${draft.requests[2].key}.body`]).toMatch(/Not valid JSON/)
+    expect(errors[`requests.${draft.requests[0].key}.path`]).toMatch(/No spaces/)
+    expect(errors[`requests.${draft.requests[1].key}.weight`]).toBe('1–100')
+    expect(validateDraft(defaultDraft(channel))).toEqual({})
+  })
+
+  it('reads only http_load 1.1.0 manifests', () => {
+    expect(manifestToDraft({ measurement: {} })).toBeNull()
+    expect(manifestToDraft({ workload: { kind: 'http_load', schema_version: '1.0.0', config: {} } })).toBeNull()
+  })
+})

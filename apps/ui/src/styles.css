@@ -368,3 +368,40 @@ a.card.link-card:focus-visible { outline: 2px solid var(--border-info); outline-
 a.series-step:hover { border-color: var(--border-secondary); background: var(--bg-secondary); }
 .series-step.pending { color: var(--text-tertiary); }
 .series-step-kind { font-weight: 600; font-size: 10px; letter-spacing: 0.04em; }
+
+/* Load test form (components/LoadTestForm.tsx) */
+.load-form { display: flex; flex-direction: column; gap: 18px; margin-top: 14px; padding-top: 14px; border-top: 0.5px solid var(--border-tertiary); }
+.load-form section { display: flex; flex-direction: column; gap: 8px; }
+.load-form-title { font-size: 13px; font-weight: 500; }
+.load-form-title .muted { font-weight: 400; margin-left: 6px; }
+.input.invalid { border-color: var(--border-danger); box-shadow: 0 0 0 2px var(--bg-danger); }
+.field-error { font-size: 11px; color: var(--text-danger); margin-top: 3px; }
+.request-head { display: flex; gap: 8px; padding: 0 10px; }
+.request-row {
+  border: 0.5px solid var(--border-tertiary); border-radius: var(--radius-md); background: var(--bg-primary);
+  padding: 8px 10px;
+}
+.request-row.has-error { border-color: var(--border-danger); }
+.request-main { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.request-index {
+  width: 22px; height: 22px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
+  background: var(--bg-secondary); color: var(--text-secondary); font-size: 11px; font-weight: 500; flex-shrink: 0;
+}
+.path-input { flex: 1 1 260px; display: flex; align-items: stretch; min-width: 220px; }
+.path-input .path-base {
+  display: inline-flex; align-items: center; padding: 0 8px; font-family: var(--font-mono); font-size: 11px;
+  color: var(--text-tertiary); background: var(--bg-secondary); border: 0.5px solid var(--border-secondary);
+  border-right: none; border-radius: var(--radius-sm) 0 0 var(--radius-sm); max-width: 240px; overflow: hidden;
+  text-overflow: ellipsis; white-space: nowrap;
+}
+.path-input .input { border-radius: 0 var(--radius-sm) var(--radius-sm) 0; font-family: var(--font-mono); font-size: 12px; }
+.weight-input { display: flex; align-items: center; gap: 6px; width: 104px; }
+.weight-input .input { width: 62px; }
+.request-actions { display: flex; gap: 4px; margin-left: auto; }
+.request-actions .btn.active { background: var(--bg-secondary); }
+.request-actions .btn.set { color: var(--text-success); border-color: var(--border-success); }
+.request-detail { margin-top: 8px; padding: 10px; border-radius: var(--radius-sm); background: var(--bg-secondary); }
+.request-detail textarea.input { min-height: 110px; }
+.manifest-preview summary { cursor: pointer; }
+.workload-facts { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 12px; }
+.workload-facts code { font-size: 12px; }

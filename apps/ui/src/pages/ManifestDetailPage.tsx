@@ -9,6 +9,7 @@ import { energyLabel } from '../format'
 import { loadStats, manifestStats } from '../stats'
 import { LoadStatsCard } from '../components/LoadStatsCard'
 import { SeriesCard } from '../components/SeriesCard'
+import { WorkloadCard } from '../components/WorkloadCard'
 import { useConfirm } from '../components/confirm'
 
 function windowOf(manifest: Manifest | null): number | null {
@@ -231,6 +232,8 @@ export function ManifestDetailPage() {
           {load_.baselineRuns > 0 && ` Idle-baseline runs (${load_.baselineRuns}) are a reference and are not included here.`}
         </p>
       </div>
+
+      {httpLoad && <WorkloadCard content={manifest?.content} />}
 
       {manifest?.state === 'accepted' && (
         <SeriesCard projectId={projectId} series={series} perRunS={perRunS} canRun={!!plan?.can_write} busy={busy}
