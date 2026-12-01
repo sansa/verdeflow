@@ -59,11 +59,14 @@ bin/jobs                      # Solid Queue worker (runs the measurement job)
 cd ../ui && npm install && npm run dev   # http://localhost:5173, proxies to :3000
 ```
 
-Create a login once:
+Create a login once (idempotent dev seed — a researcher who is also a lab
+operator, so it can commission devices, plus a "Dev lab" project):
 
 ```bash
 cd apps/control_plane
-bin/rails runner 'u = User.first || User.create!(email_address: "you@verdeflow.local", password: "change-me-please"); u.update!(password: "change-me-please"); Membership.find_or_create_by!(user: u, project: Project.first_or_create!(name: "My lab")) { |m| m.role = "researcher" }; puts u.email_address'
+bin/rails db:seed
+# prints: dev@verdeflow.local / verdeflow_dev_password
+# override with VERDEFLOW_SEED_EMAIL / VERDEFLOW_SEED_PASSWORD
 ```
 
 Then in the browser (http://localhost:5173):
