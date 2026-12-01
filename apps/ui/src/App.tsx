@@ -1,0 +1,40 @@
+import { NavLink, Navigate, Route, Routes } from 'react-router-dom'
+import { useAuth } from './auth'
+import { LoginPage } from './pages/LoginPage'
+import { ProjectsPage } from './pages/ProjectsPage'
+import { ProjectDetailPage } from './pages/ProjectDetailPage'
+import { RunDetailPage } from './pages/RunDetailPage'
+
+function Shell() {
+  const { logout } = useAuth()
+  return (
+    <div className="shell">
+      <aside className="sidebar">
+        <div className="brand-mark"><img src="/logo-sidebar.png" alt="VerdeFlow" className="brand-logo" /></div>
+        <NavLink to="/projects" className={({ isActive }) => (isActive ? 'nav-item active' : 'nav-item')}>
+          Projects
+        </NavLink>
+      </aside>
+      <div className="main">
+        <div className="topbar">
+          <span className="breadcrumb">Control plane</span>
+          <button className="btn sm" onClick={() => logout()}>Sign out</button>
+        </div>
+        <Routes>
+          <Route path="/" element={<Navigate to="/projects" replace />} />
+          <Route path="/projects" element={<ProjectsPage />} />
+          <Route path="/projects/:projectId" element={<ProjectDetailPage />} />
+          <Route path="/projects/:projectId/runs/:runId" element={<RunDetailPage />} />
+          <Route path="*" element={<Navigate to="/projects" replace />} />
+        </Routes>
+      </div>
+    </div>
+  )
+}
+
+export default function App() {
+  const { state } = useAuth()
+  if (state === 'unknown') return <div className="center-note">Loading…</div>
+  if (state === 'anonymous') return <LoginPage />
+  return <Shell />
+}

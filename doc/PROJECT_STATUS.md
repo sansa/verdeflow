@@ -129,6 +129,12 @@ Checks (2026-12-01): from `apps/agent`, `cargo test` — 11 passed (8 agent life
 
 Checks (2026-12-01): from `apps/agent`, `cargo test` — 15 passed (8 lifecycle + 4 loop + 3 transport); `cargo fmt --check` and `cargo clippy -- -D warnings` clean. The loop tests script a multi-connection `std::net::TcpListener` mock (happy path, refused-at-start, fenced-at-complete, failed-workload). Crate remains dependency-free.
 
+## Web UI (issue #39)
+
+New React + TypeScript + Vite client in `apps/ui`: a thin, honest client over the API — projects → plans → manifests → runs → attempts → results/evidence. Browser auth is session + CSRF (`GET /api/csrf` → `POST /api/session` with `X-CSRF-Token`, httpOnly cookie, `credentials: 'include'`; no token in JS). It foregrounds measurement honesty: a result shows its `valid`/`partial`/`failed` outcome, its `measurement_class` (a `simulated`/`software_estimated` reading is clearly marked "not a commissioned physical measurement"), coverage, and sealed-evidence links. Visual design follows `doc/design/UI_DESIGN_SPEC.md` (Linear/Vercel minimal, brand green `#1a6b3c`, light+dark) but screens are built for the real API, not the prototype pages; logo + favicon copied from the old UI.
+
+Checks (2026-12-01): from `apps/ui`, `npm run build` (tsc -b + vite build) passes; `npm test` (vitest) — 7 passed (StatusPill variants + API client CSRF/credentials/401 handling). Verified the UI's exact auth flow live through the Vite dev proxy against a booted control plane: `GET /api/csrf` → `POST /api/session` (201) → `GET /api/projects` returned the researcher's project (correctly membership-scoped), and a no-cookie request returned 401. The browser visual pass is pending (Chrome extension not connected in this environment). First node/TypeScript component; its checks are npm, not the Rails suite, pytest, or cargo.
+
 ## Next work
 
 1. Extend the live loop to the collector and generator participants over the same `/api/agent/...` surface, and persist an agent event trail. Then mTLS enrollment (#35) to bind machine identity to a certificate.

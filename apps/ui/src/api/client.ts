@@ -1,0 +1,98 @@
+// Typed client for the control-plane API. Browser auth is an encrypted session
+// cookie plus CSRF: GET /api/csrf for a token, send it as X-CSRF-Token on
+// mutations, and include credentials so the cookie flows. No token is stored in
+// JS. A 401 means the session expired or is absent.
+import type {
+  Artifact, Attempt, Manifest, Pagination, Plan, Project, Result, Run,
+} from './types'
+
+const BASE = import.meta.env.VITE_API_BASE ?? '/api'
+
+export class ApiError extends Error {
+  status: number
+  body: unknown
+
+  constructor(status: number, body: unknown) {
+    const message = (body as { error?: string } | null)?.error ?? `HTTP ${status}`
+    super(message)
+    this.name = 'ApiError'
+    this.status = status
+    this.body = body
+  }
+
+  get unauthorized() {
+    return this.status === 401
+  }
+}
+
+let cachedCsrf: string | null = null
+
+async function csrfToken(): Promise<string> {
+  if (cachedCsrf) return cachedCsrf
+  const res = await fetch(`${BASE}/csrf`, { credentials: 'include' })
+  if (!res.ok) throw new ApiError(res.status, await safeJson(res))
+  const data = (await res.json()) as { csrf_token: string }
+  cachedCsrf = data.csrf_token
+  return cachedCsrf
+}
+
+async function safeJson(res: Response): Promise<unknown> {
+  const text = await res.text()
+  return text ? JSON.parse(text) : null
+}
+
+async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+  if (method !== 'GET') headers['X-CSRF-Token'] = await csrfToken()
+  const res = await fetch(`${BASE}${path}`, {
+    method,
+    credentials: 'include',
+    headers,
+    body: body === undefined ? undefined : JSON.stringify(body),
+  })
+  const data = await safeJson(res)
+  if (!res.ok) throw new ApiError(res.status, data)
+  return data as T
+}
+
+export const api = {
+  async login(email: string, password: string): Promise<void> {
+    const token = await csrfToken()
+    const res = await fetch(`${BASE}/session`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': token },
+      body: JSON.stringify({ email_address: email, password }),
+    })
+    if (!res.ok) throw new ApiError(res.status, await safeJson(res))
+  },
+
+  logout: () => request<unknown>('DELETE', '/session'),
+
+  projects: () => request<{ projects: Project[] }>('GET', '/projects'),
+  project: (id: string) => request<{ project: Project }>('GET', `/projects/${id}`),
+
+  plans: (pid: string) => request<{ plans: Plan[]; pagination: Pagination }>('GET', `/projects/${pid}/plans`),
+  plan: (pid: string, planId: string) => request<{ plan: Plan }>('GET', `/projects/${pid}/plans/${planId}`),
+  createPlan: (pid: string, title: string) => request<{ plan: Plan }>('POST', `/projects/${pid}/plans`, { title }),
+
+  createManifest: (pid: string, planId: string, schemaVersion: string, content: unknown) =>
+    request<{ manifest: Manifest }>('POST', `/projects/${pid}/manifests`, {
+      plan_id: planId, schema_version: schemaVersion, content,
+    }),
+  manifest: (pid: string, manifestId: number) =>
+    request<{ manifest: Manifest }>('GET', `/projects/${pid}/manifests/${manifestId}`),
+  acceptManifest: (pid: string, manifestId: number) =>
+    request<{ manifest: Manifest }>('POST', `/projects/${pid}/manifests/${manifestId}/accept`),
+
+  startRun: (pid: string, manifestId: number) =>
+    request<{ run: Run; attempt: Attempt }>('POST', `/projects/${pid}/manifests/${manifestId}/runs`),
+  run: (pid: string, runId: string) => request<{ run: Run }>('GET', `/projects/${pid}/runs/${runId}`),
+
+  results: (pid: string, runId: string) =>
+    request<{ results: Result[]; pagination: Pagination }>('GET', `/projects/${pid}/runs/${runId}/results`),
+  artifacts: (pid: string, runId: string) =>
+    request<{ artifacts: Artifact[]; pagination: Pagination }>('GET', `/projects/${pid}/runs/${runId}/artifacts`),
+}
+
+export type Api = typeof api
