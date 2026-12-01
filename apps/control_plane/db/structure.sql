@@ -225,6 +225,7 @@ CREATE TABLE public.experiments_plans (
     created_at timestamp(6) without time zone NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL,
     project_id bigint,
+    created_by_id bigint,
     CONSTRAINT plans_title_present CHECK ((length(btrim((title)::text)) > 0))
 );
 
@@ -843,7 +844,8 @@ CREATE TABLE public.users (
     created_at timestamp(6) without time zone NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL,
     lab_operator boolean DEFAULT false NOT NULL,
-    system_admin boolean DEFAULT false NOT NULL
+    system_admin boolean DEFAULT false NOT NULL,
+    disabled_at timestamp(6) without time zone
 );
 
 
@@ -1286,6 +1288,13 @@ CREATE INDEX index_experiments_manifests_on_plan_id ON public.experiments_manife
 --
 
 CREATE UNIQUE INDEX index_experiments_manifests_on_plan_id_and_revision ON public.experiments_manifests USING btree (plan_id, revision);
+
+
+--
+-- Name: index_experiments_plans_on_created_by_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_experiments_plans_on_created_by_id ON public.experiments_plans USING btree (created_by_id);
 
 
 --
@@ -1761,6 +1770,14 @@ ALTER TABLE ONLY public.audit_events
 
 
 --
+-- Name: experiments_plans fk_rails_e4af29160d; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.experiments_plans
+    ADD CONSTRAINT fk_rails_e4af29160d FOREIGN KEY (created_by_id) REFERENCES public.users(id);
+
+
+--
 -- Name: experiments_artifacts fk_rails_e9fa8d8c63; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -1783,6 +1800,8 @@ ALTER TABLE ONLY public.audit_events
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261201163008'),
+('20261201163007'),
 ('20261201161701'),
 ('20261201132000'),
 ('20261201090011'),

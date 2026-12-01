@@ -4,12 +4,13 @@ class Api::PasswordResetsController < Api::BaseController
 
   def create
     user = User.find_by(email_address: params.require(:email_address).to_s.strip.downcase)
-    PasswordsMailer.reset(user).deliver_later if user
+    PasswordsMailer.reset(user).deliver_later if user && !user.disabled?
     head :accepted
   end
 
   def update
     user = User.find_by_password_reset_token!(params[:token])
+    raise ActiveSupport::MessageVerifier::InvalidSignature if user.disabled?
     user.update!(params.permit(:password, :password_confirmation))
     user.sessions.destroy_all
     user.personal_access_tokens.where(revoked_at: nil).update_all(revoked_at: Time.current)

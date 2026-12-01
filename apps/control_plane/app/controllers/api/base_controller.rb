@@ -47,7 +47,7 @@ class Api::BaseController < ActionController::API
     def find_session_by_cookie
       session_id = cookies.encrypted[:session_id]
       record = Session.find_by(id: session_id) if session_id
-      record if record&.active?
+      record if record&.active? && !record.user.disabled?
     end
 
     def start_new_session_for(user)

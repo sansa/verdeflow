@@ -30,6 +30,11 @@ Rails.application.routes.draw do
       resources :results, only: %i[show], param: :result_id
     end
 
+    # Installation administration (system admins).
+    namespace :admin do
+      resources :users, only: %i[index update]
+    end
+
     # Lab-global instrument registry: read the commissioned device catalog; manage
     # it as a lab operator / system admin.
     namespace :registry do

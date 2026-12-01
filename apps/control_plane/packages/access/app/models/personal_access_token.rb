@@ -27,7 +27,7 @@ class PersonalAccessToken < Access::Record
 
     record = find_by(public_id: match[1])
     return unless record && ActiveSupport::SecurityUtils.secure_compare(record.token_digest, Digest::SHA256.hexdigest(raw))
-    return if record.revoked_at || record.expires_at <= Time.current
+    return if record.revoked_at || record.expires_at <= Time.current || record.user.disabled?
     return unless Access::Policy.new(record.user, record.project).permits_any?(record.scopes)
 
     record.update_column(:last_used_at, Time.current)

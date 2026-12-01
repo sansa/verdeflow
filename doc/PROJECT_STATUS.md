@@ -269,6 +269,18 @@ Checks: Rails 134 tests (10 new in `test/integration/invitations_test.rb`), Rubo
 
 Remaining in #91: setting the `lab_operator`/`system_admin` flags from the UI, personal-token / password-reset / account pages, researcher ownership, project `lab_operator` actions, and production SMTP (plus a real mail `from` address; `ApplicationMailer` still uses `from@example.com`).
 
+## Completing user administration (issue #91) — on `feature/91-mb-complete-user-admin`
+
+**Admin user management:**
+- **Disabled accounts:** `users.disabled_at`. `User#disable!` ends the account's sessions and revokes its tokens. A disabled account is refused at sign-in (403 `account_disabled`, only after a correct password), by session cookies, by personal tokens, by password reset, and by `Access::Policy`.
+- **API:** `GET /api/admin/users` and `PATCH /api/admin/users/:id`, for system admins from a browser session. They list accounts with their flags and memberships, set `lab_operator` / `system_admin`, and disable or enable accounts. Changes are audited as `user:update`.
+- **Refusals:**
+  - your own admin removal or disabling yourself: `cannot_change_self`;
+  - leaving no active system admin: `last_system_admin`, checked under a lock on the admin rows;
+  - withdrawing lab-operator approval while the account holds a project `lab_operator` role: `lab_operator_memberships`, listing the projects.
+- **UI:** `/api/session` returns `system_admin`. System admins get a **Users** sidebar page (filter by email, flag checkboxes, Disable / Enable with confirmation).
+- **Verified live:** disabling ends an existing session (401) and refuses sign-in, and enabling restores access. This needed a server restart after the migration: a server started before it still writes without the new column.
+
 ## Next work
 
 1. Open the #85 PR; then the external power meter epic #86 starting with #33 (physical meter adapter contract). Follow-ups: release a run's reservation on agent `complete`/`fail`; the generator participant over the same `/api/agent/...` surface; run the Rust and Python suites in CI. Then mTLS enrollment (#35) to bind machine identity to a certificate.

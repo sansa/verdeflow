@@ -6,11 +6,12 @@ import { ProjectDetailPage } from './pages/ProjectDetailPage'
 import { ManifestDetailPage } from './pages/ManifestDetailPage'
 import { MembersPage } from './pages/MembersPage'
 import { InvitePage } from './pages/InvitePage'
+import { UsersPage } from './pages/UsersPage'
 import { RunDetailPage } from './pages/RunDetailPage'
 import { DevicesPage } from './pages/DevicesPage'
 
 function Shell() {
-  const { logout } = useAuth()
+  const { logout, systemAdmin } = useAuth()
   return (
     <div className="shell">
       <aside className="sidebar">
@@ -21,6 +22,11 @@ function Shell() {
         <NavLink to="/devices" className={({ isActive }) => (isActive ? 'nav-item active' : 'nav-item')}>
           Devices
         </NavLink>
+        {systemAdmin && (
+          <NavLink to="/users" className={({ isActive }) => (isActive ? 'nav-item active' : 'nav-item')}>
+            Users
+          </NavLink>
+        )}
       </aside>
       <div className="main">
         <div className="topbar">
@@ -31,6 +37,7 @@ function Shell() {
           <Route path="/" element={<Navigate to="/projects" replace />} />
           <Route path="/projects" element={<ProjectsPage />} />
           <Route path="/devices" element={<DevicesPage />} />
+          <Route path="/users" element={<UsersPage />} />
           <Route path="/projects/:projectId" element={<ProjectDetailPage />} />
           <Route path="/projects/:projectId/members" element={<MembersPage />} />
           <Route path="/projects/:projectId/manifests/:manifestId" element={<ManifestDetailPage />} />

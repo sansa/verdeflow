@@ -3,7 +3,7 @@
 // mutations, and include credentials so the cookie flows. No token is stored in
 // JS. A 401 means the session expired or is absent.
 import type {
-  AgentEvent, Artifact, Attempt, DeviceHost, Invitation, InvitationEmail, InvitationPreview, Manifest, Membership, Pagination, Plan, Project, ProjectRole, Result, Run,
+  AdminUser, AgentEvent, Artifact, Attempt, DeviceHost, Invitation, InvitationEmail, InvitationPreview, Manifest, Membership, Pagination, Plan, Project, ProjectRole, Result, Run,
   RunSummary, SessionUser,
 } from './types'
 
@@ -134,6 +134,11 @@ export const api = {
     request<{ artifacts: Artifact[]; pagination: Pagination }>('GET', `/projects/${pid}/runs/${runId}/artifacts`),
   agentEvents: (pid: string, runId: string) =>
     request<{ events: AgentEvent[] }>('GET', `/projects/${pid}/runs/${runId}/agent_events`),
+
+  // Installation administration (system admins, browser session).
+  adminUsers: () => request<{ users: AdminUser[] }>('GET', '/admin/users'),
+  updateAdminUser: (id: number, changes: Partial<{ lab_operator: boolean; system_admin: boolean; disabled: boolean }>) =>
+    request<{ user: AdminUser }>('PATCH', `/admin/users/${id}`, changes),
 
   // Lab-global instrument registry.
   devices: () => request<{ hosts: DeviceHost[]; can_manage: boolean }>('GET', '/registry/devices'),
