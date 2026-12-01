@@ -82,8 +82,35 @@ Results:
 
 The first attempt at this exposed that software sources stamped `t0` when the bundle was built, after acquisition. The window then fell before the stream, and the result was (honestly) `failed`. That is fixed.
 
-## 7. Not yet (later slices of #36)
+## 7. Watchdog: silent participants, teardown, and quarantine
 
-- **Watchdog:** a participant that goes silent is not yet detected. Planned: a recurring check fails attempts whose participants stop reporting, releases the reservation, and **quarantines** a channel whose cleanup is uncertain.
+Agents report at lifecycle points, not continuously, so silence is judged against deadlines derived from the run. `CoordinationWatchdog` (`apps/control_plane/app/services/coordination_watchdog.rb`) runs every 30 s as the recurring `CoordinationWatchdogJob` in `config/recurring.yml`, so the `bin/jobs` worker must be running. It only touches attempts driven by agent grants; one-click runs are executed by the worker itself.
+
+| Condition | Reason recorded |
+| --- | --- |
+| The attempt's lease expired | `lease_expired` |
+| A pending attempt is older than the ready timeout (`VERDEFLOW_WATCHDOG_READY_TIMEOUT_S`, default 600 s) | `participants_never_started` |
+| A running attempt has no participant report for its measurement window plus the grace period (`VERDEFLOW_WATCHDOG_GRACE_S`, default 120 s) | `participant_silent` |
+
+**Recovery.** The watchdog:
+1. fails the attempt and revokes its grants;
+2. concludes the run as `failed`;
+3. records a `control` participant event (`watchdog_fail`, with the reason, the silent roles, and any quarantined channels);
+4. audits it as `watchdog:fail`.
+
+Late reports from the silent agents are then refused (403 `grant_revoked`).
+
+**Teardown versus quarantine.** If nothing was acquiring, the reservation is released and the channel freed. If a collector **started acquiring but never finalized**, or the lease expired, cleanup is uncertain: the device may still be acquiring or be in an odd state. The reservation is then quarantined, which releases its claims so they never block, and its channels become `quarantined`. Nothing can reserve them until a lab operator checks them and moves them back on the Devices page (quarantined → maintenance → available).
+
+**Lease reconciler.** The watchdog first runs `Resources::LeaseReconciler`, which existed but was never scheduled. It now quarantines only when the reservation is still active. An expired lease of a reservation that was already released (a cleanly concluded run) is closed with `recovery_outcome: released`. Without that, every finished run's lease would have quarantined its channel once it expired.
+
+**Verified live** with the dev worker and a 5 s grace:
+- A coordinated run on a drill channel went silent after both participants started, and the scheduled watchdog failed it about 40 s later.
+- It recorded `participant_silent` with both roles silent, and quarantined the drill channel.
+- The three stale leases from earlier, cleanly finished runs were closed as `released`; `package-0` and `cpu-util-main` stayed available.
+
+## 8. Not yet
+
 - **Load generator:** its start and stop are recorded, but it does not gate the window.
+- **Heartbeats:** periodic heartbeats during long phases would allow tighter silence detection than window + grace.
 - **Sub-millisecond claims:** out of scope (#13). Uncertainty is reported, not reduced.
