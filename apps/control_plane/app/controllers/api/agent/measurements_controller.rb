@@ -125,8 +125,7 @@ class Api::Agent::MeasurementsController < Api::Agent::BaseController
         result, = Experiments::Result.ingest!(attempt: attempt, document: document, artifact: artifact)
 
         attempt.transition_to!(:succeeded)
-        run.transition_to!(:finished) if run.state == "active"
-        Resources::Reservation.where(held_by: "run:#{run.public_id}", state: "active").find_each(&:release!)
+        RunConclusion.conclude!(attempt)
         result
       end
     end
