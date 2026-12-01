@@ -18,11 +18,13 @@ const ESTIMATORS: { key: EstimatorKey; label: string; hint: string }[] = [
 ]
 
 function buildManifest(source: EstimatorKey, windowS: number, tdpW: number, workers: number): string {
+  // Each instrument names its plugin schema version; the server validates the
+  // config against it (#105).
   const instrument: Record<string, unknown> =
-    source === 'utilization_tdp' ? { kind: 'utilization_tdp', config: { tdp_w: tdpW, workers } }
-    : source === 'rapl' ? { kind: 'rapl', config: { zone_path: '/sys/class/powercap/intel-rapl:0' } }
-    : source === 'codecarbon' ? { kind: 'codecarbon', config: { country_iso_code: 'USA' } }
-    : { kind: 'simulated', config: { power_w: 12 } }
+    source === 'utilization_tdp' ? { kind: 'utilization_tdp', schema_version: '1.0.0', config: { tdp_w: tdpW, workers } }
+    : source === 'rapl' ? { kind: 'rapl', schema_version: '1.1.0', config: { zone_path: '/sys/class/powercap/intel-rapl:0' } }
+    : source === 'codecarbon' ? { kind: 'codecarbon', schema_version: '1.0.0', config: { country_iso_code: 'USA' } }
+    : { kind: 'simulated', schema_version: '1.0.0', config: { power_w: 12 } }
   return JSON.stringify({
     schema_version: '0.1.0',
     method: { measurement_window_s: windowS },
@@ -54,7 +56,15 @@ export function ProjectDetailPage() {
   }, [source, windowS, tdpW, workers])
 
   const reportError = useCallback((err: unknown, fallback: string) => {
-    setError(err instanceof ApiError ? `${fallback} (${err.message})` : fallback)
+    if (err instanceof ApiError) {
+      // A refused manifest lists each failing field: "/measurement/instruments/0/config/tdp_w: ...".
+      const details = (err.body as { errors?: { path: string; message: string }[] } | null)?.errors
+      setError(details?.length
+        ? `${fallback} ${details.map((d) => `${d.path || '(document)'}: ${d.message}`).join(' · ')}`
+        : `${fallback} (${err.message})`)
+    } else {
+      setError(fallback)
+    }
   }, [])
 
   const loadPlans = useCallback(async () => {

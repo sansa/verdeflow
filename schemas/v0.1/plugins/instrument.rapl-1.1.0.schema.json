@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://verdeflow.org/schemas/v0.1/plugins/instrument.rapl-1.1.0.schema.json",
+  "title": "Instrument payload: rapl v1.1.0",
+  "description": "Intel RAPL energy counter read from Linux powercap, as implemented by the collector's RaplSource (software_estimated, energy_counter, component_rapl). Replaces the 1.0.0 shape (domain/interval_ms), which is kept for manifests written against it.",
+  "x-plugin": { "slot": "instrument", "kind": "rapl", "schema_version": "1.1.0" },
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "zone_path": { "type": "string", "pattern": "^/sys/class/powercap/intel-rapl(-mmio)?(:[0-9]+)+$", "default": "/sys/class/powercap/intel-rapl:0", "description": "powercap zone directory" },
+    "channel_id": { "type": "string", "pattern": "^[A-Za-z0-9_-]+$" },
+    "wrap_modulus": { "type": "integer", "exclusiveMinimum": 0, "description": "Counter wrap in microjoules (the zone's max_energy_range_uj)" }
+  }
+}

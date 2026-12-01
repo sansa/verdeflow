@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://verdeflow.org/schemas/v0.1/plugins/instrument.codecarbon-1.0.0.schema.json",
+  "title": "Instrument payload: codecarbon v1.0.0",
+  "description": "CodeCarbon host energy model, offline tracker (software_estimated, energy_counter, other).",
+  "x-plugin": { "slot": "instrument", "kind": "codecarbon", "schema_version": "1.0.0" },
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "country_iso_code": { "type": "string", "pattern": "^[A-Z]{3}$", "default": "USA" }
+  }
+}
