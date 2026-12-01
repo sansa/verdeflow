@@ -169,7 +169,7 @@ export function RunDetailPage() {
         <div className="card" key={c.attempt_id}>
           <div className="section-title">Coordination · attempt {c.attempt_id.slice(0, 8)}</div>
           <table className="table">
-            <thead><tr><th>Role</th><th>Machine</th><th>Acknowledged</th><th>Started</th><th>Completed</th><th>Clock offset</th></tr></thead>
+            <thead><tr><th>Role</th><th>Machine</th><th>Acknowledged</th><th>Started</th><th>Completed</th><th>Clock offset</th><th>Last report</th></tr></thead>
             <tbody>
               {c.participants.map((p) => (
                 <tr key={p.role}>
@@ -181,13 +181,17 @@ export function RunDetailPage() {
                   <td className="muted tiny">
                     {p.clock ? `${p.clock.offset_s >= 0 ? '+' : ''}${p.clock.offset_s.toFixed(3)} s ± ${p.clock.uncertainty_s === null ? 'unknown' : `${(p.clock.uncertainty_s * 1000).toFixed(1)} ms`}` : '—'}
                   </td>
+                  <td className="muted tiny">
+                    {p.last_report_at ? new Date(p.last_report_at).toLocaleTimeString() : '—'}
+                    {p.heartbeats ? ` · ${p.heartbeats} heartbeat${p.heartbeats === 1 ? '' : 's'}` : ''}
+                  </td>
                 </tr>
               ))}
             </tbody>
           </table>
           {c.window && (
             <p className="muted tiny" style={{ marginTop: 10, marginBottom: 0 }}>
-              Measured window (target's own start/stop, on the control-plane clock):{' '}
+              Measured window ({c.window.defined_by === 'load_generator' ? "the load generator's load period" : "target's own start/stop"}, on the control-plane clock):{' '}
               {c.window.complete
                 ? <>{new Date(c.window.start_utc ?? '').toLocaleTimeString()} → {new Date(c.window.stop_utc ?? '').toLocaleTimeString()},
                    {' '}{c.window.duration_s?.toFixed(3)} s ± {c.window.uncertainty_s === null ? 'unknown' : `${((c.window.uncertainty_s ?? 0) * 1000).toFixed(1)} ms`}</>

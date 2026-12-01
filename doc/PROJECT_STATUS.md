@@ -481,6 +481,32 @@ Decision: **instruments strict, spine light**.
 
 Checks: Rails 209 (13 new in `manifest_validation_test.rb`; experiment-submission and ownership tests now submit valid manifests), RuboCop and Packwerk clean; `validate_contract.py` 9/9, with the Ruby validator agreeing on every example; UI tsc, vitest 22, and build pass.
 
+## Load generator gating and heartbeats (issue #36) — on `feature/36-mb-load-generator-gating-heartbeats`
+
+Completes the two "not yet" items of cross-host coordination ([protocol](protocol/CROSS_HOST_COORDINATION.md) v1.1.0).
+- **Load generator gating:**
+  - it may `start` only once the target is running (409 `target_not_running`);
+  - the target may not `stop` while a started load generator has not stopped (409 `load_still_applied`);
+  - with a load generator, **the load period (its own start/stop) is the measured window**, with its clock offset and uncertainty; the window reports `defined_by`;
+  - if the load generator never stops, the result is capped `partial` (`window_incomplete`).
+- **Grant bug fixed:** the load generator's grant lacked `complete`, so an attempt with a load generator could never succeed (completion required it). Its grant now has `complete` and `progress`, and every role has `heartbeat`.
+- **Heartbeats:**
+  - **Reporting:** a new `heartbeat` operation, each with its own `command_id`. Heartbeats are refused once the attempt has concluded, so agents stop. They are summarized per participant (count, `last_report_at`) in the coordination summary rather than listed, and are excluded from the clock-uncertainty bound.
+  - **Watchdog:** a participant that sends heartbeats and has not completed is failed after `VERDEFLOW_WATCHDOG_HEARTBEAT_TIMEOUT_S` (default 30 s) without a report, as `heartbeat_missed`, naming only that participant. Agents without heartbeats keep the window-plus-grace rule.
+- **Rust agent:**
+  - **Load generator:** `run_load_attempt` (`--load-seconds`; the load is a timed phase until #26).
+  - **Heartbeats:** a scoped background thread (`--heartbeat-interval`, default 5 s, `0` disables) covers the target's workload and stop wait, the collector's measurement, and the load phase. It stops at the first refusal, and the lock is released during reports.
+  - **Retries:** "not yet" refusals now include `target_not_running` and `load_still_applied`.
+  - **Bug fixed during testing:** a lost wakeup would have held a fast phase for a whole heartbeat interval.
+
+**Verified live** with three `vf-agent` processes (collector on real RAPL, target, load generator; 2 s heartbeats):
+- **Load generator gating:** the window was the load period, 3.095 s ± 43 ms, and the result was `valid`, 25.45 J. The attempt succeeded once all three completed.
+- **Kill drill:** with the target killed mid-workload, the watchdog recorded `heartbeat_missed` with `silent: [target]` about 50 s later (window plus grace would have been 128 s). `package-0` stayed available.
+
+**UI:** the run page's Coordination card shows each participant's last report and heartbeat count, and which role defined the window.
+
+Checks: Rails 217 (5 new in `load_generator_coordination_test.rb`, 3 new watchdog heartbeat tests); RuboCop and Packwerk clean; cargo 32 (4 new loop tests), fmt and clippy `-D warnings` clean; UI tsc, vitest 22, and build pass; `apps/agent/scripts/live_e2e.sh` still passes.
+
 ## Next work
 
 1. The external power meter epic #86: finish #34 by running `doc/protocol/INA260_QUALIFICATION.md` on the Pi with a reference instrument (the code is in); then #13/#36 cross-host coordination and #14, the first Pi DC measurement. It also carries the project `lab_operator` actions (`Access::Policy#operate_lab?`) moved from #91. Follow-ups: the generator participant over the same `/api/agent/...` surface; mTLS enrollment (#35) to bind machine identity to a certificate; an S3/MinIO evidence backend and Parquet samples (#10).

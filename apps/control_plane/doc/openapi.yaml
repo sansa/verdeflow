@@ -742,7 +742,9 @@ paths:
         human token. The grant is authorized (machine identity, permitted
         operation, lease fencing, expiry, revocation) and, when the operation
         maps to a state change, the attempt transition is applied. start→running,
-        complete→succeeded, fail→failed; progress and stop are heartbeats.
+        complete→succeeded, fail→failed; progress, heartbeat, and stop are recorded
+        without a transition. `heartbeat` (each with its own command_id) proves
+        liveness during long phases to the coordination watchdog.
       security:
         - grantAuth: []
       requestBody:
@@ -754,7 +756,7 @@ paths:
               required: [machine_identity, operation]
               properties:
                 machine_identity: { type: string }
-                operation: { type: string, enum: [prepare, start, progress, stop, complete, fail, collect, artifact, finalize] }
+                operation: { type: string, enum: [prepare, start, progress, heartbeat, stop, complete, fail, collect, artifact, finalize] }
                 source_utc: { type: string, format: date-time, description: "When it happened on the participant's own clock (cross-host coordination)" }
                 rtt_s: { type: number, minimum: 0, description: Round-trip time of the participant's previous report; bounds its clock offset }
                 command_id: { type: string, description: Stable per logical command; a repeat is a duplicate and changes nothing }
@@ -794,8 +796,10 @@ paths:
           description: >
             The grant's lease was fenced by a newer lease (lease_fenced); not every participant has
             acknowledged (participants_not_ready, with `missing`); the target started before every
-            collector is acquiring (collector_not_acquiring, with `waiting`); or the attempt has already
-            concluded (attempt_concluded). See doc/protocol/CROSS_HOST_COORDINATION.md.
+            collector is acquiring (collector_not_acquiring, with `waiting`); a load generator started
+            before the target is running (target_not_running); the target stopped while the load is
+            still applied (load_still_applied); or the attempt has already concluded
+            (attempt_concluded; heartbeats are refused too). See doc/protocol/CROSS_HOST_COORDINATION.md.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -803,6 +807,8 @@ paths:
                 fenced: { value: { error: lease_fenced } }
                 not_ready: { value: { error: participants_not_ready, missing: [collector] } }
                 not_acquiring: { value: { error: collector_not_acquiring, waiting: [collector] } }
+                target_not_running: { value: { error: target_not_running, waiting: [target] } }
+                load_still_applied: { value: { error: load_still_applied, waiting: [load_generator] } }
                 concluded: { value: { error: attempt_concluded } }
         '422':
           description: Illegal attempt transition (invalid_transition), stop_before_start, or complete_before_start

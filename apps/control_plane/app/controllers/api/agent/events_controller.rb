@@ -13,8 +13,14 @@
 # - `complete` concludes the attempt only when every participant has completed
 #   (the collector completes by uploading its measurement); `fail` from any
 #   participant fails the attempt. Concluding releases the run's reservation.
+# - A load generator may `start` only once the target is running (409
+#   target_not_running); the target may not `stop` while the load is still
+#   applied (409 load_still_applied). The load period then defines the window.
+# - `heartbeat` reports liveness during long phases; each needs its own
+#   command_id, and after the attempt concludes it is refused (attempt_concluded)
+#   so the agent stops sending.
 class Api::Agent::EventsController < Api::Agent::BaseController
-  # progress, stop, collect, and artifact are recorded but drive no transition.
+  # progress, heartbeat, stop, collect, and artifact are recorded but drive no transition.
   TERMINAL_OPERATIONS = %w[complete fail].freeze
 
   def create
@@ -35,7 +41,9 @@ class Api::Agent::EventsController < Api::Agent::BaseController
         return respond(attempt, operation, duplicate: true)
       end
       if Experiments::Attempt::TERMINAL_STATES.include?(attempt.state)
-        return respond(attempt, operation, duplicate: true) if coordination.events_for(grant.role, operation).any?
+        if operation != Coordination::HEARTBEAT && coordination.events_for(grant.role, operation).any?
+          return respond(attempt, operation, duplicate: true)
+        end
 
         return refuse("attempt_concluded", attempt, :conflict)
       end
@@ -70,8 +78,14 @@ class Api::Agent::EventsController < Api::Agent::BaseController
         if role == "target" && (waiting = coordination.collectors_not_acquiring).any?
           return [ "collector_not_acquiring", :conflict, { waiting: waiting } ]
         end
+        if role == "load_generator" && coordination.load_generator_waiting?
+          return [ "target_not_running", :conflict, { waiting: [ "target" ] } ]
+        end
       when "stop"
         return [ "stop_before_start", :unprocessable_entity, {} ] unless coordination.started?(role)
+        if role == "target" && coordination.load_still_applied?
+          return [ "load_still_applied", :conflict, { waiting: [ "load_generator" ] } ]
+        end
       when "complete"
         return [ "complete_before_start", :unprocessable_entity, {} ] unless coordination.started?(role)
       end

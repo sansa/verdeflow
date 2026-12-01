@@ -51,10 +51,11 @@ class CoordinationWatchdogTest < ActionDispatch::IntegrationTest
     @secrets = body["grants"].to_h { |g| [ g["role"], g["secret"] ] }
   end
 
-  def report(role, operation)
+  def report(role, operation, command_id: nil)
     machine = role == "target" ? TARGET : COLLECTOR
     post api_agent_attempt_events_path(@attempt_id),
-      params: { machine_identity: machine, operation: operation, source_utc: Time.current.utc.iso8601(6), rtt_s: 0.003 },
+      params: { machine_identity: machine, operation: operation, source_utc: Time.current.utc.iso8601(6), rtt_s: 0.003,
+                command_id: command_id }.compact,
       headers: { "Authorization" => "Bearer #{@secrets[role]}" }, as: :json
   end
 
@@ -90,6 +91,40 @@ class CoordinationWatchdogTest < ActionDispatch::IntegrationTest
     report("collector", "collect")
     assert_response :forbidden, "the silent agent's grant is revoked"
     assert_empty CoordinationWatchdog.run!, "idempotent"
+  end
+
+  test "participants that keep sending heartbeats stay alive past the heartbeat timeout" do
+    started!
+    @beat = 0
+    6.times do
+      travel 10.seconds
+      %w[target collector].each { |role| report(role, "heartbeat", command_id: "#{role}:heartbeat:#{@beat += 1}") }
+      assert_empty CoordinationWatchdog.run!
+    end
+    assert_equal "running", attempt.state
+  end
+
+  test "heartbeat_missed names only the participant that went quiet, long before window plus grace" do
+    started!
+    report("collector", "heartbeat", command_id: "collector:heartbeat:1")
+    report("target", "heartbeat", command_id: "target:heartbeat:1")
+    travel 20.seconds
+    report("target", "heartbeat", command_id: "target:heartbeat:2")
+    travel 11.seconds # collector last reported 31 s ago; target 11 s ago
+    outcomes = CoordinationWatchdog.run!
+    assert_equal [ "heartbeat_missed" ], outcomes.map { |o| o["reason"] }
+    assert_equal %w[collector], control_event.payload["silent"]
+    assert_equal "failed", attempt.state
+    assert_equal "quarantined", @channel.reload.state, "the collector was acquiring and never finalized"
+  end
+
+  test "a participant without heartbeats is still judged by window plus grace" do
+    started!
+    report("target", "heartbeat", command_id: "target:heartbeat:1")
+    travel 25.seconds
+    report("target", "heartbeat", command_id: "target:heartbeat:2")
+    travel 25.seconds # the collector sent no heartbeats: 50 s of silence is within 10 s + 120 s
+    assert_empty CoordinationWatchdog.run!
   end
 
   test "a target silent after the collector finished frees the channel" do

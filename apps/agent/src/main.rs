@@ -1,13 +1,15 @@
 //! vf-agent. With `--attempt` and `--grant`, it runs the live loop against a
 //! control plane — the simulated target workload, or with `--measure` a real
-//! collector measurement on this host (#85); otherwise it runs an in-process
-//! demo of the lifecycle.
+//! collector measurement on this host (#85), or with `--load-seconds` the load
+//! generator's (simulated) load phase; otherwise it runs an in-process demo of
+//! the lifecycle. `--heartbeat-interval S` sets the heartbeat interval during
+//! long phases (default 5 s; 0 disables).
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use verdeflow_agent::{
-    run_attempt, run_measured_attempt, AttemptAssignment, CommandMeasurer, ControlPlaneClient,
-    Grant, LoopOutcome, TargetAgent, WorkloadConfig,
+    run_attempt, run_load_attempt, run_measured_attempt, AttemptAssignment, CommandMeasurer,
+    ControlPlaneClient, Grant, LoadConfig, LoopOutcome, TargetAgent, WorkloadConfig,
 };
 
 fn now_s() -> u64 {
@@ -45,7 +47,19 @@ fn run_live(args: &[String], attempt_id: String, grant_secret: String) {
     if let Some(seconds) = arg(args, "--ready-timeout").and_then(|s| s.parse::<f64>().ok()) {
         assignment.ready.timeout = std::time::Duration::from_secs_f64(seconds);
     }
-    let outcome = if args.iter().any(|a| a == "--measure") {
+    if let Some(seconds) = arg(args, "--heartbeat-interval").and_then(|s| s.parse::<f64>().ok()) {
+        assignment.heartbeat = (seconds > 0.0).then(|| std::time::Duration::from_secs_f64(seconds));
+    }
+    let load_seconds = arg(args, "--load-seconds").and_then(|s| s.parse::<f64>().ok());
+    let outcome = if let Some(seconds) = load_seconds {
+        run_load_attempt(
+            &client,
+            &assignment,
+            &LoadConfig {
+                duration: std::time::Duration::from_secs_f64(seconds.max(0.0)),
+            },
+        )
+    } else if args.iter().any(|a| a == "--measure") {
         // The measure pipeline from a repository checkout on this host.
         let python = arg(args, "--python")
             .or_else(|| std::env::var("VERDEFLOW_PYTHON").ok())

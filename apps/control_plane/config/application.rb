@@ -20,6 +20,8 @@ module ControlPlane
     # attempt that never starts is failed after the ready timeout.
     config.x.watchdog_grace_s = Float(ENV.fetch("VERDEFLOW_WATCHDOG_GRACE_S", "120"))
     config.x.watchdog_ready_timeout_s = Float(ENV.fetch("VERDEFLOW_WATCHDOG_READY_TIMEOUT_S", "600"))
+    # A participant that has sent heartbeats is silent once none arrived for this long.
+    config.x.watchdog_heartbeat_timeout_s = Float(ENV.fetch("VERDEFLOW_WATCHDOG_HEARTBEAT_TIMEOUT_S", "30"))
     config.active_record.schema_format = :sql
 
     # The React browser client uses revocable Rails sessions. API-only Rails

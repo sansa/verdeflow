@@ -73,12 +73,22 @@ grant.
 Every report carries the agent's own clock (`source_utc`), the round-trip time
 of its previous report (`rtt_s`), and a stable `command_id` (`<role>:<op>`), so
 the control plane can relate clocks, derive the measured window, and ignore
-duplicates. Each participant sends `prepare` first, and retries `start` while the
-control plane answers `participants_not_ready` or `collector_not_acquiring`
-(timeout: `--ready-timeout`, default 60 s).
+duplicates. Each participant sends `prepare` first, and retries while the control
+plane answers "not yet" (`participants_not_ready`, `collector_not_acquiring`,
+`target_not_running`, `load_still_applied`; timeout: `--ready-timeout`, default 60 s).
 - **Target:** prepare → start → workload (`--workload-seconds N` keeps it busy)
-  → stop → complete/fail.
+  → stop (waits while a load generator is still applying load) → complete/fail.
 - **Collector:** prepare → spec → start → collect → measure → upload.
+- **Load generator** (`--load-seconds N`): prepare → start (once the target is
+  running) → apply load for N s → stop → complete. Its start and stop define
+  the measured window. The load is simulated until the Rust load generator (#26)
+  drives real requests.
+
+**Heartbeats:** during long phases (the target's workload and stop wait, the
+collector's measurement, the load phase) a background thread reports
+`heartbeat` every `--heartbeat-interval` seconds (default 5; `0` disables), each
+with its own command id (`<role>:heartbeat:<n>`). Heartbeats stop at the first
+refusal or transport error and never decide the outcome.
 
 See [`doc/protocol/CROSS_HOST_COORDINATION.md`](../../doc/protocol/CROSS_HOST_COORDINATION.md).
 
