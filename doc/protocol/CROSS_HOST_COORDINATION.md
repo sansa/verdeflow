@@ -24,6 +24,7 @@ Events are append-only. The window, clock relations, and verdict are all derived
 | `start` | every participant | **Refused (409 `participants_not_ready`, listing `missing`) until every participant has acknowledged.** |
 | `start` | target | **Refused (409 `collector_not_acquiring`) until every collector has started**, so acquisition covers the window. |
 | `start` | load generator | **Refused (409 `target_not_running`) until the target has started**, so load is only applied to a running workload. |
+| `warmup` | load generator | Untimed load before the window (load tests, [LOAD_SERIES.md](LOAD_SERIES.md)). **Refused (409 `target_not_running`) until the target has started.** |
 | `collect`, `progress`, `artifact` | | Recorded only. |
 | `heartbeat` | any participant | Liveness during long phases (§7); each needs its own `command_id`. Not used for the clock relation. Refused once the attempt has concluded. |
 | `stop` | target | Ends the measured window (without a load generator). Refused before `start` (422 `stop_before_start`), and **refused (409 `load_still_applied`) while a started load generator has not stopped**. |

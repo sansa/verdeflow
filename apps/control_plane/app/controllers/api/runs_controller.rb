@@ -3,9 +3,10 @@ class Api::RunsController < Api::BaseController
     return unless authorize_project!("experiments:read")
 
     manifest = project_manifests.find(nested_manifest_id)
-    runs, pagination = paginate(manifest.runs.order(:id).includes(:attempts))
+    runs, pagination = paginate(manifest.runs.order(:id).includes(:attempts, :series))
     latest = latest_results(runs.map(&:id))
-    render json: { runs: runs.map { |run| run_summary_json(run, latest[run.id]) }, pagination: pagination }
+    metrics = RunMetrics.for(runs)
+    render json: { runs: runs.map { |run| run_summary_json(run, latest[run.id]).merge(metrics[run.id]) }, pagination: pagination }
   end
 
   def show
@@ -60,13 +61,6 @@ class Api::RunsController < Api::BaseController
     render json: { attempts: run.attempts.order(:sequence).map { |attempt| Coordination.new(attempt).summary } }
   end
 
-  LEASE_TTL = 1.hour
-  ROLE_OPERATIONS = {
-    "target" => %w[prepare start progress heartbeat stop complete fail],
-    "collector" => %w[prepare start collect heartbeat stop artifact finalize fail],
-    "load_generator" => %w[prepare start progress heartbeat stop complete fail]
-  }.freeze
-
   # Starts a research repetition of an accepted manifest and its first attempt,
   # returning stable run and attempt identifiers. When the manifest declares
   # measurement instruments, their channels are reserved atomically and a lease
@@ -82,25 +76,9 @@ class Api::RunsController < Api::BaseController
       return render json: { error: "manifest_not_accepted" }, status: :unprocessable_entity
     end
 
-    requested_index = params[:repetition_index].presence&.to_i
-    created = false
-    run = attempt = nil
-    issued_grants = []
-    begin
-      manifest.with_lock do
-        existing = manifest.runs.find_by(repetition_index: requested_index) if requested_index
-        if existing
-          run = existing
-          attempt = existing.attempts.order(:sequence).last
-        else
-          created = true
-          index = requested_index || manifest.runs.maximum(:repetition_index).to_i + 1
-          run = manifest.start_repetition!(index: index)
-          attempt = run.start_attempt!
-          reservation = reserve_resources!(manifest, run)
-          issued_grants = issue_grants!(manifest, attempt, reservation) if reservation
-        end
-      end
+    started = begin
+      RunStarter.new(manifest, actor: Current.user, project: current_project, ip_address: request.remote_ip)
+        .start!(repetition_index: params[:repetition_index].presence&.to_i)
     rescue Resources::Reservation::ResourceUnavailable => error
       return render json: { error: "resource_unavailable", resource: error.resource_ref, detail: error.message },
         status: :unprocessable_entity
@@ -109,13 +87,9 @@ class Api::RunsController < Api::BaseController
         status: :conflict
     end
 
-    if created
-      AuditEvent.record!(actor: Current.user, project: current_project, action: "run:create",
-        outcome: "allowed", resource: run, ip_address: request.remote_ip)
-    end
-    render json: { run: run_json(run, detailed: true), attempt: attempt_json(attempt),
-      grants: issued_grants.map { |grant, secret| grant_secret_json(grant, secret) } },
-      status: created ? :created : :ok
+    render json: { run: run_json(started.run, detailed: true), attempt: attempt_json(started.attempt),
+      grants: started.grants.map { |grant, secret| grant_secret_json(grant, secret) } },
+      status: started.created ? :created : :ok
   end
 
   def update
@@ -133,57 +107,15 @@ class Api::RunsController < Api::BaseController
   end
 
   private
-    # Reserves the manifest's declared instrument channels for this run and leases
-    # them, returning the reservation (or nil when the manifest declares no
-    # instruments). Resources::Reservation refuses uncommissioned or already-held
-    # channels, which rolls back the enclosing transaction (and the new run).
-    def reserve_resources!(manifest, run)
-      refs = manifest_instrument_refs(manifest)
-      return nil if refs.empty?
 
-      reservation = Resources::Reservation.reserve!(resource_refs: refs, held_by: held_by(run), project: current_project)
-      reservation.acquire_lease!(ttl: LEASE_TTL)
-      reservation
-    end
 
-    # Issues an opaque attempt grant per declared participant role over the run's
-    # lease, each scoped to its machine identity, the attempt, permitted
-    # resources, and permitted operations. Returns [[grant, secret], ...].
-    def issue_grants!(manifest, attempt, reservation)
-      lease = reservation.current_lease
-      channels = manifest_instrument_refs(manifest)
-      resources = (manifest.content || {})["resources"] || {}
-
-      participants(resources, channels).map do |role, machine_identity, resource_refs|
-        grant, secret = lease.issue_grant!(machine_identity: machine_identity, role: role,
-          attempt_ref: attempt.public_id, resource_refs: resource_refs,
-          operations: ROLE_OPERATIONS.fetch(role), ttl: LEASE_TTL)
-        AuditEvent.record!(actor: Current.user, project: current_project, action: "grant:issue",
-          outcome: "allowed", resource: grant, ip_address: request.remote_ip)
-        [ grant, secret ]
-      end
-    end
-
-    def participants(resources, channels)
-      specs = []
-      specs << [ "target", resources["target"], [ resources["target"] ] ] if resources["target"].present?
-      specs << [ "collector", resources["collector_host"], channels + [ resources["collector_host"] ] ] if resources["collector_host"].present?
-      specs << [ "load_generator", resources["load_generator"], [ resources["load_generator"] ] ] if resources["load_generator"].present?
-      specs
-    end
 
     def release_reservation!(run)
       Resources::Reservation.where(held_by: held_by(run), state: "active").find_each(&:release!)
     end
 
-    def manifest_instrument_refs(manifest)
-      content = manifest.content || {}
-      Array(content.dig("measurement", "instruments")).filter_map { |instrument| instrument["resource_id"] }.uniq
-    end
 
-    def held_by(run)
-      "run:#{run.public_id}"
-    end
+    def held_by(run) = RunStarter.held_by(run)
 
     # Nested under resources :manifests (param: :manifest_id), so Rails exposes the
     # parent id as params[:manifest_manifest_id] in these run routes.
@@ -201,7 +133,11 @@ class Api::RunsController < Api::BaseController
 
     def run_json(run, detailed: false)
       json = { public_id: run.public_id, manifest_id: run.manifest_id, repetition_index: run.repetition_index,
-        state: run.state, created_at: run.created_at, updated_at: run.updated_at }
+        state: run.state, condition: run.condition, created_at: run.created_at, updated_at: run.updated_at }
+      if detailed
+        json.merge!(RunMetrics.for([ run ])[run.id].slice(:series_id, :series_position, :baseline_run_id, :mean_power_w,
+          :window_s, :baseline_mean_power_w, :net_power_w, :net_energy_j, :net_mj_per_request))
+      end
       json[:attempts] = run.attempts.order(:sequence).map { |attempt| attempt_json(attempt) } if detailed
       json
     end

@@ -12,6 +12,20 @@ module ManifestSpec
   DEFAULT_WINDOW_S = 5
   DEFAULT_SAMPLE_RATE_HZ = 5
   COMMISSIONED_KEYS = %w[device calibration instrument_ref].freeze
+  # Coordinated load runs: the collector starts first and must cover the other
+  # agents starting, the load generator's warm-up, the load window, and stopping.
+  ACQUISITION_SLACK_S = 15
+
+  # How long the collector acquires. Normally the measurement window; with an
+  # http_load workload the window is the load period, so the collector also
+  # covers the warm-up and the coordination slack around it.
+  def self.acquisition_s(manifest)
+    content = manifest.content || {}
+    window = (content.dig("method", "measurement_window_s") || DEFAULT_WINDOW_S).to_f
+    return window unless LoadSpec.workload(manifest) && content.dig("resources", "load_generator").present?
+
+    content.dig("method", "warmup_s").to_f + window + ACQUISITION_SLACK_S
+  end
 
   def self.for(manifest, run:, attempt:)
     content = manifest.content || {}
@@ -19,7 +33,7 @@ module ManifestSpec
     config = (instrument["config"] || {}).except(*COMMISSIONED_KEYS)
     {
       source: SOURCES.fetch(instrument["kind"], "simulated"),
-      window_s: content.dig("method", "measurement_window_s") || DEFAULT_WINDOW_S,
+      window_s: acquisition_s(manifest),
       sample_rate_hz: config["sample_rate_hz"] || DEFAULT_SAMPLE_RATE_HZ,
       run_id: run.public_id,
       attempt_id: attempt.public_id,

@@ -44,6 +44,7 @@ class Api::PlansController < Api::BaseController
             schema_version: manifest.schema_version, content_sha256: manifest.content_sha256,
             created_at: manifest.created_at, instruments: Array(content.dig("measurement", "instruments")).filter_map { |i| i["kind"] if i.is_a?(Hash) },
             measurement_window_s: content.dig("method", "measurement_window_s"),
+            workload: content.dig("workload", "kind"),
             activity: activity[manifest.id] }
         end
       end

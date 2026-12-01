@@ -20,6 +20,11 @@ const OUTCOME_OPTIONS: SelectOption[] = [
   ...dotted(['valid', 'partial', 'failed'], 'Any outcome'),
   { value: 'none', label: 'No result yet', icon: <StatusDot variant="neutral" label="No result" /> },
 ]
+const CONDITION_OPTIONS: SelectOption[] = [
+  { value: '', label: 'Load & baseline' },
+  { value: 'load', label: 'Loaded runs' },
+  { value: 'baseline', label: 'Idle baselines' },
+]
 const CLASS_OPTIONS: SelectOption[] = [
   { value: '', label: 'Any class' },
   ...['hardware_measured', 'software_estimated', 'simulated', 'imported'].map((c) => ({ value: c, label: sentenceCase(c) })),
@@ -41,6 +46,9 @@ export function RunsTable({ projectId, runs, showManifest = false, emptyText = '
   const set = <K extends keyof Filters>(key: K, value: Filters[K]) => setFilters((f) => ({ ...f, [key]: value }))
   const shown = useMemo(() => runs.filter((r) => matches(r, filters)), [runs, filters])
   const filtered = !isEmpty(filters.dates) || filters.state || filters.outcome || filters.measurementClass || filters.attempt
+    || filters.condition
+  const hasBaselines = runs.some((r) => r.condition === 'baseline')
+  const hasLoad = runs.some((r) => r.load?.kind === 'http_load')
 
   return (
     <div className="card runs-card">
@@ -54,6 +62,9 @@ export function RunsTable({ projectId, runs, showManifest = false, emptyText = '
             <Select size="sm" ariaLabel="Measurement class" value={filters.measurementClass} options={CLASS_OPTIONS}
               onChange={(v) => set('measurementClass', v)} style={{ minWidth: 150 }} />
             <Select size="sm" ariaLabel="Latest attempt" value={filters.attempt} options={ATTEMPT_OPTIONS} onChange={(v) => set('attempt', v)} />
+            {hasBaselines && (
+              <Select size="sm" ariaLabel="Condition" value={filters.condition} options={CONDITION_OPTIONS} onChange={(v) => set('condition', v)} />
+            )}
             {filtered && <button type="button" className="btn sm ghost" onClick={() => setFilters(NO_FILTERS)}>Clear filters</button>}
           </div>
         )}
@@ -71,8 +82,10 @@ export function RunsTable({ projectId, runs, showManifest = false, emptyText = '
         <table className="table">
           <thead>
             <tr>
-              <th>Run</th>{showManifest && <th>Manifest</th>}<th>Started</th><th>Run state</th><th>Attempt</th><th>Outcome</th><th>Class</th>
+              <th>Run</th>{showManifest && <th>Manifest</th>}{hasBaselines && <th>Condition</th>}<th>Started</th><th>Run state</th><th>Attempt</th><th>Outcome</th><th>Class</th>
               <th style={{ textAlign: 'right' }}>Gross energy</th><th style={{ textAlign: 'right' }}>Coverage</th>
+              {hasLoad && <th style={{ textAlign: 'right' }}>Req/s</th>}
+              {hasBaselines && <th style={{ textAlign: 'right' }} title="Net energy per request against its idle baseline">Net / req</th>}
             </tr>
           </thead>
           <tbody>
@@ -86,6 +99,7 @@ export function RunsTable({ projectId, runs, showManifest = false, emptyText = '
                     </Link> <span className="muted tiny">#{run.repetition_index}</span>
                   </td>
                   {showManifest && <td className="muted tiny">{run.revision !== undefined ? `#${run.revision}` : '—'}</td>}
+                  {hasBaselines && <td><span className={`pill${run.condition === 'baseline' ? '' : ' info'}`}>{run.condition === 'baseline' ? 'Baseline' : 'Load'}</span></td>}
                   <td className="muted tiny">{new Date(run.created_at).toLocaleString()}</td>
                   <td><StatusPill state={run.state} /></td>
                   <td>{run.latest_attempt_state ? <StatusPill state={run.latest_attempt_state} /> : <span className="muted">—</span>}</td>
@@ -95,6 +109,8 @@ export function RunsTable({ projectId, runs, showManifest = false, emptyText = '
                   <td className="muted tiny">{result ? sentenceCase(result.measurement_class) : '—'}</td>
                   <td style={{ textAlign: 'right' }}>{energyLabel(result?.gross_energy_j)}</td>
                   <td style={{ textAlign: 'right' }}>{result ? coverageLabel(result.coverage) : '—'}</td>
+                  {hasLoad && <td style={{ textAlign: 'right' }}>{run.load?.kind === 'http_load' ? run.load.rps.toFixed(0) : '—'}</td>}
+                  {hasBaselines && <td style={{ textAlign: 'right' }}>{typeof run.net_mj_per_request === 'number' ? `${run.net_mj_per_request.toFixed(2)} mJ` : '—'}</td>}
                 </tr>
               )
             })}

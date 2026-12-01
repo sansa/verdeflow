@@ -14,6 +14,9 @@ class ManifestExport
     gross_energy_j mean_power_w coverage_known coverage_fraction window_s
     analysis_method analysis_version result_sha256
     canonical_samples native_samples
+    condition series_id series_position baseline_run_id
+    load_requests load_ok load_errors load_rps latency_p50_ms latency_p95_ms latency_p99_ms
+    baseline_mean_power_w net_power_w net_energy_j net_mj_per_request
   ].freeze
 
   # Evidence status per artifact kind, as written to runs.csv.
@@ -34,7 +37,8 @@ class ManifestExport
 
   # Returns the ZIP bytes.
   def build
-    runs = @manifest.runs.order(:repetition_index).includes(:attempts, :results, :artifacts).to_a
+    runs = @manifest.runs.order(:repetition_index).includes(:attempts, :results, :artifacts, :series).to_a
+    @metrics = RunMetrics.for(runs)
     rows = []
     buffer = Zip::OutputStream.write_buffer do |zip|
       put(zip, "README.txt", readme)
@@ -90,6 +94,22 @@ class ManifestExport
         "result_sha256" => result&.content_sha256,
         "canonical_samples" => evidence[MeasurementEvidence::CANONICAL_KIND],
         "native_samples" => evidence[MeasurementEvidence::NATIVE_KIND]
+      }.merge(comparison_columns(@metrics[run.id] || {}))
+    end
+
+    # Series, load, and net columns (#26); blank when not applicable.
+    def comparison_columns(m)
+      load = m[:load] || {}
+      latency = load["latency_ms"] || {}
+      {
+        "condition" => m[:condition], "series_id" => m[:series_id], "series_position" => m[:series_position],
+        "baseline_run_id" => m[:baseline_run_id],
+        "load_requests" => load["requests"], "load_ok" => load["ok"],
+        "load_errors" => (load["http_errors"].to_i + load["transport_errors"].to_i if load["requests"]),
+        "load_rps" => load["rps"], "latency_p50_ms" => latency["p50"], "latency_p95_ms" => latency["p95"],
+        "latency_p99_ms" => latency["p99"],
+        "baseline_mean_power_w" => m[:baseline_mean_power_w], "net_power_w" => m[:net_power_w],
+        "net_energy_j" => m[:net_energy_j], "net_mj_per_request" => m[:net_mj_per_request]
       }
     end
 
@@ -123,7 +143,11 @@ class ManifestExport
         manifest.json   the manifest as accepted, with its plan
         runs.csv        one row per run: states, outcome, class, gross energy (J),
                         mean power (W), coverage, window, analysis version, and
-                        the evidence status of its samples
+                        the evidence status of its samples; for load series also
+                        the condition (load / baseline), its baseline run, the
+                        load applied (requests, errors, req/s, latency p50/p95/p99),
+                        and net power, net energy, and net energy per request
+                        (loaded minus baseline power, over the loaded window)
         runs/<run>/     per run: result-<method>@<version>.json (every analysis
                         version), canonical_samples.json, native_samples.json
 

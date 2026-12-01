@@ -130,8 +130,17 @@ export type LoadSummary =
       kind: 'http_load'; target: string; paths: string[]; concurrency: number
       requests: number; ok: number; http_errors: number; transport_errors: number
       duration_s: number; rps: number
-      latency_ms: { p50: number | null; p95: number | null; p99: number | null; max: number | null }
+      latency_ms: LatencyMs
+      per_request?: RequestLoad[]
     }
+
+export interface LatencyMs { p50: number | null; p95: number | null; p99: number | null; max: number | null }
+
+export interface RequestLoad {
+  name: string; method: string; path: string; weight: number
+  requests: number; ok: number; http_errors: number; transport_errors: number
+  latency_ms: LatencyMs
+}
 
 export interface Membership {
   id: number
@@ -152,6 +161,7 @@ export interface PlanManifestSummary {
   created_at?: string
   instruments?: string[] // instrument kinds, e.g. ['rapl']
   measurement_window_s?: number | null
+  workload?: string | null // workload kind, e.g. http_load (run as a series)
   activity?: ManifestActivity
 }
 
@@ -212,11 +222,28 @@ export interface Attempt {
 
 export type RunState = 'pending' | 'active' | 'finished' | 'failed' | 'cancelled'
 
-export interface Run {
+export type RunCondition = 'load' | 'baseline'
+
+// Series, load, and net figures for a run (#26). Net figures need a valid
+// loaded result and a valid idle-baseline result: net power = loaded - baseline.
+export interface RunComparison {
+  series_id?: string | null
+  series_position?: number | null
+  baseline_run_id?: string | null
+  mean_power_w?: number | null
+  window_s?: number | null
+  baseline_mean_power_w?: number | null
+  net_power_w?: number | null
+  net_energy_j?: number | null
+  net_mj_per_request?: number | null
+}
+
+export interface Run extends RunComparison {
   public_id: string
   manifest_id: number
   repetition_index: number
   state: RunState
+  condition?: RunCondition
   created_at: string
   updated_at: string
   attempts?: Attempt[]
@@ -237,6 +264,23 @@ export interface RunSummary extends Run {
   attempt_count: number
   latest_attempt_state: AttemptState | null
   latest_result: RunResultSummary | null
+  load?: LoadSummary | null // what the load generator applied in the window
+}
+
+export interface Series {
+  id: string
+  state: 'pending' | 'running' | 'finished' | 'failed' | 'cancelled'
+  repetitions: number
+  baseline: boolean
+  total: number // runs planned
+  position: number // runs started
+  cancel_requested: boolean
+  error: string | null
+  plan: { position: number; condition: RunCondition; repetition: number }[]
+  started_at: string | null
+  finished_at: string | null
+  created_at: string
+  runs: { public_id: string; position: number; condition: RunCondition; state: RunState }[]
 }
 
 export interface GrantSecret {

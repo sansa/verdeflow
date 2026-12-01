@@ -1,0 +1,80 @@
+import { Link } from 'react-router-dom'
+import type { Series } from '../api/types'
+import { sentenceCase } from './status'
+import { StatusDot } from './StatusDot'
+
+function duration(s: number): string {
+  if (s < 90) return `${Math.round(s)} s`
+  return `${Math.round(s / 60)} min`
+}
+
+/**
+ * The manifest's series (#26): the latest one with its progress, one cell per
+ * planned run (baseline or load), the run each cell started, and Cancel; and a
+ * Run series button with the plan it will execute.
+ */
+export function SeriesCard({ projectId, series, plannedRuns, perRunS, canRun, busy, onStart, onCancel }: {
+  projectId: string
+  series: Series[]
+  plannedRuns: { repetitions: number; baseline: boolean }
+  perRunS: number // collector acquisition + cooldown, for an estimate
+  canRun: boolean
+  busy: boolean
+  onStart: () => void
+  onCancel: (series: Series) => void
+}) {
+  const latest = series[0]
+  const active = latest && (latest.state === 'pending' || latest.state === 'running')
+  const total = plannedRuns.repetitions * (plannedRuns.baseline ? 2 : 1)
+
+  return (
+    <div className="card">
+      <div className="spread" style={{ marginBottom: 10 }}>
+        <div className="section-title" style={{ margin: 0 }}>Series</div>
+        {canRun && !active && (
+          <button className="btn primary sm" disabled={busy} onClick={onStart}
+            title="Runs every repetition in order on this host's agents (and the idle baselines, if the manifest asks for them)">
+            Run series
+          </button>
+        )}
+      </div>
+      <p className="muted tiny" style={{ marginTop: 0 }}>
+        {plannedRuns.repetitions} repetition{plannedRuns.repetitions === 1 ? '' : 's'}
+        {plannedRuns.baseline ? ', each paired with an idle baseline' : ''}: {total} run{total === 1 ? '' : 's'}, about {duration(total * perRunS)}.
+      </p>
+      {!latest ? <p className="muted tiny" style={{ margin: 0 }}>No series yet.</p> : (
+        <>
+          <div className="row" style={{ gap: 8, marginBottom: 8 }}>
+            <StatusDot state={latest.state === 'running' ? 'running' : latest.state} />
+            <strong style={{ fontSize: 13, fontWeight: 500 }}>{sentenceCase(latest.state)}</strong>
+            <span className="muted tiny">
+              {latest.position} of {latest.total} runs started
+              {latest.started_at ? ` · started ${new Date(latest.started_at).toLocaleString()}` : ''}
+              {latest.cancel_requested && active ? ' · stopping after the current run' : ''}
+            </span>
+            {active && !latest.cancel_requested && canRun && (
+              <button className="btn sm" style={{ marginLeft: 'auto' }} disabled={busy} onClick={() => onCancel(latest)}>Cancel</button>
+            )}
+          </div>
+          {latest.error && <div className="banner">{latest.error}</div>}
+          <div className="series-steps" role="list" aria-label="Series progress">
+            {latest.plan.map((step) => {
+              const run = latest.runs.find((r) => r.position === step.position)
+              const label = `#${step.position} ${step.condition === 'baseline' ? 'idle baseline' : 'load'} (repetition ${step.repetition})${run ? `: ${run.state}` : ': not started'}`
+              const cell = (
+                <>
+                  <span className="series-step-kind">{step.condition === 'baseline' ? 'B' : 'L'}</span>
+                  {run ? <StatusDot state={run.state} pulse={run.state === 'active'} label={label} /> : <StatusDot variant="neutral" label={label} />}
+                </>
+              )
+              return run
+                ? <Link key={step.position} role="listitem" className="series-step" title={label} to={`/projects/${projectId}/runs/${run.public_id}`}>{cell}</Link>
+                : <span key={step.position} role="listitem" className="series-step pending" title={label}>{cell}</span>
+            })}
+          </div>
+          <p className="muted tiny" style={{ marginBottom: 0 }}>L = loaded run, B = idle baseline. Each cell opens its run.</p>
+        </>
+      )}
+    </div>
+  )
+}

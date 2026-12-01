@@ -103,6 +103,23 @@ impl ControlPlaneClient {
     /// Fetches the collector's measurement spec (`GET
     /// /api/agent/attempts/:id/measurement_spec`). The body is the stdin
     /// document for the measure pipeline and is passed through unparsed.
+    /// Fetches the load generator's load spec (`GET
+    /// /api/agent/attempts/:id/load_spec`): the manifest's request mix, warm-up,
+    /// window, and whether this run is an idle baseline.
+    pub fn load_spec(
+        &self,
+        attempt_id: &str,
+        machine_identity: &str,
+        grant_secret: &str,
+    ) -> std::io::Result<HttpResponse> {
+        let path = format!(
+            "/api/agent/attempts/{}/load_spec?machine_identity={}",
+            attempt_id,
+            percent_encode(machine_identity)
+        );
+        self.send("GET", &path, grant_secret, None)
+    }
+
     pub fn measurement_spec(
         &self,
         attempt_id: &str,

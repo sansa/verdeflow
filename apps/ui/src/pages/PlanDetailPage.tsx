@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { api, ApiError } from '../api/client'
-import type { Plan, PlanManifestSummary, RunSummary } from '../api/types'
+import type { DeviceHost, Plan, PlanManifestSummary, RunSummary } from '../api/types'
 import { Breadcrumb } from '../components/Breadcrumb'
 import { activityStatus, RUN_ACTIVITY_LEGEND } from '../components/status'
 import { StatusDot } from '../components/StatusDot'
@@ -9,9 +9,25 @@ import { StatusLegend } from '../components/StatusLegend'
 import { RunsTable } from '../components/RunsTable'
 import { StatusPill } from '../components/StatusPill'
 import { ago, energyLabel } from '../format'
-import { buildManifest, ESTIMATORS, STARTER_CONTENT, type EstimatorKey } from '../manifestTemplates'
+import { buildHttpLoadManifest, buildManifest, ESTIMATORS, STARTER_CONTENT, type EstimatorKey } from '../manifestTemplates'
 import { Select } from '../components/Select'
 import { useConfirm } from '../components/confirm'
+
+type MethodKey = EstimatorKey | 'http_load'
+
+const METHODS: { key: MethodKey; label: string; hint: string }[] = [
+  ...ESTIMATORS,
+  { key: 'http_load', label: 'HTTP load test (coordinated)',
+    hint: 'The load generator sends a request mix to a running service for the window, after a warm-up; the collector measures the chosen channel. Edit the requests (method, path, body, headers, weight) in the JSON. With an idle baseline each repetition is paired with a no-load run, so net energy per request is reported. Run it with "Run series" on the manifest.' },
+]
+
+/** The instrument plugin for a commissioned channel, from its instrument. */
+function instrumentKind(model: string, driver: string | null): string {
+  if (driver === 'ina260') return 'ina260'
+  if (/rapl/i.test(model)) return 'rapl'
+  if (/utilization|tdp/i.test(model)) return 'utilization_tdp'
+  return 'rapl'
+}
 
 function Metric({ label, value, sub }: { label: string; value: string | number; sub?: string }) {
   return (
@@ -26,6 +42,7 @@ function Metric({ label, value, sub }: { label: string; value: string | number; 
 interface ManifestActions {
   onAccept: () => void
   onStartRun: () => void
+  onRunSeries: () => void
   onEdit: () => void
   onDiscard: () => void
   onDuplicate: () => void
@@ -87,7 +104,9 @@ function ManifestCard({ projectId, manifest, canWrite, busy, editing, actions }:
             </>
           ) : (
             <>
-              <button className="btn sm primary" disabled={busy} onClick={actions.onStartRun}>Start run</button>
+              {manifest.workload === 'http_load'
+                ? <button className="btn sm primary" disabled={busy} onClick={actions.onRunSeries}>Run series</button>
+                : <button className="btn sm primary" disabled={busy} onClick={actions.onStartRun}>Start run</button>}
               <button className="btn sm" disabled={busy} onClick={actions.onDuplicate}
                 title="Start a new draft from this manifest's content">Duplicate as draft</button>
             </>
@@ -112,7 +131,17 @@ export function PlanDetailPage() {
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [content, setContent] = useState(STARTER_CONTENT)
-  const [source, setSource] = useState<EstimatorKey>('utilization_tdp')
+  const [source, setSource] = useState<MethodKey>('utilization_tdp')
+  // HTTP load test template fields.
+  const [hosts, setHosts] = useState<DeviceHost[]>([])
+  const [targetUrl, setTargetUrl] = useState('http://127.0.0.1:9966/petclinic')
+  const [concurrency, setConcurrency] = useState(8)
+  const [warmupS, setWarmupS] = useState(30)
+  const [repetitions, setRepetitions] = useState(3)
+  const [baseline, setBaseline] = useState<'idle' | 'none'>('idle')
+  const [channel, setChannel] = useState('')
+  const [targetId, setTargetId] = useState('reg:host/service-under-test')
+  const [loadGenId, setLoadGenId] = useState('reg:host/loadgen-local')
   const [windowS, setWindowS] = useState(5)
   const [tdpW, setTdpW] = useState(28)
   const [workers, setWorkers] = useState(2)
@@ -165,12 +194,39 @@ export function PlanDetailPage() {
 
   useEffect(() => {
     api.project(projectId).then((r) => setProjectName(r.project.name)).catch(() => {})
+    api.devices().then((r) => setHosts(r.hosts)).catch(() => {})
     load()
   }, [projectId, load])
+
+  // Available channels to measure with, for the HTTP load template.
+  const channels = hosts.flatMap((h) => h.instruments.flatMap((i) => i.channels
+    .filter((c) => c.state === 'available')
+    .map((c) => ({ channel: c.resource_id, host: h.resource_id, kind: instrumentKind(i.model, i.driver), model: i.model }))))
+  const chosen = channels.find((c) => c.channel === channel) ?? channels[0]
+
+  function generate() {
+    if (source === 'http_load') {
+      if (!chosen) { setError('No available channel to measure with: commission one on the Devices page.'); return }
+      setContent(buildHttpLoadManifest({
+        targetUrl, concurrency, warmupS, windowS, repetitions, baseline: baseline === 'idle',
+        channel: chosen.channel, collectorHost: chosen.host, instrumentKind: chosen.kind, target: targetId, loadGenerator: loadGenId,
+      }))
+    } else {
+      setContent(buildManifest(source, windowS, tdpW, workers))
+    }
+  }
 
   async function act(fn: () => Promise<unknown>, fallback: string) {
     setBusy(true); setError(null)
     try { await fn(); await load() } catch (e) { reportError(e, fallback) } finally { setBusy(false) }
+  }
+
+  async function runSeries(manifestId: number) {
+    setBusy(true); setError(null)
+    try {
+      await api.startSeries(projectId, manifestId)
+      navigate(`/projects/${projectId}/manifests/${manifestId}`)
+    } catch (e) { reportError(e, 'Could not start the series.') } finally { setBusy(false) }
   }
 
   async function startRun(manifestId: number) {
@@ -258,6 +314,7 @@ export function PlanDetailPage() {
               actions={{
                 onAccept: () => act(() => api.acceptManifest(projectId, m.id), 'Could not accept manifest.'),
                 onStartRun: () => startRun(m.id),
+                onRunSeries: () => runSeries(m.id),
                 onEdit: () => openInEditor(m.id, 'edit'),
                 onDiscard: () => discard(m),
                 onDuplicate: () => openInEditor(m.id, 'duplicate'),
@@ -281,12 +338,12 @@ export function PlanDetailPage() {
             <div className="section-title">Measurement method</div>
             <div className="row" style={{ flexWrap: 'wrap', alignItems: 'flex-end', gap: 12 }}>
               <div className="field" style={{ margin: 0 }}>
-                <label>Estimator</label>
-                <Select<EstimatorKey> ariaLabel="Estimator" value={source} onChange={setSource} style={{ width: 240 }}
-                  options={ESTIMATORS.map((e) => ({ value: e.key, label: e.label }))} />
+                <label>Method</label>
+                <Select<MethodKey> ariaLabel="Method" value={source} onChange={setSource} style={{ width: 260 }}
+                  options={METHODS.map((e) => ({ value: e.key, label: e.label }))} />
               </div>
               <div className="field" style={{ margin: 0 }}>
-                <label>Window (s)</label>
+                <label>{source === 'http_load' ? 'Window = load period (s)' : 'Window (s)'}</label>
                 <input className="input" type="number" min={1} value={windowS}
                   onChange={(e) => setWindowS(Number(e.target.value))} style={{ maxWidth: 100 }} />
               </div>
@@ -304,12 +361,55 @@ export function PlanDetailPage() {
                   </div>
                 </>
               )}
-              <button type="button" className="btn" onClick={() => setContent(buildManifest(source, windowS, tdpW, workers))}>
-                Generate manifest
-              </button>
+              {source === 'http_load' && (
+                <>
+                  <div className="field" style={{ margin: 0 }}>
+                    <label>Warm-up (s)</label>
+                    <input className="input" type="number" min={0} value={warmupS}
+                      onChange={(e) => setWarmupS(Number(e.target.value))} style={{ maxWidth: 100 }} />
+                  </div>
+                  <div className="field" style={{ margin: 0 }}>
+                    <label>Concurrency</label>
+                    <input className="input" type="number" min={1} max={256} value={concurrency}
+                      onChange={(e) => setConcurrency(Number(e.target.value))} style={{ maxWidth: 100 }} />
+                  </div>
+                  <div className="field" style={{ margin: 0 }}>
+                    <label>Repetitions</label>
+                    <input className="input" type="number" min={1} max={50} value={repetitions}
+                      onChange={(e) => setRepetitions(Number(e.target.value))} style={{ maxWidth: 100 }} />
+                  </div>
+                  <div className="field" style={{ margin: 0 }}>
+                    <label>Baseline</label>
+                    <Select<'idle' | 'none'> ariaLabel="Baseline" value={baseline} onChange={setBaseline} style={{ width: 200 }}
+                      options={[
+                        { value: 'idle', label: 'Idle baseline per run', hint: 'Pairs each loaded run with a no-load run' },
+                        { value: 'none', label: 'No baseline', hint: 'Gross energy only' },
+                      ]} />
+                  </div>
+                  <div className="field" style={{ margin: 0, flexBasis: '100%' }}>
+                    <label>Target URL (http only)</label>
+                    <input className="input" value={targetUrl} onChange={(e) => setTargetUrl(e.target.value)} style={{ maxWidth: 420 }} />
+                  </div>
+                  <div className="field" style={{ margin: 0 }}>
+                    <label>Measure with</label>
+                    <Select ariaLabel="Measure with" value={chosen?.channel ?? ''} onChange={setChannel} placeholder="No available channel"
+                      style={{ minWidth: 260 }}
+                      options={channels.map((c) => ({ value: c.channel, label: c.channel.replace(/^reg:channel\//, ''), hint: `${c.model} on ${c.host.replace(/^reg:host\//, '')}` }))} />
+                  </div>
+                  <div className="field" style={{ margin: 0 }}>
+                    <label>Service under test (id)</label>
+                    <input className="input" value={targetId} onChange={(e) => setTargetId(e.target.value)} style={{ maxWidth: 240 }} />
+                  </div>
+                  <div className="field" style={{ margin: 0 }}>
+                    <label>Load generator (id)</label>
+                    <input className="input" value={loadGenId} onChange={(e) => setLoadGenId(e.target.value)} style={{ maxWidth: 240 }} />
+                  </div>
+                </>
+              )}
+              <button type="button" className="btn" onClick={generate}>Generate manifest</button>
             </div>
             <p className="muted tiny" style={{ marginTop: 8, marginBottom: 0 }}>
-              {ESTIMATORS.find((e) => e.key === source)?.hint}
+              {METHODS.find((e) => e.key === source)?.hint}
             </p>
           </div>
           <form onSubmit={submitManifest} className="stack">
