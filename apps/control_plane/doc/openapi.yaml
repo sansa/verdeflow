@@ -229,7 +229,11 @@ paths:
                 repetition_index: { type: integer, minimum: 1 }
       responses:
         '201':
-          description: Run and first attempt started
+          description: >
+            Run and first attempt started. When the manifest declares measurement
+            instruments, their channels are reserved and leased, and an opaque
+            attempt grant is issued per declared participant role (grants[]).
+            Grant secrets are returned once here only.
           content:
             application/json:
               schema:
@@ -237,8 +241,9 @@ paths:
                 properties:
                   run: { $ref: '#/components/schemas/Run' }
                   attempt: { $ref: '#/components/schemas/Attempt' }
+                  grants: { type: array, items: { $ref: '#/components/schemas/GrantSecret' } }
         '200':
-          description: Existing run returned (idempotent)
+          description: Existing run returned (idempotent); no grants re-issued
           content:
             application/json:
               schema:
@@ -246,15 +251,24 @@ paths:
                 properties:
                   run: { $ref: '#/components/schemas/Run' }
                   attempt: { $ref: '#/components/schemas/Attempt' }
+                  grants: { type: array, items: { $ref: '#/components/schemas/GrantSecret' } }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: A required instrument channel is already reserved
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              examples:
+                conflict: { value: { error: resource_conflict, resource: "reg:channel/otii-01-main" } }
         '422':
-          description: Manifest not accepted
+          description: Manifest not accepted, or a required channel is uncommissioned
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
               examples:
                 notAccepted: { value: { error: manifest_not_accepted } }
+                unavailable: { value: { error: resource_unavailable, resource: "reg:channel/pending" } }
   /projects/{projectId}/runs/{runId}:
     parameters:
       - $ref: '#/components/parameters/projectId'
@@ -417,3 +431,14 @@ components:
         state: { type: string, enum: [pending, running, succeeded, failed, cancelled] }
         started_at: { type: [string, "null"], format: date-time }
         finished_at: { type: [string, "null"], format: date-time }
+    GrantSecret:
+      type: object
+      description: An opaque attempt grant. The secret is returned once and only its hash is stored.
+      properties:
+        role: { type: string, enum: [target, load_generator, collector, control] }
+        machine_identity: { type: string, description: Host resource id until mTLS enrollment (#35) }
+        secret: { type: string, description: "Opaque grant secret (vfgrant_...), shown once" }
+        attempt_ref: { type: string, format: uuid }
+        resource_refs: { type: array, items: { type: string } }
+        operations: { type: array, items: { type: string } }
+        expires_at: { type: string, format: date-time }
