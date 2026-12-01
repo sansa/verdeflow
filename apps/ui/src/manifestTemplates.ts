@@ -1,5 +1,5 @@
-// Manifest templates: the software estimators the measure CLI implements, and a
-// coordinated HTTP load test (#26).
+// Manifest templates for the software estimators the measure CLI implements.
+// The coordinated HTTP load test has its own form (loadTest.ts, LoadTestForm).
 
 export type EstimatorKey = 'simulated' | 'utilization_tdp' | 'rapl' | 'codecarbon'
 
@@ -28,44 +28,3 @@ export function buildManifest(source: EstimatorKey, windowS: number, tdpW: numbe
 }
 
 export const STARTER_CONTENT = buildManifest('utilization_tdp', 5, 28, 2)
-
-export interface HttpLoadTemplate {
-  targetUrl: string
-  concurrency: number
-  warmupS: number
-  windowS: number
-  repetitions: number
-  baseline: boolean
-  channel: string // a commissioned channel, e.g. reg:channel/package-0
-  collectorHost: string // the channel's host
-  instrumentKind: string // the channel's instrument kind, e.g. rapl
-  target: string // registry id for the system under test
-  loadGenerator: string // registry id for the load generator host
-}
-
-/**
- * A coordinated HTTP load test: the load generator sends `requests` (edit the
- * mix in the JSON: method, path, body, headers, weight) for the window after a
- * warm-up; with a baseline each repetition is paired with an idle run.
- */
-export function buildHttpLoadManifest(t: HttpLoadTemplate): string {
-  const instrumentConfig = t.instrumentKind === 'rapl' ? { zone_path: '/sys/class/powercap/intel-rapl:0' } : {}
-  return JSON.stringify({
-    schema_version: '0.1.0',
-    repetitions: t.repetitions,
-    ordering: { randomize: true, seed: 42 },
-    method: { warmup_s: t.warmupS, measurement_window_s: t.windowS, cooldown_s: 5, baseline: t.baseline ? 'idle' : 'none' },
-    workload: {
-      kind: 'http_load', schema_version: '1.1.0',
-      config: {
-        target_url: t.targetUrl, concurrency: t.concurrency, timeout_s: 10,
-        requests: [
-          { name: 'list items', method: 'GET', path: 'api/items', weight: 3 },
-          { name: 'create item', method: 'POST', path: 'api/items', weight: 1, body: { name: 'load test' } },
-        ],
-      },
-    },
-    measurement: { instruments: [{ kind: t.instrumentKind, schema_version: t.instrumentKind === 'rapl' ? '1.1.0' : '1.0.0', resource_id: t.channel, config: instrumentConfig }] },
-    resources: { collector_host: t.collectorHost, target: t.target, load_generator: t.loadGenerator },
-  }, null, 2)
-}

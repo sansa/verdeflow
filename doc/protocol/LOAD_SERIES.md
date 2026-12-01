@@ -4,6 +4,13 @@
 
 ## 1. Where things are defined
 
+**In the UI:** on a plan page, under *New draft manifest*, choose the method **HTTP load test (coordinated)**. The form has three parts:
+1. **Service under test:** base URL, service id, and load generator id.
+2. **Requests:** one row per endpoint: name, method, path, and weight (with its share of the mix). Expand **Body** for a JSON body (validated as you type, with Format and Clear) or **Headers** for extra headers. Rows can be reordered or removed.
+3. **Load, timing, and measurement:** concurrency, timeout, warm-up, measured window, cooldown, repetitions, baseline, order, and the channel that measures.
+
+The manifest JSON is generated from the form (shown read-only), and Submit stays disabled until every field is valid. Edit and Duplicate on a load-test manifest reopen it in the form, and the manifest page's **Workload** card shows the mix. Everything below is what the form writes:
+
 | What | Where | Notes |
 | --- | --- | --- |
 | Endpoints, method, payload, headers, mix | `workload` with `kind: http_load`, `schema_version: 1.1.0`: `config.requests[]`, each with `name`, `method`, `path`, `body`, `headers`, and `weight` | `path` is relative to `config.target_url` (plain `http://` only). `body` is any JSON value, sent as `application/json`. `weight` sets the request's share of the mix. |

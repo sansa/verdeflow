@@ -1,0 +1,228 @@
+import { useState } from 'react'
+import {
+  BODY_METHODS, HTTP_METHODS, newKey, newRequest,
+  type HttpMethod, type LoadTestDraft, type RequestDraft,
+} from '../loadTest'
+import { Select } from './Select'
+
+export interface ChannelChoice { channel: string; host: string; kind: string; model: string }
+
+function FieldError({ text }: { text?: string }) {
+  return text ? <div className="field-error">{text}</div> : null
+}
+
+function NumberField({ label, value, onChange, min, max, step, error, width = 100, hint }: {
+  label: string; value: number; onChange: (v: number) => void; min?: number; max?: number; step?: number
+  error?: string; width?: number; hint?: string
+}) {
+  return (
+    <div className="field" style={{ margin: 0 }}>
+      <label title={hint}>{label}</label>
+      <input className={`input${error ? ' invalid' : ''}`} type="number" min={min} max={max} step={step} value={Number.isNaN(value) ? '' : value}
+        onChange={(e) => onChange(e.target.valueAsNumber)} style={{ width }} />
+      <FieldError text={error} />
+    </div>
+  )
+}
+
+function RequestRow({ request, index, share, base, errors, onChange, onRemove, onMove, canRemove, last }: {
+  request: RequestDraft; index: number; share: number; base: string; errors: Record<string, string>
+  onChange: (r: RequestDraft) => void; onRemove: () => void; onMove: (delta: -1 | 1) => void; canRemove: boolean; last: boolean
+}) {
+  const [open, setOpen] = useState<'body' | 'headers' | null>(null)
+  const set = <K extends keyof RequestDraft>(key: K, value: RequestDraft[K]) => onChange({ ...request, [key]: value })
+  const err = (field: string) => errors[`requests.${request.key}.${field}`]
+  const takesBody = BODY_METHODS.includes(request.method)
+  const hasBody = request.bodyText.trim() !== ''
+
+  function formatBody() {
+    try { set('bodyText', JSON.stringify(JSON.parse(request.bodyText), null, 2)) } catch { /* the error is shown already */ }
+  }
+
+  return (
+    <div className={`request-row${err('body') || err('path') || err('headers') ? ' has-error' : ''}`}>
+      <div className="request-main">
+        <span className="request-index">{index + 1}</span>
+        <input className="input" placeholder="Name (e.g. list owners)" value={request.name}
+          onChange={(e) => set('name', e.target.value)} style={{ width: 170 }} aria-label={`Request ${index + 1} name`} />
+        <Select<HttpMethod> size="sm" ariaLabel={`Request ${index + 1} method`} value={request.method} style={{ width: 96, minWidth: 96 }}
+          onChange={(m) => { set('method', m); if (BODY_METHODS.includes(m) && !hasBody) setOpen('body') }}
+          options={HTTP_METHODS.map((m) => ({ value: m, label: m }))} />
+        <div className="path-input">
+          <span className="path-base" title={base}>{base.replace(/^http:\/\//, '')}/</span>
+          <input className={`input${err('path') ? ' invalid' : ''}`} placeholder="api/owners/1" value={request.path}
+            onChange={(e) => set('path', e.target.value)} aria-label={`Request ${index + 1} path`} />
+        </div>
+        <div className="weight-input" title="Relative frequency in the mix">
+          <input className={`input${err('weight') ? ' invalid' : ''}`} type="number" min={1} max={100} value={Number.isNaN(request.weight) ? '' : request.weight}
+            onChange={(e) => set('weight', e.target.valueAsNumber)} aria-label={`Request ${index + 1} weight`} />
+          <span className="muted tiny">{share.toFixed(0)}%</span>
+        </div>
+        <div className="request-actions">
+          <button type="button" className={`btn sm${open === 'body' ? ' active' : ''}${hasBody ? ' set' : ''}`}
+            onClick={() => setOpen(open === 'body' ? null : 'body')} title={takesBody ? 'JSON request body' : 'Bodies are usually sent with POST, PUT, or PATCH'}>
+            Body{hasBody ? ' ●' : ''}
+          </button>
+          <button type="button" className={`btn sm${open === 'headers' ? ' active' : ''}${request.headers.length ? ' set' : ''}`}
+            onClick={() => setOpen(open === 'headers' ? null : 'headers')}>
+            Headers{request.headers.length ? ` (${request.headers.length})` : ''}
+          </button>
+          <button type="button" className="btn sm ghost" disabled={index === 0} onClick={() => onMove(-1)} aria-label="Move up">↑</button>
+          <button type="button" className="btn sm ghost" disabled={last} onClick={() => onMove(1)} aria-label="Move down">↓</button>
+          <button type="button" className="btn sm ghost" disabled={!canRemove} onClick={onRemove} aria-label={`Remove request ${index + 1}`}>✕</button>
+        </div>
+      </div>
+      <FieldError text={err('path') || err('weight')} />
+      {open === 'body' && (
+        <div className="request-detail">
+          <div className="spread">
+            <label className="muted tiny">JSON body, sent as <code>application/json</code>{!takesBody && ` (unusual for ${request.method})`}</label>
+            <div className="row" style={{ gap: 6 }}>
+              <button type="button" className="btn sm ghost" onClick={formatBody} disabled={!hasBody}>Format</button>
+              <button type="button" className="btn sm ghost" onClick={() => set('bodyText', '')} disabled={!hasBody}>Clear</button>
+            </div>
+          </div>
+          <textarea className={`input${err('body') ? ' invalid' : ''}`} spellCheck={false} placeholder='{"firstName": "Load"}'
+            value={request.bodyText} onChange={(e) => set('bodyText', e.target.value)} style={{ minHeight: 110 }} />
+          <FieldError text={err('body')} />
+        </div>
+      )}
+      {open === 'headers' && (
+        <div className="request-detail">
+          {request.headers.length === 0 && <p className="muted tiny" style={{ margin: '0 0 6px' }}>No extra headers. Accept: application/json is sent by default.</p>}
+          {request.headers.map((h, i) => (
+            <div key={h.key} className="row" style={{ gap: 6, marginBottom: 6 }}>
+              <input className="input" placeholder="Header-Name" value={h.name} style={{ width: 200 }} aria-label="Header name"
+                onChange={(e) => set('headers', request.headers.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))} />
+              <input className="input" placeholder="value" value={h.value} style={{ flex: 1 }} aria-label="Header value"
+                onChange={(e) => set('headers', request.headers.map((x, j) => (j === i ? { ...x, value: e.target.value } : x)))} />
+              <button type="button" className="btn sm ghost" aria-label="Remove header"
+                onClick={() => set('headers', request.headers.filter((_, j) => j !== i))}>✕</button>
+            </div>
+          ))}
+          <button type="button" className="btn sm" onClick={() => set('headers', [...request.headers, { key: newKey(), name: '', value: '' }])}>
+            + Add header
+          </button>
+          <FieldError text={err('headers')} />
+        </div>
+      )}
+    </div>
+  )
+}
+
+/**
+ * The HTTP load test form (#26): the service under test, the request mix
+ * (method, path, JSON body, headers, weight), the load and timing, and what
+ * measures it. Every change rebuilds the manifest (loadTest.ts).
+ */
+export function LoadTestForm({ draft, onChange, channels, errors }: {
+  draft: LoadTestDraft
+  onChange: (d: LoadTestDraft) => void
+  channels: ChannelChoice[]
+  errors: Record<string, string>
+}) {
+  const set = <K extends keyof LoadTestDraft>(key: K, value: LoadTestDraft[K]) => onChange({ ...draft, [key]: value })
+  const totalWeight = draft.requests.reduce((a, r) => a + (r.weight > 0 ? r.weight : 0), 0) || 1
+  const runs = draft.repetitions * (draft.baseline ? 2 : 1)
+  const perRunS = draft.warmupS + draft.windowS + 15 + draft.cooldownS
+  const minutes = Math.max(1, Math.round((runs * perRunS) / 60))
+
+  function updateRequest(i: number, r: RequestDraft) {
+    set('requests', draft.requests.map((x, j) => (j === i ? r : x)))
+  }
+  function move(i: number, delta: -1 | 1) {
+    const next = [...draft.requests]
+    ;[next[i], next[i + delta]] = [next[i + delta], next[i]]
+    set('requests', next)
+  }
+
+  return (
+    <div className="load-form">
+      <section>
+        <div className="load-form-title">1 · Service under test</div>
+        <div className="row" style={{ flexWrap: 'wrap', alignItems: 'flex-start', gap: 12 }}>
+          <div className="field" style={{ margin: 0, flex: '1 1 320px' }}>
+            <label>Base URL (http only)</label>
+            <input className={`input${errors.targetUrl ? ' invalid' : ''}`} value={draft.targetUrl} placeholder="http://127.0.0.1:9966/petclinic"
+              onChange={(e) => set('targetUrl', e.target.value)} />
+            <FieldError text={errors.targetUrl} />
+          </div>
+          <div className="field" style={{ margin: 0 }}>
+            <label title="A registry id naming the service under test">Service id</label>
+            <input className={`input${errors.target ? ' invalid' : ''}`} value={draft.target} onChange={(e) => set('target', e.target.value)} style={{ width: 230 }} />
+            <FieldError text={errors.target} />
+          </div>
+          <div className="field" style={{ margin: 0 }}>
+            <label title="A registry id naming the host that sends the load">Load generator id</label>
+            <input className={`input${errors.loadGenerator ? ' invalid' : ''}`} value={draft.loadGenerator} onChange={(e) => set('loadGenerator', e.target.value)} style={{ width: 230 }} />
+            <FieldError text={errors.loadGenerator} />
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <div className="spread">
+          <div className="load-form-title">2 · Requests <span className="muted tiny">sent round-robin by weight; each worker sends the next when the previous answers</span></div>
+          <button type="button" className="btn sm" onClick={() => set('requests', [...draft.requests, newRequest()])}>+ Add request</button>
+        </div>
+        <div className="request-head muted tiny" aria-hidden="true">
+          <span style={{ width: 22 }} /><span style={{ width: 170 }}>Name</span><span style={{ width: 96 }}>Method</span>
+          <span style={{ flex: 1 }}>Path</span><span style={{ width: 104 }}>Weight · share</span><span style={{ width: 232 }} />
+        </div>
+        {draft.requests.map((r, i) => (
+          <RequestRow key={r.key} request={r} index={i} base={draft.targetUrl.replace(/\/+$/, '')}
+            share={((r.weight > 0 ? r.weight : 0) / totalWeight) * 100} errors={errors}
+            onChange={(next) => updateRequest(i, next)} onRemove={() => set('requests', draft.requests.filter((_, j) => j !== i))}
+            onMove={(delta) => move(i, delta)} canRemove={draft.requests.length > 1} last={i === draft.requests.length - 1} />
+        ))}
+        <FieldError text={errors.requests} />
+      </section>
+
+      <section>
+        <div className="load-form-title">3 · Load, timing, and measurement</div>
+        <div className="row" style={{ flexWrap: 'wrap', alignItems: 'flex-start', gap: 12 }}>
+          <NumberField label="Concurrency" value={draft.concurrency} onChange={(v) => set('concurrency', v)} min={1} max={256} error={errors.concurrency}
+            hint="Workers sending in a closed loop, each on one keep-alive connection" />
+          <NumberField label="Timeout (s)" value={draft.timeoutS} onChange={(v) => set('timeoutS', v)} min={0.1} max={120} step={0.5} />
+          <NumberField label="Warm-up (s)" value={draft.warmupS} onChange={(v) => set('warmupS', v)} min={0} error={errors.warmupS}
+            hint="Untimed load before the window (e.g. JVM warm-up); not measured" />
+          <NumberField label="Measured window (s)" value={draft.windowS} onChange={(v) => set('windowS', v)} min={1} error={errors.windowS} width={130}
+            hint="The load period that is measured" />
+          <NumberField label="Cooldown (s)" value={draft.cooldownS} onChange={(v) => set('cooldownS', v)} min={0} hint="Pause between runs" />
+          <NumberField label="Repetitions" value={draft.repetitions} onChange={(v) => set('repetitions', v)} min={1} max={50} error={errors.repetitions} />
+          <div className="field" style={{ margin: 0 }}>
+            <label>Baseline</label>
+            <Select<'idle' | 'none'> ariaLabel="Baseline" value={draft.baseline ? 'idle' : 'none'} onChange={(v) => set('baseline', v === 'idle')} style={{ width: 210 }}
+              options={[
+                { value: 'idle', label: 'Idle baseline per repetition', hint: 'Pairs each loaded run with a no-load run, for net energy' },
+                { value: 'none', label: 'No baseline', hint: 'Gross energy only' },
+              ]} />
+          </div>
+          <div className="field" style={{ margin: 0 }}>
+            <label>Order</label>
+            <Select<'random' | 'alternate'> ariaLabel="Order" value={draft.randomize ? 'random' : 'alternate'} style={{ width: 190 }}
+              onChange={(v) => set('randomize', v === 'random')}
+              options={[
+                { value: 'random', label: `Shuffled (seed ${draft.seed})`, hint: 'Pair order shuffled reproducibly' },
+                { value: 'alternate', label: 'Alternating', hint: 'Baseline first, then load first, …' },
+              ]} />
+          </div>
+          <div className="field" style={{ margin: 0 }}>
+            <label>Measure with</label>
+            <Select ariaLabel="Measure with" value={draft.channel} placeholder="No available channel" style={{ minWidth: 260 }}
+              onChange={(v) => {
+                const c = channels.find((x) => x.channel === v)
+                if (c) onChange({ ...draft, channel: c.channel, collectorHost: c.host, instrumentKind: c.kind })
+              }}
+              options={channels.map((c) => ({ value: c.channel, label: c.channel.replace(/^reg:channel\//, ''), hint: `${c.model} on ${c.host.replace(/^reg:host\//, '')}` }))} />
+            <FieldError text={errors.channel} />
+          </div>
+        </div>
+        <p className="muted tiny" style={{ marginBottom: 0 }}>
+          Each run: {draft.warmupS} s warm-up, then {draft.windowS} s measured. A series is {draft.repetitions} repetition{draft.repetitions === 1 ? '' : 's'}
+          {draft.baseline ? ' × (loaded + idle baseline)' : ''} = {runs} run{runs === 1 ? '' : 's'}, about {minutes} min.
+        </p>
+      </section>
+    </div>
+  )
+}

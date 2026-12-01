@@ -9,7 +9,9 @@ import { StatusLegend } from '../components/StatusLegend'
 import { RunsTable } from '../components/RunsTable'
 import { StatusPill } from '../components/StatusPill'
 import { ago, energyLabel } from '../format'
-import { buildHttpLoadManifest, buildManifest, ESTIMATORS, STARTER_CONTENT, type EstimatorKey } from '../manifestTemplates'
+import { buildManifest, ESTIMATORS, STARTER_CONTENT, type EstimatorKey } from '../manifestTemplates'
+import { LoadTestForm } from '../components/LoadTestForm'
+import { defaultDraft, draftToManifest, manifestToDraft, validateDraft, type LoadTestDraft } from '../loadTest'
 import { Select } from '../components/Select'
 import { useConfirm } from '../components/confirm'
 
@@ -18,7 +20,7 @@ type MethodKey = EstimatorKey | 'http_load'
 const METHODS: { key: MethodKey; label: string; hint: string }[] = [
   ...ESTIMATORS,
   { key: 'http_load', label: 'HTTP load test (coordinated)',
-    hint: 'The load generator sends a request mix to a running service for the window, after a warm-up; the collector measures the chosen channel. Edit the requests (method, path, body, headers, weight) in the JSON. With an idle baseline each repetition is paired with a no-load run, so net energy per request is reported. Run it with "Run series" on the manifest.' },
+    hint: 'The load generator sends the request mix below to a running service for the measured window, after an untimed warm-up, while the chosen channel measures energy. With an idle baseline each repetition is paired with a no-load run, so net energy per request is reported. Submit, accept, then start it with "Run series" on the manifest.' },
 ]
 
 /** The instrument plugin for a commissioned channel, from its instrument. */
@@ -132,16 +134,9 @@ export function PlanDetailPage() {
   const [busy, setBusy] = useState(false)
   const [content, setContent] = useState(STARTER_CONTENT)
   const [source, setSource] = useState<MethodKey>('utilization_tdp')
-  // HTTP load test template fields.
+  // The HTTP load test form (its manifest is generated from it).
   const [hosts, setHosts] = useState<DeviceHost[]>([])
-  const [targetUrl, setTargetUrl] = useState('http://127.0.0.1:9966/petclinic')
-  const [concurrency, setConcurrency] = useState(8)
-  const [warmupS, setWarmupS] = useState(30)
-  const [repetitions, setRepetitions] = useState(3)
-  const [baseline, setBaseline] = useState<'idle' | 'none'>('idle')
-  const [channel, setChannel] = useState('')
-  const [targetId, setTargetId] = useState('reg:host/service-under-test')
-  const [loadGenId, setLoadGenId] = useState('reg:host/loadgen-local')
+  const [loadDraft, setLoadDraft] = useState<LoadTestDraft>(() => defaultDraft())
   const [windowS, setWindowS] = useState(5)
   const [tdpW, setTdpW] = useState(28)
   const [workers, setWorkers] = useState(2)
@@ -179,10 +174,18 @@ export function PlanDetailPage() {
       const m = await api.manifest(projectId, manifestId)
       setError(null)
       setContent(JSON.stringify(m.manifest.content, null, 2))
+      // A load test opens in its form; anything else in the JSON editor.
+      const draft = manifestToDraft(m.manifest.content)
+      if (draft) {
+        setSource('http_load')
+        setLoadDraft(draft)
+      } else if (source === 'http_load') {
+        setSource('utilization_tdp')
+      }
       setEditing(mode === 'edit' ? { id: m.manifest.id, revision: m.manifest.revision } : null)
       editorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
     } catch (e) { reportError(e, 'Could not load manifest.') }
-  }, [projectId, reportError])
+  }, [projectId, reportError, source])
 
   useEffect(() => {
     const editId = searchParams.get('edit')
@@ -202,18 +205,17 @@ export function PlanDetailPage() {
   const channels = hosts.flatMap((h) => h.instruments.flatMap((i) => i.channels
     .filter((c) => c.state === 'available')
     .map((c) => ({ channel: c.resource_id, host: h.resource_id, kind: instrumentKind(i.model, i.driver), model: i.model }))))
-  const chosen = channels.find((c) => c.channel === channel) ?? channels[0]
+  // The form's draft, defaulting the measuring channel to an energy instrument
+  // (RAPL, INA260) over a utilization estimate when one is available.
+  const preferred = channels.find((c) => c.kind !== 'utilization_tdp') ?? channels[0]
+  const effectiveDraft: LoadTestDraft = loadDraft.channel || !preferred ? loadDraft
+    : { ...loadDraft, channel: preferred.channel, collectorHost: preferred.host, instrumentKind: preferred.kind }
+  const loadErrors = validateDraft(effectiveDraft)
+  const loadValid = Object.keys(loadErrors).length === 0
+  const loadContent = loadValid ? JSON.stringify(draftToManifest(effectiveDraft), null, 2) : null
 
   function generate() {
-    if (source === 'http_load') {
-      if (!chosen) { setError('No available channel to measure with: commission one on the Devices page.'); return }
-      setContent(buildHttpLoadManifest({
-        targetUrl, concurrency, warmupS, windowS, repetitions, baseline: baseline === 'idle',
-        channel: chosen.channel, collectorHost: chosen.host, instrumentKind: chosen.kind, target: targetId, loadGenerator: loadGenId,
-      }))
-    } else {
-      setContent(buildManifest(source, windowS, tdpW, workers))
-    }
+    setContent(buildManifest(source as EstimatorKey, windowS, tdpW, workers))
   }
 
   async function act(fn: () => Promise<unknown>, fallback: string) {
@@ -240,8 +242,9 @@ export function PlanDetailPage() {
   async function submitManifest(e: FormEvent) {
     e.preventDefault()
     if (!plan) return
+    if (source === 'http_load' && !loadContent) { setError('Fix the highlighted fields in the load test first.'); return }
     let parsed: unknown
-    try { parsed = JSON.parse(content) } catch { setError('Manifest content is not valid JSON.'); return }
+    try { parsed = JSON.parse(source === 'http_load' ? (loadContent as string) : content) } catch { setError('Manifest content is not valid JSON.'); return }
     if (editing) {
       await act(() => api.updateManifest(projectId, editing.id, parsed), `Could not save draft #${editing.revision}.`)
       setEditing(null)
@@ -253,6 +256,7 @@ export function PlanDetailPage() {
   function cancelEdit() {
     setEditing(null)
     setContent(STARTER_CONTENT)
+    setLoadDraft(defaultDraft())
   }
 
   async function discard(m: PlanManifestSummary) {
@@ -342,11 +346,13 @@ export function PlanDetailPage() {
                 <Select<MethodKey> ariaLabel="Method" value={source} onChange={setSource} style={{ width: 260 }}
                   options={METHODS.map((e) => ({ value: e.key, label: e.label }))} />
               </div>
-              <div className="field" style={{ margin: 0 }}>
-                <label>{source === 'http_load' ? 'Window = load period (s)' : 'Window (s)'}</label>
-                <input className="input" type="number" min={1} value={windowS}
-                  onChange={(e) => setWindowS(Number(e.target.value))} style={{ maxWidth: 100 }} />
-              </div>
+              {source !== 'http_load' && (
+                <div className="field" style={{ margin: 0 }}>
+                  <label>Window (s)</label>
+                  <input className="input" type="number" min={1} value={windowS}
+                    onChange={(e) => setWindowS(Number(e.target.value))} style={{ maxWidth: 100 }} />
+                </div>
+              )}
               {source === 'utilization_tdp' && (
                 <>
                   <div className="field" style={{ margin: 0 }}>
@@ -361,63 +367,30 @@ export function PlanDetailPage() {
                   </div>
                 </>
               )}
-              {source === 'http_load' && (
-                <>
-                  <div className="field" style={{ margin: 0 }}>
-                    <label>Warm-up (s)</label>
-                    <input className="input" type="number" min={0} value={warmupS}
-                      onChange={(e) => setWarmupS(Number(e.target.value))} style={{ maxWidth: 100 }} />
-                  </div>
-                  <div className="field" style={{ margin: 0 }}>
-                    <label>Concurrency</label>
-                    <input className="input" type="number" min={1} max={256} value={concurrency}
-                      onChange={(e) => setConcurrency(Number(e.target.value))} style={{ maxWidth: 100 }} />
-                  </div>
-                  <div className="field" style={{ margin: 0 }}>
-                    <label>Repetitions</label>
-                    <input className="input" type="number" min={1} max={50} value={repetitions}
-                      onChange={(e) => setRepetitions(Number(e.target.value))} style={{ maxWidth: 100 }} />
-                  </div>
-                  <div className="field" style={{ margin: 0 }}>
-                    <label>Baseline</label>
-                    <Select<'idle' | 'none'> ariaLabel="Baseline" value={baseline} onChange={setBaseline} style={{ width: 200 }}
-                      options={[
-                        { value: 'idle', label: 'Idle baseline per run', hint: 'Pairs each loaded run with a no-load run' },
-                        { value: 'none', label: 'No baseline', hint: 'Gross energy only' },
-                      ]} />
-                  </div>
-                  <div className="field" style={{ margin: 0, flexBasis: '100%' }}>
-                    <label>Target URL (http only)</label>
-                    <input className="input" value={targetUrl} onChange={(e) => setTargetUrl(e.target.value)} style={{ maxWidth: 420 }} />
-                  </div>
-                  <div className="field" style={{ margin: 0 }}>
-                    <label>Measure with</label>
-                    <Select ariaLabel="Measure with" value={chosen?.channel ?? ''} onChange={setChannel} placeholder="No available channel"
-                      style={{ minWidth: 260 }}
-                      options={channels.map((c) => ({ value: c.channel, label: c.channel.replace(/^reg:channel\//, ''), hint: `${c.model} on ${c.host.replace(/^reg:host\//, '')}` }))} />
-                  </div>
-                  <div className="field" style={{ margin: 0 }}>
-                    <label>Service under test (id)</label>
-                    <input className="input" value={targetId} onChange={(e) => setTargetId(e.target.value)} style={{ maxWidth: 240 }} />
-                  </div>
-                  <div className="field" style={{ margin: 0 }}>
-                    <label>Load generator (id)</label>
-                    <input className="input" value={loadGenId} onChange={(e) => setLoadGenId(e.target.value)} style={{ maxWidth: 240 }} />
-                  </div>
-                </>
-              )}
-              <button type="button" className="btn" onClick={generate}>Generate manifest</button>
+              {source !== 'http_load' && <button type="button" className="btn" onClick={generate}>Generate manifest</button>}
             </div>
             <p className="muted tiny" style={{ marginTop: 8, marginBottom: 0 }}>
               {METHODS.find((e) => e.key === source)?.hint}
             </p>
+            {source === 'http_load' && (
+              <LoadTestForm draft={effectiveDraft} onChange={setLoadDraft} channels={channels} errors={loadErrors} />
+            )}
           </div>
           <form onSubmit={submitManifest} className="stack">
-            <div className="field" style={{ margin: 0 }}>
-              <label>Manifest (JSON, schema v0.1.0)</label>
-              <textarea className="input" value={content} onChange={(e) => setContent(e.target.value)} spellCheck={false} />
-            </div>
-            <button className="btn primary" type="submit" disabled={busy}>
+            {source === 'http_load' ? (
+              <details className="manifest-preview">
+                <summary className="muted tiny">
+                  {loadValid ? 'Manifest JSON (generated from the form; read-only)' : `Manifest JSON: fix ${Object.keys(loadErrors).length} field${Object.keys(loadErrors).length === 1 ? '' : 's'} above first`}
+                </summary>
+                {loadContent && <pre className="input" style={{ whiteSpace: 'pre-wrap', marginTop: 8, maxHeight: 360, overflow: 'auto' }}>{loadContent}</pre>}
+              </details>
+            ) : (
+              <div className="field" style={{ margin: 0 }}>
+                <label>Manifest (JSON, schema v0.1.0)</label>
+                <textarea className="input" value={content} onChange={(e) => setContent(e.target.value)} spellCheck={false} />
+              </div>
+            )}
+            <button className="btn primary" type="submit" disabled={busy || (source === 'http_load' && !loadValid)}>
               {editing ? `Save draft #${editing.revision}` : 'Submit draft manifest'}
             </button>
           </form>
