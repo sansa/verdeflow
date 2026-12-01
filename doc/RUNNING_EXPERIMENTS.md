@@ -27,8 +27,9 @@ measurement on its own host and ingests the result.
 
 - Ruby 3.3.5 (rbenv), Node 20+, Python 3.9+, Docker (for the dev PostgreSQL), and
   the PostgreSQL 16 client tools.
-- Python packages: only `psutil` is needed, and only for the utilization
-  estimator. RAPL and simulated need no Python dependencies.
+- Python packages: `psutil` for the utilization estimator; `codecarbon` for the
+  CodeCarbon estimator (`pip install 'apps/collector[estimators]'` and/or
+  `[codecarbon]`). RAPL and simulated need no Python dependencies.
 
 ## Linux machine — RAPL or utilization, one click
 
@@ -68,9 +69,9 @@ bin/rails runner 'u = User.first || User.create!(email_address: "you@verdeflow.l
 Then in the browser (http://localhost:5173):
 
 1. Open your project → **Create plan**.
-2. In **Measurement method**, choose the estimator (Intel RAPL or CPU utilization
-   × TDP), set the window, click **Generate manifest**, then **Submit draft
-   manifest**.
+2. In **Measurement method**, choose the estimator (Intel RAPL, CPU utilization ×
+   TDP, or CodeCarbon), set the window, click **Generate manifest**, then **Submit
+   draft manifest**.
 3. **Accept** the manifest → **Start run** → on the run page click **Run now**.
 4. The result card shows the outcome (`valid`/`partial`/`failed`),
    `measurement_class`, gross energy (J), coverage, and a sealed `canonical_samples`

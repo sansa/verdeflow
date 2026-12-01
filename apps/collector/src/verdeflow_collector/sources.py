@@ -138,6 +138,69 @@ class UtilizationTdpSource:
         return readings
 
 
+# -- CodeCarbon host energy (optional heavy dependency) --------------------------
+
+class CodeCarbonSource:
+    """Wraps CodeCarbon's host energy accounting (CPU via RAPL + RAM + GPU models)
+    as an energy_counter. CodeCarbon is a heavy optional dependency, so the energy
+    reader is injectable: tests and the schema contract run without it installed,
+    and the live path lazy-imports it. Offline tracker (no network) is used because
+    we want energy, not a carbon-intensity lookup. Boundary is "other": a composite
+    host model, not a single commissioned component."""
+
+    def __init__(self, country_iso_code: str = "USA", channel_id: str = "codecarbon-host",
+                 measure_fn: Optional[Callable[[float], float]] = None):
+        self.country_iso_code = country_iso_code
+        self.channel_id = channel_id
+        self._measure_fn = measure_fn
+
+    def capability(self) -> dict:
+        return {
+            "measurement_class": "software_estimated",
+            "observable": "energy_counter",
+            "boundary": "other",
+            "clock": {"source": "host_utc", "alignable": True},
+            "channels": [{"id": self.channel_id, "quantity": "energy", "unit": "J"}],
+            "counter": {"reset_tolerance": 0},
+        }
+
+    def normalize(self, readings: List[Tuple[float, float]]) -> List[dict]:
+        """readings: [(t_seconds, cumulative_energy_joules)] -> energy samples."""
+        return [
+            {"t": round(t, 6), "channel": self.channel_id, "quantity": "energy",
+             "value": round(energy_j, 6), "unit": "J", "quality": "ok"}
+            for t, energy_j in readings
+        ]
+
+    def acquire(self, duration_s: float, sample_rate_hz: float = None) -> List[Tuple[float, float]]:
+        energy_j = (self._measure_fn or self._run_codecarbon)(duration_s)
+        # CodeCarbon reports one aggregate over the window; present it as a
+        # monotonic energy counter from 0 so the analyzer derives it by delta.
+        return [(0.0, 0.0), (round(duration_s, 6), max(0.0, energy_j))]
+
+    def _run_codecarbon(self, duration_s: float) -> float:
+        try:
+            from codecarbon import OfflineEmissionsTracker  # optional heavy dependency
+        except ImportError as error:
+            raise RuntimeError(
+                "codecarbon is not installed on the measuring host; install it "
+                "(pip install codecarbon) or choose another estimator"
+            ) from error
+
+        tracker = OfflineEmissionsTracker(
+            country_iso_code=self.country_iso_code,
+            measure_power_secs=max(1, int(duration_s)),
+            save_to_file=False,
+        )
+        tracker.start()
+        try:
+            time.sleep(duration_s)
+        finally:
+            tracker.stop()
+        kwh = tracker.final_emissions_data.energy_consumed  # kWh
+        return kwh * 3.6e6  # kWh -> J
+
+
 # -- shared bundle builder --------------------------------------------------------
 
 def build_canonical_stream(source, samples: List[dict], t0_utc: Optional[str] = None) -> dict:
