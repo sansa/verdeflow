@@ -1,0 +1,95 @@
+import json
+import pathlib
+
+import pytest
+from jsonschema import Draft202012Validator
+from referencing import Registry, Resource
+
+from verdeflow_analysis import analyze, output_digest
+
+REPO = pathlib.Path(__file__).resolve().parents[3]
+EXAMPLES = REPO / "schemas" / "v0.1" / "examples"
+SCHEMAS = REPO / "schemas" / "v0.1"
+
+
+@pytest.fixture(scope="module")
+def result_validator():
+    names = ["capability_descriptor.schema.json", "result.schema.json"]
+    schemas = {n: json.loads((SCHEMAS / n).read_text()) for n in names}
+    registry = Registry().with_resources([(s["$id"], Resource.from_contents(s)) for s in schemas.values()])
+    return Draft202012Validator(schemas["result.schema.json"], registry=registry)
+
+
+# Each worked trace from the protocol (#3): (name, intended window s, outcome, gross J)
+WORKED_TRACES = [
+    ("valid_hw_raw_iv", 4, "valid", 30.0),
+    ("valid_sw_power_estimate", 2, "valid", 20.0),
+    ("partial_missing_samples", 4, "partial", 40.0),
+    ("failed_collector_dropout", 4, "failed", None),
+]
+
+
+@pytest.mark.parametrize("name,window,outcome,gross", WORKED_TRACES)
+def test_reproduces_worked_trace(name, window, outcome, gross, result_validator):
+    doc = json.loads((EXAMPLES / f"{name}.samples.json").read_text())
+    result = analyze(doc, run_id="run-x", attempt_id="attempt-1", window_s=window)
+
+    assert result["measurement_outcome"] == outcome
+    assert result["gross_energy_j"] == gross
+
+    expected = json.loads((EXAMPLES / f"{name}.result.json").read_text())
+    assert result["coverage"] == expected["coverage"]
+
+    errors = list(result_validator.iter_errors(result))
+    assert not errors, [e.message for e in errors]
+
+
+def _power_doc(samples, clock_alignable=True):
+    return {
+        "schema_version": "0.1.0",
+        "stream": {
+            "measurement_class": "software_estimated", "observable": "power", "boundary": "process_estimate",
+            "clock": {"source": "host_utc", "alignable": clock_alignable}, "t0_utc": "2026-12-01T00:00:00Z",
+            "channels": [{"id": "ch_p", "quantity": "power", "unit": "W"}],
+        },
+        "samples": [{"t": t, "channel": "ch_p", "quantity": "power", "value": v, "unit": "W", "quality": q}
+                    for t, v, q in samples],
+    }
+
+
+def test_constant_power_is_valid_with_known_energy(result_validator):
+    doc = _power_doc([(t, 10.0, "ok") for t in range(11)])
+    result = analyze(doc, run_id="r", attempt_id="a", window_s=10)
+    assert result["measurement_outcome"] == "valid"
+    assert result["gross_energy_j"] == 100.0
+    assert result["mean_power_w"] == 10.0
+    assert not list(result_validator.iter_errors(result))
+
+
+def test_missing_coverage_is_partial():
+    # samples cover 0..5 but the intended window is 10 s
+    doc = _power_doc([(t, 8.0, "ok") for t in range(6)])
+    result = analyze(doc, run_id="r", attempt_id="a", window_s=10)
+    assert result["measurement_outcome"] == "partial"
+    assert result["coverage"]["fraction"] == 0.5
+    assert result["mean_power_w"] is None
+
+
+def test_invalid_clock_is_failed(result_validator):
+    doc = _power_doc([(0, 10.0, "ok"), (2, 10.0, "ok"), (1, 10.0, "ok")])  # backward step
+    result = analyze(doc, run_id="r", attempt_id="a", window_s=2)
+    assert result["measurement_outcome"] == "failed"
+    assert result["gross_energy_j"] is None
+    assert "clock_unaligned" in result["quality_flags"]
+    assert not list(result_validator.iter_errors(result))
+
+
+def test_recomputation_does_not_overwrite_a_prior_version():
+    doc = _power_doc([(t, 10.0, "ok") for t in range(11)])
+    v1 = analyze(doc, run_id="r", attempt_id="a", window_s=10)
+    # A later analysis version is a distinct, independently digested artifact.
+    v2 = dict(v1)
+    v2 = analyze(doc, run_id="r", attempt_id="a", window_s=10)
+    v2["provenance"] = dict(v2["provenance"], analysis_version="0.2.0")
+    assert output_digest(v1) != output_digest(v2)
+    assert v1["provenance"]["analysis_version"] == "0.1.0"
