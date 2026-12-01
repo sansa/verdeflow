@@ -1,7 +1,5 @@
 // Shared status vocabulary for StatusPill and StatusDot: which colour variant
 // a lifecycle, outcome, or registry state maps to, and how it is labelled.
-import type { ProjectActivity } from '../api/types'
-
 export type Variant = 'success' | 'warning' | 'danger' | 'info' | 'neutral'
 
 export const VARIANTS: Record<string, Variant> = {
@@ -39,8 +37,14 @@ export function sentenceCase(s: string): string {
   return t.charAt(0).toUpperCase() + t.slice(1)
 }
 
-/** The project's status dot, from its run activity (the projects list). */
-export function projectStatus(a?: ProjectActivity): { variant: Variant; label: string } {
+/** Anything with run activity: a project, plan, or manifest. */
+export interface RunActivity {
+  active_runs: number
+  last_run_state: string | null
+}
+
+/** The status dot for run activity: in progress first, else the last run's outcome. */
+export function activityStatus(a?: RunActivity | null): { variant: Variant; label: string } {
   if (!a) return { variant: 'neutral', label: 'Unknown' }
   if (a.active_runs > 0) return { variant: 'info', label: `${a.active_runs} run${a.active_runs === 1 ? '' : 's'} in progress` }
   switch (a.last_run_state) {
@@ -50,6 +54,26 @@ export function projectStatus(a?: ProjectActivity): { variant: Variant; label: s
     default: return { variant: 'neutral', label: 'No runs yet' }
   }
 }
+
+export interface LegendItem { variant: Variant; label: string; pulse?: boolean }
+
+/** What a project, plan, or manifest dot means. */
+export const RUN_ACTIVITY_LEGEND: LegendItem[] = [
+  { variant: 'info', label: 'Run in progress', pulse: true },
+  { variant: 'success', label: 'Last run finished' },
+  { variant: 'danger', label: 'Last run failed' },
+  { variant: 'warning', label: 'Last run cancelled' },
+  { variant: 'neutral', label: 'No runs yet' },
+]
+
+/** What a device or channel dot means. */
+export const CHANNEL_LEGEND: LegendItem[] = [
+  { variant: 'success', label: 'Available' },
+  { variant: 'info', label: 'Commissioning' },
+  { variant: 'warning', label: 'Maintenance' },
+  { variant: 'danger', label: 'Quarantined' },
+  { variant: 'neutral', label: 'Planned, retired, or no channels' },
+]
 
 /**
  * A device's (instrument's) status dot, summarising its channels: any

@@ -3,6 +3,7 @@ import { useAuth } from './auth'
 import { LoginPage } from './pages/LoginPage'
 import { ProjectsPage } from './pages/ProjectsPage'
 import { ProjectDetailPage } from './pages/ProjectDetailPage'
+import { PlanDetailPage } from './pages/PlanDetailPage'
 import { ManifestDetailPage } from './pages/ManifestDetailPage'
 import { MembersPage } from './pages/MembersPage'
 import { InvitePage } from './pages/InvitePage'
@@ -54,6 +55,7 @@ function Shell() {
           <Route path="/settings" element={<SettingsPage />} />
           <Route path="/projects/:projectId" element={<ProjectDetailPage />} />
           <Route path="/projects/:projectId/members" element={<MembersPage />} />
+          <Route path="/projects/:projectId/plans/:planId" element={<PlanDetailPage />} />
           <Route path="/projects/:projectId/manifests/:manifestId" element={<ManifestDetailPage />} />
           <Route path="/projects/:projectId/runs/:runId" element={<RunDetailPage />} />
           <Route path="*" element={<Navigate to="/projects" replace />} />

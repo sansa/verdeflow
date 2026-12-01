@@ -121,7 +121,7 @@ export function RunDetailPage() {
       { label: 'Projects', to: '/projects' },
       { label: projectName ?? 'Project', to: `/projects/${projectId}` },
       ...(lineage && manifestId !== undefined ? [
-        { label: lineage.planTitle, to: `/projects/${projectId}?plan=${lineage.planId}` },
+        { label: lineage.planTitle, to: `/projects/${projectId}/plans/${lineage.planId}` },
         { label: `Manifest #${lineage.revision}`, to: `/projects/${projectId}/manifests/${manifestId}` },
       ] : []),
       { label: `Run ${runId.slice(0, 8)}` },

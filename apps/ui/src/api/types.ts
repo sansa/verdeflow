@@ -138,6 +138,33 @@ export interface PlanManifestSummary {
   state: 'draft' | 'accepted'
   schema_version: string
   content_sha256: string
+  created_at?: string
+  instruments?: string[] // instrument kinds, e.g. ['rapl']
+  measurement_window_s?: number | null
+  activity?: ManifestActivity
+}
+
+export interface PlanActivity {
+  manifests: number
+  accepted_manifests: number
+  runs: number
+  active_runs: number // pending or active
+  last_run_state: RunState | null
+  last_run_at: string | null
+}
+
+// Outcome counts use each run's latest result; energy statistics use valid results only.
+export interface ManifestActivity {
+  runs: number
+  active_runs: number
+  finished_runs: number
+  failed_runs: number
+  last_run_state: RunState | null
+  last_run_at: string | null
+  outcomes: { valid: number; partial: number; failed: number }
+  valid_n: number
+  mean_energy_j: number | null
+  sd_energy_j: number | null
 }
 
 export interface Plan {
@@ -147,6 +174,7 @@ export interface Plan {
   created_by?: string | null // creator's email; null for plans from before ownership was recorded
   can_write?: boolean // the caller may change this plan (its creator, a maintainer, or a system admin)
   manifests?: PlanManifestSummary[]
+  activity?: PlanActivity // on the list and on show
 }
 
 export interface Manifest {

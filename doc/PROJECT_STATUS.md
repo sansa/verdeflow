@@ -516,6 +516,25 @@ The Projects and Devices pages are now responsive card grids, each card with a s
 
 Checks: Rails 218 (1 new project-activity test), RuboCop clean; UI tsc, vitest 27 (5 new), build, and lint at the existing baseline. Checked in light and dark mode with headless Chrome screenshots.
 
+## Plan detail page and status legends (UI) — on `feature/mb-plan-detail-page-status-legend`
+
+- **Status legend:** a compact key (`StatusLegend`) explains what the dots mean, wherever they appear:
+  - run activity (in progress, last run finished/failed/cancelled, no runs) on Projects, the project page's plans, and the plan page's manifests;
+  - channel states on Devices.
+- **Plan detail page** (`/projects/:id/plans/:planId`):
+  - stat cards: manifests (accepted and draft), runs (in progress), valid results (partial and failed), and the valid rate;
+  - a card per manifest, with a status dot, state, instruments, window, digest, runs, outcome counts, and mean energy ± SD over valid results only; plus Accept / Start run;
+  - the new-manifest editor, moved here from the project page.
+  Old `?plan=` links redirect to the new page, and the manifest and run breadcrumbs point to it.
+- **Project page:** plans are cards with a status dot, manifest and run counts, last run, and owner. Manifests no longer appear on the project page.
+- **API:**
+  - `GET /plans` returns `activity` per plan; `GET /plans/:id` adds plan `activity` and per-manifest `instruments`, `measurement_window_s`, and `activity` (`PlanActivity` service, with grouped queries);
+  - outcome counts use each run's latest result, and energy uses valid results only;
+  - there is no plan-wide mean energy, since manifests may measure different things.
+- **Refactor:** the estimator templates moved to `manifestTemplates.ts`, and `activityStatus` replaces `projectStatus`.
+
+Checks: Rails 220 (2 new in `plan_activity_test.rb`), RuboCop clean; UI tsc, vitest 28 (1 new), build, and lint at baseline. Checked with headless Chrome screenshots of Projects, a project, a plan, and Devices against the dev data.
+
 ## Next work
 
 1. The external power meter epic #86: finish #34 by running `doc/protocol/INA260_QUALIFICATION.md` on the Pi with a reference instrument (the code is in); then #13/#36 cross-host coordination and #14, the first Pi DC measurement. It also carries the project `lab_operator` actions (`Access::Policy#operate_lab?`) moved from #91. Follow-ups: the generator participant over the same `/api/agent/...` surface; mTLS enrollment (#35) to bind machine identity to a certificate; an S3/MinIO evidence backend and Parquet samples (#10).

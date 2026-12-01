@@ -3,7 +3,8 @@ import { api, ApiError } from '../api/client'
 import type { DeviceChannel, DeviceHost } from '../api/types'
 import { Breadcrumb } from '../components/Breadcrumb'
 import { StatusDot } from '../components/StatusDot'
-import { deviceStatus, sentenceCase } from '../components/status'
+import { CHANNEL_LEGEND, deviceStatus, sentenceCase } from '../components/status'
+import { StatusLegend } from '../components/StatusLegend'
 
 const HOST_ROLES = ['collector', 'target', 'load_generator', 'control', 'other']
 const NEXT_STATES: Record<string, string[]> = {
@@ -113,6 +114,8 @@ export function DevicesPage() {
       {hosts.length === 0 ? (
         <div className="card"><p className="muted tiny" style={{ margin: 0 }}>No devices commissioned yet.</p></div>
       ) : (
+        <>
+        <StatusLegend items={CHANNEL_LEGEND} title="Channel status" />
         <div className="card-grid wide">
           {hosts.flatMap((host) => host.instruments.map((inst) => {
             const status = deviceStatus(inst.channels.map((c) => c.state))
@@ -170,6 +173,7 @@ export function DevicesPage() {
             </div>
           ))}
         </div>
+        </>
       )}
 
       {canManage && (
