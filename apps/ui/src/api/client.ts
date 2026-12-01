@@ -3,7 +3,8 @@
 // mutations, and include credentials so the cookie flows. No token is stored in
 // JS. A 401 means the session expired or is absent.
 import type {
-  AgentEvent, Artifact, Attempt, DeviceHost, Manifest, Pagination, Plan, Project, Result, Run, RunSummary, SessionUser,
+  AgentEvent, Artifact, Attempt, DeviceHost, Manifest, Membership, Pagination, Plan, Project, ProjectRole, Result, Run,
+  RunSummary, SessionUser,
 } from './types'
 
 const BASE = import.meta.env.VITE_API_BASE ?? '/api'
@@ -72,6 +73,16 @@ export const api = {
 
   projects: () => request<{ projects: Project[] }>('GET', '/projects'),
   project: (id: string) => request<{ project: Project }>('GET', `/projects/${id}`),
+  createProject: (name: string) => request<{ project: Project }>('POST', '/projects', { name }),
+
+  // Project members (project maintainer / system admin, browser session).
+  memberships: (pid: string) =>
+    request<{ memberships: Membership[]; roles: ProjectRole[] }>('GET', `/projects/${pid}/memberships`),
+  addMember: (pid: string, email: string, role: ProjectRole) =>
+    request<{ membership: Membership }>('POST', `/projects/${pid}/memberships`, { email_address: email, role }),
+  updateMember: (pid: string, id: number, role: ProjectRole) =>
+    request<{ membership: Membership }>('PATCH', `/projects/${pid}/memberships/${id}`, { role }),
+  removeMember: (pid: string, id: number) => request<unknown>('DELETE', `/projects/${pid}/memberships/${id}`),
 
   plans: (pid: string) => request<{ plans: Plan[]; pagination: Pagination }>('GET', `/projects/${pid}/plans`),
   plan: (pid: string, planId: string) => request<{ plan: Plan }>('GET', `/projects/${pid}/plans/${planId}`),

@@ -15,10 +15,119 @@ servers:
 security:
   - bearerAuth: []
 tags:
+  - name: projects
+  - name: memberships
   - name: plans
   - name: manifests
   - name: runs
 paths:
+  /projects:
+    get:
+      tags: [projects]
+      summary: List the projects visible to the caller, with the caller's role in each
+      responses:
+        '200':
+          description: Projects
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  projects: { type: array, items: { $ref: '#/components/schemas/Project' } }
+    post:
+      tags: [projects]
+      summary: Create a project (browser session only); the creator becomes its project_maintainer
+      security: [ { cookieAuth: [] } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [name], properties: { name: { type: string } } }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { type: object, properties: { project: { $ref: '#/components/schemas/Project' } } }
+        '400': { description: Missing or blank name (missing_parameter) }
+        '403': { description: Personal access token used (browser_session_required) }
+  /projects/{projectId}:
+    parameters:
+      - { name: projectId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [projects]
+      summary: Show a project with the caller's role and whether they may manage members
+      responses:
+        '200':
+          description: Project
+          content:
+            application/json:
+              schema: { type: object, properties: { project: { $ref: '#/components/schemas/Project' } } }
+        '404': { description: Not found or not permitted }
+  /projects/{projectId}/memberships:
+    parameters:
+      - { name: projectId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [memberships]
+      summary: List members (project maintainer or system admin; browser session only)
+      security: [ { cookieAuth: [] } ]
+      responses:
+        '200':
+          description: Members and the assignable roles
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  memberships: { type: array, items: { $ref: '#/components/schemas/Membership' } }
+                  roles: { type: array, items: { type: string } }
+        '403': { description: Personal access token used (browser_session_required) }
+        '404': { description: Not found or not permitted }
+    post:
+      tags: [memberships]
+      summary: Add an existing account to the project by email
+      security: [ { cookieAuth: [] } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email_address, role]
+              properties:
+                email_address: { type: string }
+                role: { type: string, enum: [viewer, researcher, project_maintainer, lab_operator] }
+      responses:
+        '201':
+          description: Added
+          content:
+            application/json:
+              schema: { type: object, properties: { membership: { $ref: '#/components/schemas/Membership' } } }
+        '404': { description: No account with that email (user_not_found), or not permitted }
+        '422': { description: Already a member (already_member), or lab_operator for a user without lab-operator approval (invalid_record) }
+  /projects/{projectId}/memberships/{membershipId}:
+    parameters:
+      - { name: projectId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: membershipId, in: path, required: true, schema: { type: integer } }
+    patch:
+      tags: [memberships]
+      summary: Change a member's role
+      security: [ { cookieAuth: [] } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [role], properties: { role: { type: string } } }
+      responses:
+        '200': { description: Updated }
+        '422': { description: Would demote the last project_maintainer (last_maintainer), or invalid role }
+    delete:
+      tags: [memberships]
+      summary: Remove a member
+      security: [ { cookieAuth: [] } ]
+      responses:
+        '204': { description: Removed }
+        '422': { description: Would remove the last project_maintainer (last_maintainer) }
   /projects/{projectId}/plans:
     parameters:
       - $ref: '#/components/parameters/projectId'
@@ -600,6 +709,23 @@ components:
         state: { type: string, enum: [draft, accepted] }
         accepted_at: { type: [string, "null"], format: date-time }
         content: { type: object, description: Present on show only }
+    Project:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        role: { type: [string, 'null'], description: "The caller's role in the project; null for a system admin who is not a member" }
+        can_manage_members: { type: boolean, description: Present on show and create }
+    Membership:
+      type: object
+      properties:
+        id: { type: integer }
+        user_id: { type: integer }
+        email_address: { type: string }
+        role: { type: string, enum: [viewer, researcher, project_maintainer, lab_operator] }
+        lab_operator_approved: { type: boolean }
+        you: { type: boolean }
+        created_at: { type: string, format: date-time }
     Run:
       type: object
       properties:

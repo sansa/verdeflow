@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { api, ApiError } from '../api/client'
 import type { Plan, Project } from '../api/types'
 import { Breadcrumb } from '../components/Breadcrumb'
 import { StatusPill } from '../components/StatusPill'
+import { roleLabel } from '../roles'
 
 type EstimatorKey = 'simulated' | 'utilization_tdp' | 'rapl' | 'codecarbon'
 
@@ -123,7 +124,13 @@ export function ProjectDetailPage() {
     <>
     <Breadcrumb trail={[{ label: 'Projects', to: '/projects' }, { label: project?.name ?? 'Project' }]} />
     <div className="page">
-      <h1 className="page-title">{project?.name ?? 'Project'}</h1>
+      <div className="spread">
+        <h1 className="page-title">{project?.name ?? 'Project'}</h1>
+        <div className="row" style={{ gap: 8, alignItems: 'center' }}>
+          {project && <span className="pill info">{roleLabel(project.role)}</span>}
+          {project?.can_manage_members && <Link className="btn" to={`/projects/${projectId}/members`}>Members</Link>}
+        </div>
+      </div>
       <p className="page-sub">Plans hold versioned manifests. An accepted manifest is immutable and can be run.</p>
       {error && <div className="banner">{error}</div>}
 

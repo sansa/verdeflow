@@ -210,6 +210,25 @@ Verified against the live dev DB: the RAPL manifest r1 has 4 valid runs, giving 
 
 **Verified live** on the RAPL manifest r1: runs 1–4 export as results + `not_retained`; new one-click runs 5 and 6 (12.28 J / 10.27 J, `valid`) include 26 canonical samples (J) and 26 native `energy_uj` readings, stored read-only. Checks: Rails 114 tests (9 new: `test/services/evidence_store_test.rb`, `measurement_evidence_test.rb`, `test/integration/manifest_export_test.rb`, plus job and agent retention assertions), RuboCop + Packwerk clean; UI tsc, vitest 18 (2 new), build pass. Remaining in #10: an S3/MinIO backend, Parquet samples, and retention/backup policy for `storage/`.
 
+## Project creation + Members page (issue #91, first slice) — on `feature/91-mb-project-creation-members-page`
+
+#91 tracks making user and project administration usable without the console. Remaining gaps: user creation/invitation, setting the `lab_operator`/`system_admin` flags from the UI, personal-token / password-reset / account pages, researcher ownership, project `lab_operator` actions, and production SMTP.
+
+This slice:
+- **Project creation:** `POST /api/projects` (browser session only; a personal token gets 403 `browser_session_required`; a blank name gets 400) creates a project and makes the creator its `project_maintainer` in one transaction, audited as `project:create`.
+- **Caller's role:** `GET /api/projects` and `/projects/:id` now return the caller's `role`, and show returns `can_manage_members`, via the new `Access::Policy#role`.
+- **Memberships API**, still maintainer or system admin from a browser session:
+  - **List:** adds `lab_operator_approved`, `you`, and `created_at`, plus the assignable `roles`.
+  - **Add:** an unknown email gets 404 `user_not_found` and creates no account; an existing member gets 422 `already_member`; `lab_operator` still requires the user's lab-operator approval.
+  - **Last maintainer:** demoting or removing the last `project_maintainer` gets 422 `last_maintainer`, checked under a lock on the project.
+- **UI:**
+  - **Projects page:** a create form and a "Your role" column.
+  - **Project page:** a role pill and a **Members** button for maintainers.
+  - **Members page** (`/projects/:id/members`): add by email with a role, change role inline (lab operator is selectable only for approved accounts), remove with confirmation, and a role legend.
+- **Docs:** projects and memberships are now documented in `doc/openapi.yaml`.
+
+Verified live through the UI proxy as the seeded user: create → maintainer; add `colleague@verdeflow.local` as viewer; unknown email refused; removing the only maintainer refused. A dev-only `colleague@verdeflow.local` account was created via the console for this check. Checks: Rails 124 tests (10 new in `test/integration/project_administration_test.rb`), RuboCop + Packwerk clean; UI tsc, vitest 20 (2 new), and build pass. The lint warning count is 8: one new instance of the existing `set-state-in-effect` load pattern, no errors.
+
 ## Next work
 
 1. Open the #85 PR; then the external power meter epic #86 starting with #33 (physical meter adapter contract). Follow-ups: release a run's reservation on agent `complete`/`fail`; the generator participant over the same `/api/agent/...` surface; run the Rust and Python suites in CI. Then mTLS enrollment (#35) to bind machine identity to a certificate.
