@@ -18,6 +18,7 @@ Machine-readable schemas for the [measurement protocol v0.1](../../doc/protocol/
 | `environment.schema.json` | Observed per-host/role environment fingerprint captured at run time (device, OS, arch, runtime versions, energy-relevant conditions) for exact-environment reproduction. Every fact carries provenance `measured`/`declared`/`unknown`. |
 | `run_record.schema.json` | The actual execution evidence for one attempt: references the accepted manifest by identity (never rewrites it), keeps workload and measurement outcomes separate, carries the per-role `environments[]`, measurement results, and sealed artifact digests. |
 | `plugins/*.schema.json` | Plugin-owned payload schemas that validate a block's `config` (second validation layer). Each declares `x-plugin: {slot, kind, schema_version}`. |
+| `manifest.schema.json` → `target` | Optional run-spec for the software under test: pinned OCI `image_ref`, command/args, env, ports, `readiness` probe, `limits`, stop. See [`WORKLOAD_EXECUTION.md`](../../doc/design/WORKLOAD_EXECUTION.md). |
 
 ### Two-layer validation
 

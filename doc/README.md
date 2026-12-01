@@ -21,6 +21,7 @@ Start with [Project status](PROJECT_STATUS.md) for the current implementation, a
 
 - [Experiment persistence model](design/EXPERIMENT_PERSISTENCE.md) — versioned manifests, runs, and execution attempts.
 - [Manifest and instrument model](design/MANIFEST_AND_INSTRUMENT_MODEL.md) — stable manifest spine with typed plugin payloads, capability descriptors, and the manifest/canonical-sample/result schema separation.
+- [Workload execution model](design/WORKLOAD_EXECUTION.md) — image-digest-first execution, the manifest `target` run-spec (entrypoint, env, ports, readiness, limits), build/measure lifecycle placement, and reproducibility across heterogeneous projects.
 
 ## Components
 
