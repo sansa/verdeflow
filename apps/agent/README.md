@@ -1,0 +1,37 @@
+# VerdeFlow target agent
+
+The Rust target agent runs a bounded sample workload under its **assigned
+attempt**, scoped by the opaque attempt grant the control plane issues at run
+start (#62) and fenced by the attempt's lease (#24). This crate is the agent
+logic and a demo driver; Raspberry Pi commissioning and power actions are out of
+scope.
+
+Dependency-free (std only), so it builds offline.
+
+## What it enforces
+
+- **Identity + assignment** — `enroll` requires the grant to be for this
+  machine; `accept` takes an assignment only when it is the grant's attempt and
+  every target resource is within the grant (otherwise `WrongAttempt` /
+  `ResourceNotGranted`).
+- **Idempotent lifecycle** — `start` / `progress` / `stop` / `fail` carry a
+  command id; replaying the same id is a no-op, and an out-of-order command is an
+  invalid transition.
+- **Honest run report** — a simulated run captures the workload version, the
+  timing boundaries, host facts (arch/os/family), and the exit status.
+- **No success when cancelled, stale, or expired** — `report_completion` refuses
+  (and marks the attempt failed) if the attempt was cancelled, the grant is
+  fenced by a newer lease (a higher current fencing token), the grant expired, or
+  the workload exited non-zero.
+
+## Build, test, run
+
+```sh
+cargo test       # 8 tests
+cargo fmt --check
+cargo clippy -- -D warnings
+cargo run --bin vf-agent   # drives one simulated attempt and prints the report
+```
+
+The grant's `machine_identity` is the host resource id until mTLS enrollment
+(#35) binds it to a certificate identity.
