@@ -94,3 +94,48 @@ fn escapes_special_characters_in_the_json_body() {
     let request = server.join().unwrap();
     assert!(request.contains("\\\"quote\\\\slash"));
 }
+
+/// Serves a raw HTTP response (headers included) to one request.
+fn spawn_raw(response: &'static str) -> u16 {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        let mut reader = BufReader::new(stream.try_clone().unwrap());
+        loop {
+            let mut line = String::new();
+            reader.read_line(&mut line).unwrap();
+            if line == "\r\n" {
+                break;
+            }
+        }
+        stream.write_all(response.as_bytes()).unwrap();
+    });
+    port
+}
+
+#[test]
+fn a_chunked_response_body_is_decoded() {
+    let port = spawn_raw(
+        "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n\
+         7\r\n{\"sourc\r\n9\r\ne\":\"rapl\"\r\n1\r\n}\r\n0\r\n\r\n",
+    );
+    let client = ControlPlaneClient::new("127.0.0.1", port);
+    let resp = client
+        .measurement_spec("attempt-0001", "reg:host/pi-01", "vfgrant_secret")
+        .unwrap();
+    assert_eq!(resp.status, 200);
+    assert_eq!(resp.body, "{\"source\":\"rapl\"}");
+}
+
+#[test]
+fn a_body_containing_a_blank_line_is_kept_whole() {
+    let port = spawn_raw(
+        "HTTP/1.1 200 OK\r\nContent-Length: 10\r\nConnection: close\r\n\r\nab\r\n\r\ncdef",
+    );
+    let client = ControlPlaneClient::new("127.0.0.1", port);
+    let resp = client
+        .measurement_spec("attempt-0001", "reg:host/pi-01", "vfgrant_secret")
+        .unwrap();
+    assert_eq!(resp.body, "ab\r\n\r\ncdef");
+}

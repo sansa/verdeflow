@@ -1,7 +1,7 @@
-# VerdeFlow target agent
+# VerdeFlow agent
 
-The Rust target agent runs a bounded sample workload under its **assigned
-attempt**, scoped by the opaque attempt grant the control plane issues at run
+The Rust agent runs a bounded sample workload (target role) or a **real local
+measurement** (collector role, `--measure`) under its **assigned attempt**, scoped by the opaque attempt grant the control plane issues at run
 start (#62) and fenced by the attempt's lease (#24). This crate is the agent
 logic and a demo driver; Raspberry Pi commissioning and power actions are out of
 scope.
@@ -46,12 +46,34 @@ a refusal (fenced, forbidden, …) at any step yields a non-success outcome and 
 the in-process demo. `scripts/live_e2e.sh` drives a real agent against a running
 server and asserts the attempt reaches `succeeded`.
 
+## Real measurement (collector, #85)
+
+`run_measured_attempt` (`vf-agent --measure`) makes the acquisition host measure
+for real: fetch the spec (`GET /api/agent/attempts/:id/measurement_spec`,
+operation `prepare`), report `start` and a `collect` heartbeat, run the measure
+pipeline locally (`CommandMeasurer::python` → `<python> -m
+verdeflow_collector.measure`, spec on stdin), and upload its output (`POST
+/api/agent/attempts/:id/measurements`, operation `finalize`). The spec and output
+pass through unparsed, so the crate stays std-only. The control plane checks the
+stream against the commissioned channel, seals the canonical and native samples,
+and recomputes the result itself; a failed measurement reports `fail`, and a
+refusal at any step claims no success.
+
+```sh
+vf-agent --measure --attempt <id> --grant <vfgrant_…> --machine reg:host/<collector> \
+  [--python $VERDEFLOW_PYTHON] [--repo-root $VERDEFLOW_REPO_ROOT] [--host 127.0.0.1 --port 3000]
+```
+
+The manifest must name the channel (`measurement.instruments[0].resource_id`) and
+the collector host (`resources.collector_host`) so run start issues a collector
+grant.
+
 ## Build, test, run
 
 ```sh
-cargo test       # 15 tests (8 lifecycle + 4 loop + 3 transport)
+cargo test       # 25 tests (8 lifecycle + 4 loop + 8 measure + 5 transport)
 cargo fmt --check
-cargo clippy -- -D warnings
+cargo clippy --all-targets -- -D warnings
 cargo run --bin vf-agent   # drives one simulated attempt and prints the report
 ```
 

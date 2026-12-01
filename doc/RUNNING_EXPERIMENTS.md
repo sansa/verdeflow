@@ -18,10 +18,12 @@ measurement on its own host and ingests the result.
   So to measure your Linux machine's CPU energy with RAPL, run the stack **on that
   Linux machine**.
 - The **Rust agent** (`apps/agent`) exercises the distributed attempt lifecycle —
-  grant/lease/fencing and an honest run report — against a running control plane,
-  but it runs a *simulated* workload today; agent-side real energy collection is
-  the next integration. Use it on the Pi to validate the remote-attempt path, not
-  (yet) for a real Pi energy number.
+  grant/lease/fencing and an honest run report — against a running control plane.
+  With `--measure` (#85) a **collector** agent measures for real on its own host:
+  it fetches its spec, runs the measure pipeline locally (RAPL / utilization /
+  CodeCarbon), and uploads the samples, which the control plane seals and
+  re-analyzes. So a Pi or second Linux box can measure itself while the stack runs
+  elsewhere. See [the agent README](../apps/agent/README.md#real-measurement-collector-85).
 
 ## Prerequisites (per host)
 

@@ -1,11 +1,13 @@
 //! vf-agent. With `--attempt` and `--grant`, it runs the live loop against a
-//! control plane; otherwise it runs an in-process demo of the lifecycle.
+//! control plane — the simulated target workload, or with `--measure` a real
+//! collector measurement on this host (#85); otherwise it runs an in-process
+//! demo of the lifecycle.
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use verdeflow_agent::{
-    run_attempt, AttemptAssignment, ControlPlaneClient, Grant, LoopOutcome, TargetAgent,
-    WorkloadConfig,
+    run_attempt, run_measured_attempt, AttemptAssignment, CommandMeasurer, ControlPlaneClient,
+    Grant, LoopOutcome, TargetAgent, WorkloadConfig,
 };
 
 fn now_s() -> u64 {
@@ -44,18 +46,41 @@ fn run_live(args: &[String], attempt_id: String, grant_secret: String) {
         machine_identity,
         grant_secret,
     };
-    let workload = WorkloadConfig {
-        version: "sut@1.0.0".to_string(),
-        iterations: 1_000_000,
-        fail,
+    let outcome = if args.iter().any(|a| a == "--measure") {
+        // The measure pipeline from a repository checkout on this host.
+        let python = arg(args, "--python")
+            .or_else(|| std::env::var("VERDEFLOW_PYTHON").ok())
+            .unwrap_or_else(|| "python3".to_string());
+        let repo_root = arg(args, "--repo-root")
+            .or_else(|| std::env::var("VERDEFLOW_REPO_ROOT").ok())
+            .unwrap_or_else(|| ".".to_string());
+        run_measured_attempt(
+            &client,
+            &assignment,
+            &CommandMeasurer::python(&python, &repo_root),
+        )
+    } else {
+        let workload = WorkloadConfig {
+            version: "sut@1.0.0".to_string(),
+            iterations: 1_000_000,
+            fail,
+        };
+        run_attempt(&client, &assignment, &workload)
     };
 
-    match run_attempt(&client, &assignment, &workload) {
+    match outcome {
         Ok(LoopOutcome::Completed) => {
             println!("attempt completed (control plane authorized start + complete)");
         }
+        Ok(LoopOutcome::Measured { response }) => {
+            println!("measurement uploaded; control plane finalized the attempt: {response}");
+        }
         Ok(LoopOutcome::WorkloadFailed) => {
             eprintln!("workload failed; reported fail");
+            std::process::exit(1);
+        }
+        Ok(LoopOutcome::MeasurementFailed { error }) => {
+            eprintln!("measurement failed; reported fail: {error}");
             std::process::exit(1);
         }
         Ok(LoopOutcome::Refused { operation, status }) => {

@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2021"
 rust-version = "1.74"
 license = "Apache-2.0"
-description = "VerdeFlow Rust target agent for simulated runs"
+description = "VerdeFlow Rust agent: simulated target runs and real collector measurement"
 
 # Intentionally dependency-free (std only) so it builds offline.
 [dependencies]
