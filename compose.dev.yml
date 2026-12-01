@@ -1,6 +1,7 @@
 name: verdeflow-dev
 
-# Rails runs on the host through rbenv. Docker supplies PostgreSQL only.
+# Rails runs on the host through rbenv. Docker supplies PostgreSQL and a local
+# S3-compatible object store (MinIO) for raw experiment artifacts.
 services:
   postgres:
     image: postgres:16
@@ -19,5 +20,28 @@ services:
       retries: 10
       start_period: 10s
 
+  # S3-compatible object storage for raw artifacts in local development. The
+  # control plane records each artifact's storage key, declared size, and
+  # checksum and seals it only when the delivered bytes match; MinIO is the
+  # bucket those bytes live in. Console at http://localhost:9001.
+  minio:
+    image: minio/minio
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${VERDEFLOW_DEV_S3_ACCESS_KEY:-verdeflow}
+      MINIO_ROOT_PASSWORD: ${VERDEFLOW_DEV_S3_SECRET_KEY:-verdeflow_dev}
+    ports:
+      - "127.0.0.1:${VERDEFLOW_DEV_S3_PORT:-9000}:9000"
+      - "127.0.0.1:${VERDEFLOW_DEV_S3_CONSOLE_PORT:-9001}:9001"
+    volumes:
+      - minio_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "mc ready local || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
 volumes:
   postgres_data:
+  minio_data:

@@ -13,8 +13,12 @@ Rails.application.routes.draw do
         post :accept, on: :member
         resources :runs, only: %i[index create], param: :run_id
       end
-      resources :runs, only: %i[show update], param: :run_id
-      resources :artifacts, only: %i[show], param: :artifact_id
+      resources :runs, only: %i[show update], param: :run_id do
+        resources :artifacts, only: %i[index create], param: :artifact_id
+      end
+      resources :artifacts, only: %i[show], param: :artifact_id do
+        post :seal, on: :member
+      end
     end
   end
 end

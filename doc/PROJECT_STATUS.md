@@ -54,6 +54,14 @@ Checks (2026-12-01): `RAILS_ENV=test bin/rails test` — 48 runs, 174 assertions
 
 Machine identity here is an opaque string; certificate enrollment that binds it to a real mTLS identity is #35.
 
+## Sealed raw artifacts (issue #29)
+
+`Experiments::Artifact` is bound to its run, attempt, declared byte size, and SHA-256 checksum, with a `storage_key` into an S3-compatible object store (MinIO in dev, added to `compose.dev.yml`). `seal!(byte_size:, sha256:)` verifies the delivered bytes against the declared size and checksum: an exact match seals the artifact; a truncated, oversized, or mismatched upload is recorded `rejected` and stays unusable (`usable_as_evidence` returns only `sealed`). API: `POST runs/:run_id/artifacts` declares an upload (returns the storage key), `POST artifacts/:id/seal` finalizes it (422 `artifact_rejected` with a reason on mismatch), `GET` lists/inspects with provenance; reads are project-scoped and cross-project denied.
+
+Checks (2026-12-01): `RAILS_ENV=test bin/rails test` — 56 runs, 196 assertions, 0 failures (9 added across `test/models/experiments/artifact_test.rb` and `test/integration/artifact_upload_test.rb`; the existing project-access artifact fixture was updated for the new required fields). Packwerk validate + check, boundary fixture, Zeitwerk, and RuboCop all pass. One migration extends `experiments_artifacts`. The control plane owns the record + integrity verdict; wiring the actual signed-URL byte transfer through the object store is a follow-up.
+
+Note: the suite crossed Rails' default 50-test auto-parallelization threshold. Forked parallel workers hang here (per-worker setup across the four databases plus the non-transactional multi-connection reservation concurrency test), so `test/test_helper.rb` raises the `parallelize` threshold to 128 — the suite runs single-process in a few seconds. Making the suite parallel-safe is a future task once it is large enough to need it.
+
 ## Next work
 
 1. Reconcile `Experiments::Manifest` JSONB validation with `manifest.schema.json` (full two-layer validation on submission, incl. the `canonicalization` casing: model column `RFC8785` vs document field `rfc8785`), resolving manifest instrument `resource_id`s through `Resources::Registry` and reserving them via `Resources::Reservation`, then issuing leases/grants, so a run/attempt is bound to reserved, fenced resources end to end.

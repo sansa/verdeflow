@@ -13,7 +13,8 @@ class ProjectAccessTest < ActionDispatch::IntegrationTest
       .manifests.create!(revision: 1, schema_version: "0.1", content: { "source" => "abc" })
     @manifest.accept!
     @run = @manifest.start_repetition!(index: 1)
-    @artifact = @run.artifacts.create!(kind: "trace")
+    @artifact = @run.artifacts.create!(kind: "trace", expected_bytes: 16,
+      expected_sha256: "a" * 64, storage_key: "artifacts/legacy-fixture")
   end
 
   test "project-scoped token cannot read or write through a different project URL" do
