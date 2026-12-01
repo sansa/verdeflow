@@ -23,7 +23,7 @@ docker compose -f compose.dev.yml up -d --wait postgres
 # 2. Control plane (from apps/control_plane)
 cd apps/control_plane
 export PGHOST=127.0.0.1 PGPORT=55432 PGUSER=verdeflow PGPASSWORD=verdeflow_dev
-bin/setup                 # bundle + prepare the four databases
+bin/setup                 # bundle, generate local credentials (gitignored), prepare the four databases
 bin/rails db:seed         # -> dev@verdeflow.local / verdeflow_dev_password (lab operator)
 
 # 3. Python estimators (RAPL/simulated need none; utilization needs psutil; CodeCarbon its own extra)

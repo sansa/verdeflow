@@ -130,23 +130,57 @@ their scopes never exceed the user's role.
 The token goes in the request body, and completing a reset ends every session and
 revokes every token.
 
+### Secrets: Rails credentials
+
+Keys and secrets live only in **per-environment Rails credentials**. These are
+`config/credentials/<env>.yml.enc` plus `<env>.key` (or `RAILS_MASTER_KEY`), and
+both are gitignored: every installation generates and owns its own, and none are
+committed.
+
+- **What `bin/setup-credentials <env>` does:** creates the key if missing, then
+  adds any missing `secret_key_base` and Active Record encryption keys
+  (`active_record_encryption.primary_key`, `deterministic_key`,
+  `key_derivation_salt`). It never overwrites an existing value.
+- **Development and test:** `bin/setup` runs it for both, and CI runs it for
+  `test`.
+- **Production:** run `bin/setup-credentials production` once, keep
+  `production.key` in your secret manager, and supply it as `RAILS_MASTER_KEY`.
+  Add deployment secrets with `bin/rails credentials:edit --environment production`.
+- **Key loss:** losing an environment's key loses its encrypted values, including
+  the stored SMTP password, which the Settings page then asks you to re-enter.
+
 ### Email
 
-Mail is configured from the environment (`config/initializers/mail_delivery.rb`):
+A system admin configures outgoing mail on the UI's **Settings** page: SMTP host,
+port, STARTTLS, username, password, authentication, HELO domain, and sender, plus
+a **Send test email** button.
 
-| Variable | Meaning |
-| --- | --- |
-| `VERDEFLOW_SMTP_ADDRESS` | SMTP host; enables delivery when set |
-| `VERDEFLOW_SMTP_PORT` | default `587` (STARTTLS) |
-| `VERDEFLOW_SMTP_USERNAME`, `VERDEFLOW_SMTP_PASSWORD` | optional credentials |
-| `VERDEFLOW_SMTP_AUTHENTICATION` | `plain` (default), `login`, or `cram_md5` |
-| `VERDEFLOW_SMTP_DOMAIN` | optional HELO domain |
-| `VERDEFLOW_MAIL_FROM` | sender, e.g. `VerdeFlow <no-reply@lab.example>` |
-| `VERDEFLOW_UI_URL` | base URL of the web UI, used in links |
+- **When it applies:** saved settings take effect immediately (resolved per
+  message by `OutgoingMail`) and take precedence over the server configuration.
+- **The password:** encrypted with Active Record encryption (keys in credentials),
+  write-only in the API, and never logged or audited.
 
-With SMTP configured, delivery errors are raised, so invitations report `sent` or
-`failed`. Without it, production sends nothing: invitations report `unconfirmed`,
-and password resets cannot be delivered.
+Without saved settings, mail falls back to the environment's credentials
+(`config/initializers/mail_delivery.rb`):
+
+```yaml
+smtp:
+  address: smtp.lab.example   # enables SMTP delivery when set
+  port: 587                   # STARTTLS
+  user_name: mailer           # optional
+  password: ...               # optional
+  authentication: plain       # plain | login | cram_md5
+  domain: lab.example         # optional HELO domain
+mail_from: "VerdeFlow <no-reply@lab.example>"
+```
+
+`VERDEFLOW_UI_URL` (not a secret; default `http://localhost:5173`) is the base
+URL of the web UI used in links.
+
+**Delivery status:** with either kind of configuration, delivery errors are
+raised, so invitations and test emails report `sent` or `failed`. With neither,
+production sends nothing: invitations report `unconfirmed`, and password resets
+cannot be delivered.
 
 ## Checks
 
@@ -162,5 +196,6 @@ RAILS_ENV=test bin/rails test
 The boundary script creates temporary fixture constants, confirms Packwerk
 rejects an undeclared cross-package reference, and removes the fixtures. The
 integration smoke test checks the health endpoint and writes through all three
-Solid services. No production credentials or Rails master key are committed;
-set `SECRET_KEY_BASE` and database credentials in the deployment environment.
+Solid services. No credentials or keys are committed: production
+creates its own credentials with `bin/setup-credentials production` and supplies
+`RAILS_MASTER_KEY`, plus database URLs, in the deployment environment.

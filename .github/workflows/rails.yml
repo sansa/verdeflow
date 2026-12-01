@@ -46,11 +46,12 @@ jobs:
         with:
           ruby-version: "3.3"
       - run: bundle install
+      - run: bin/setup-credentials test
       - run: docker compose -f ../../compose.dev.yml config --quiet
       - name: Validate production Compose placeholder
         env:
           VERDEFLOW_CONTROL_PLANE_IMAGE: example.invalid/verdeflow/control-plane@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
-          VERDEFLOW_SECRET_KEY_BASE: placeholder
+          VERDEFLOW_RAILS_MASTER_KEY: placeholder
           VERDEFLOW_DATABASE_URL: postgres://placeholder@localhost/primary
           VERDEFLOW_CACHE_DATABASE_URL: postgres://placeholder@localhost/cache
           VERDEFLOW_QUEUE_DATABASE_URL: postgres://placeholder@localhost/queue

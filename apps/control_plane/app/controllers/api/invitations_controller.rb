@@ -46,15 +46,15 @@ class Api::InvitationsController < Api::BaseController
 
   private
     # Sent synchronously: a queued mail job would persist the secret link in the
-    # job queue. Returns "sent", "failed", or "unconfirmed" (delivery disabled, or
-    # errors suppressed so success cannot be known). A failure is reported, not
+    # job queue. Returns "sent", "failed", or "unconfirmed" (no delivery attempted,
+    # or errors suppressed so success cannot be known). A failure is reported, not
     # raised; the link still works.
     def deliver(invitation, url)
-      mailer = ActionMailer::Base
-      return "unconfirmed" unless mailer.perform_deliveries
+      outgoing = OutgoingMail.current
+      return "unconfirmed" unless outgoing.delivers?
 
       InvitationsMailer.invite(invitation, url).deliver_now
-      mailer.raise_delivery_errors ? "sent" : "unconfirmed"
+      outgoing.confirms? ? "sent" : "unconfirmed"
     rescue StandardError => error
       Rails.logger.warn("invitation email not sent: #{error.class}")
       "failed"

@@ -3,7 +3,7 @@
 // mutations, and include credentials so the cookie flows. No token is stored in
 // JS. A 401 means the session expired or is absent.
 import type {
-  AccountSession, AdminUser, AgentEvent, Artifact, Attempt, DeviceHost, Invitation, InvitationEmail, InvitationPreview, Manifest, Membership, Pagination, PersonalToken, Plan, Project, ProjectRole, Result, Run,
+  AccountSession, AdminUser, AgentEvent, MailSettingsState, Artifact, Attempt, DeviceHost, Invitation, InvitationEmail, InvitationPreview, Manifest, Membership, Pagination, PersonalToken, Plan, Project, ProjectRole, Result, Run,
   RunSummary, SessionUser, TokenScope,
 } from './types'
 
@@ -157,6 +157,14 @@ export const api = {
   adminUsers: () => request<{ users: AdminUser[] }>('GET', '/admin/users'),
   updateAdminUser: (id: number, changes: Partial<{ lab_operator: boolean; system_admin: boolean; disabled: boolean }>) =>
     request<{ user: AdminUser }>('PATCH', `/admin/users/${id}`, changes),
+
+  // Outgoing mail settings (system admins). The SMTP password is write-only.
+  mailSettings: () => request<MailSettingsState>('GET', '/admin/mail_settings'),
+  saveMailSettings: (settings: Record<string, unknown>) => request<MailSettingsState>('PATCH', '/admin/mail_settings', settings),
+  removeMailSettings: () => request<MailSettingsState>('DELETE', '/admin/mail_settings'),
+  sendTestEmail: (to: string) =>
+    request<{ status: 'sent' | 'failed' | 'unconfirmed' | 'not_configured'; source: string; error?: string }>(
+      'POST', '/admin/mail_settings/test', { to }),
 
   // Lab-global instrument registry.
   devices: () => request<{ hosts: DeviceHost[]; can_manage: boolean }>('GET', '/registry/devices'),

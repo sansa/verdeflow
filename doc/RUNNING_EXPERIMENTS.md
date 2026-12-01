@@ -44,7 +44,7 @@ docker compose -f compose.dev.yml up -d --wait postgres
 # 2. Control plane
 cd apps/control_plane
 export PGHOST=127.0.0.1 PGPORT=55432 PGUSER=verdeflow PGPASSWORD=verdeflow_dev
-bin/setup                 # bundle + prepare the four databases
+bin/setup                 # bundle, generate local credentials (gitignored), prepare the four databases
 # Python the measurement subprocess will use. Point it at an interpreter that has
 # psutil (a venv is fine); RAPL/simulated work with any python3.
 python3 -m pip install --user psutil

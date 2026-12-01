@@ -255,6 +255,60 @@ paths:
         '200': { description: Updated account }
         '404': { description: Not a system admin, or unknown account }
         '422': { description: 'cannot_change_self, last_system_admin, or lab_operator_memberships (with projects[])' }
+  /admin/mail_settings:
+    get:
+      tags: [admin]
+      summary: Outgoing mail settings and which source applies (system admin; browser session)
+      description: >
+        source is database (saved here), credentials (the environment's Rails credentials), or none.
+        settings is null when nothing is saved. The SMTP password is never returned: password_set
+        says whether one is stored, and password_readable is false when it can no longer be
+        decrypted (encryption keys changed), so it must be entered again.
+      security: [ { cookieAuth: [] } ]
+      responses:
+        '200': { description: '{source, settings, credentials: {configured, smtp_address, from_address}}' }
+        '404': { description: Not a system admin }
+    patch:
+      tags: [admin]
+      summary: Save outgoing mail settings (they apply immediately and override credentials)
+      security: [ { cookieAuth: [] } ]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                smtp_address: { type: string }
+                smtp_port: { type: integer, minimum: 1, maximum: 65535 }
+                enable_starttls: { type: boolean }
+                smtp_username: { type: string }
+                smtp_password: { type: string, description: Write-only; omit or blank to keep the stored one }
+                clear_password: { type: boolean }
+                smtp_authentication: { type: string, enum: [plain, login, cram_md5, ''] }
+                smtp_domain: { type: string }
+                from_address: { type: string, description: '"addr@host" or "Name <addr@host>"' }
+      responses:
+        '200': { description: Saved; same shape as GET }
+        '422': { description: Invalid settings (invalid_record) }
+    delete:
+      tags: [admin]
+      summary: Remove saved settings (fall back to credentials)
+      security: [ { cookieAuth: [] } ]
+      responses:
+        '200': { description: Removed; same shape as GET }
+  /admin/mail_settings/test:
+    post:
+      tags: [admin]
+      summary: Send a test email with the settings that apply now
+      security: [ { cookieAuth: [] } ]
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, required: [to], properties: { to: { type: string } } }
+      responses:
+        '200': { description: '{status: sent | failed | unconfirmed | not_configured, source, error?} (error never contains the password)' }
+        '422': { description: Not an email address }
+        '429': { description: Rate limited }
   /password_resets:
     post:
       tags: [account]

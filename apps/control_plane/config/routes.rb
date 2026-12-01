@@ -39,6 +39,9 @@ Rails.application.routes.draw do
     # Installation administration (system admins).
     namespace :admin do
       resources :users, only: %i[index update]
+      resource :mail_settings, only: %i[show update destroy] do
+        post :test, action: :send_test
+      end
     end
 
     # Lab-global instrument registry: read the commissioned device catalog; manage
