@@ -4,10 +4,13 @@ import { api, ApiError } from '../api/client'
 import type { Invitation, InvitationEmail, Membership, ProjectRole } from '../api/types'
 import { Breadcrumb } from '../components/Breadcrumb'
 import { INVITABLE_ROLES, membershipError, ROLE_INFO, roleLabel } from '../roles'
+import { Select } from '../components/Select'
+import { useConfirm } from '../components/confirm'
 
 const ROLES = Object.keys(ROLE_INFO) as ProjectRole[]
 
 export function MembersPage() {
+  const confirm = useConfirm()
   const { projectId = '' } = useParams()
   const [projectName, setProjectName] = useState<string | null>(null)
   const [members, setMembers] = useState<Membership[] | null>(null)
@@ -82,8 +85,8 @@ export function MembersPage() {
     try { await navigator.clipboard.writeText(issued.url); setCopied(true) } catch { setCopied(false) }
   }
 
-  function revoke(invitation: Invitation) {
-    if (!window.confirm(`Revoke the invitation for ${invitation.email_address}? The link will stop working.`)) return
+  async function revoke(invitation: Invitation) {
+    if (!(await confirm({ title: `Revoke the invitation for ${invitation.email_address}?`, message: 'The invitation link stops working.', confirmLabel: 'Revoke invitation', tone: 'danger' }))) return
     act(() => api.revokeInvitation(projectId, invitation.id), 'Could not revoke the invitation.',
       `Revoked the invitation for ${invitation.email_address}.`)
   }
@@ -94,9 +97,13 @@ export function MembersPage() {
       `${member.email_address} is now ${roleLabel(next)}.`)
   }
 
-  function remove(member: Membership) {
+  async function remove(member: Membership) {
     const who = member.you ? 'yourself' : member.email_address
-    if (!window.confirm(`Remove ${who} from ${projectName ?? 'this project'}?`)) return
+    if (!(await confirm({
+      title: `Remove ${who} from ${projectName ?? 'this project'}?`,
+      message: member.you ? 'You lose access to this project until a maintainer adds you again.' : 'They lose access to this project.',
+      confirmLabel: 'Remove', tone: 'danger',
+    }))) return
     act(() => api.removeMember(projectId, member.id), 'Could not remove member.', `Removed ${member.email_address}.`)
   }
 
@@ -124,9 +131,8 @@ export function MembersPage() {
           <form className="row" onSubmit={add} style={{ flexWrap: 'wrap', gap: 8 }}>
             <input className="input" type="email" placeholder="Email of an existing account" value={email}
               onChange={(e) => setEmail(e.target.value)} style={{ maxWidth: 300 }} required />
-            <select className="input" value={role} onChange={(e) => setRole(e.target.value as ProjectRole)} style={{ maxWidth: 180 }}>
-              {ROLES.map((r) => <option key={r} value={r}>{ROLE_INFO[r].label}</option>)}
-            </select>
+            <Select<ProjectRole> ariaLabel="Role" value={role} onChange={setRole} style={{ width: 180 }}
+              options={ROLES.map((r) => ({ value: r, label: ROLE_INFO[r].label }))} />
             <button className="btn primary" type="submit" disabled={busy}>Add</button>
           </form>
           <p className="muted tiny" style={{ marginTop: 8, marginBottom: 0 }}>
@@ -202,14 +208,13 @@ export function MembersPage() {
                   <tr key={m.id}>
                     <td>{m.email_address} {m.you && <span className="muted tiny">· you</span>}</td>
                     <td>
-                      <select className="input" value={m.role} disabled={busy} aria-label={`Role for ${m.email_address}`}
-                        onChange={(e) => changeRole(m, e.target.value as ProjectRole)} style={{ maxWidth: 180 }}>
-                        {ROLES.map((r) => (
-                          <option key={r} value={r} disabled={r === 'lab_operator' && !m.lab_operator_approved}>
-                            {ROLE_INFO[r].label}
-                          </option>
-                        ))}
-                      </select>
+                      <Select<ProjectRole> size="sm" value={m.role} disabled={busy} ariaLabel={`Role for ${m.email_address}`}
+                        onChange={(r) => changeRole(m, r)} style={{ width: 180 }}
+                        options={ROLES.map((r) => ({
+                          value: r, label: ROLE_INFO[r].label,
+                          disabled: r === 'lab_operator' && !m.lab_operator_approved,
+                          hint: r === 'lab_operator' && !m.lab_operator_approved ? 'Needs a system admin to approve' : undefined,
+                        }))} />
                     </td>
                     <td className="muted tiny">{new Date(m.created_at).toLocaleDateString()}</td>
                     <td style={{ textAlign: 'right' }}>

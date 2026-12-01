@@ -3,12 +3,15 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { api, ApiError } from '../api/client'
 import type { Plan, PlanManifestSummary, RunSummary } from '../api/types'
 import { Breadcrumb } from '../components/Breadcrumb'
-import { activityStatus, RUN_ACTIVITY_LEGEND, sentenceCase } from '../components/status'
+import { activityStatus, RUN_ACTIVITY_LEGEND } from '../components/status'
 import { StatusDot } from '../components/StatusDot'
 import { StatusLegend } from '../components/StatusLegend'
+import { RunsTable } from '../components/RunsTable'
 import { StatusPill } from '../components/StatusPill'
 import { ago, energyLabel } from '../format'
 import { buildManifest, ESTIMATORS, STARTER_CONTENT, type EstimatorKey } from '../manifestTemplates'
+import { Select } from '../components/Select'
+import { useConfirm } from '../components/confirm'
 
 function Metric({ label, value, sub }: { label: string; value: string | number; sub?: string }) {
   return (
@@ -96,6 +99,7 @@ function ManifestCard({ projectId, manifest, canWrite, busy, editing, actions }:
 }
 
 export function PlanDetailPage() {
+  const confirm = useConfirm()
   const { projectId = '', planId = '' } = useParams()
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
@@ -196,7 +200,7 @@ export function PlanDetailPage() {
   }
 
   async function discard(m: PlanManifestSummary) {
-    if (!window.confirm(`Discard draft manifest #${m.revision}? This cannot be undone.`)) return
+    if (!(await confirm({ title: `Discard draft manifest #${m.revision}?`, message: 'The draft is deleted. This cannot be undone.', confirmLabel: 'Discard draft', tone: 'danger' }))) return
     if (editing?.id === m.id) cancelEdit()
     await act(() => api.discardManifest(projectId, m.id), `Could not discard draft #${m.revision}.`)
   }
@@ -265,33 +269,7 @@ export function PlanDetailPage() {
         Mean energy uses valid results only. Compare manifests with care: each may measure a different instrument or window.
       </p>
 
-      <div className="card" style={{ padding: runs.length ? 0 : undefined }}>
-        {runs.length === 0 ? (
-          <><div className="section-title">Runs</div><p className="muted tiny" style={{ margin: 0 }}>No runs yet. Accept a manifest, then start a run.</p></>
-        ) : (
-          <>
-            <div className="section-title" style={{ padding: '14px 16px 0' }}>Runs</div>
-            <table className="table">
-              <thead><tr><th>Run</th><th>Manifest</th><th>State</th><th>Outcome</th><th>Energy</th><th>Started</th></tr></thead>
-              <tbody>
-                {runs.map((r) => (
-                  <tr key={r.public_id} className="clickable" onClick={() => navigate(`/projects/${projectId}/runs/${r.public_id}`)}>
-                    <td><Link to={`/projects/${projectId}/runs/${r.public_id}`} onClick={(e) => e.stopPropagation()}>
-                      <code>{r.public_id.slice(0, 8)}</code></Link> <span className="muted tiny">#{r.repetition_index}</span></td>
-                    <td className="muted tiny">#{r.revision}</td>
-                    <td><StatusPill state={r.state} /></td>
-                    <td>{r.latest_result
-                      ? <span className="row" style={{ gap: 6 }}><StatusDot state={r.latest_result.measurement_outcome} pulse={false} />{sentenceCase(r.latest_result.measurement_outcome)}</span>
-                      : <span className="muted tiny">—</span>}</td>
-                    <td>{energyLabel(r.latest_result?.gross_energy_j)}</td>
-                    <td className="muted tiny">{new Date(r.created_at).toLocaleString()}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </>
-        )}
-      </div>
+      <RunsTable projectId={projectId} runs={runs} showManifest emptyText="No runs yet. Accept a manifest, then start a run." />
 
       {plan && (plan.can_write ? (
         <div className="card" ref={editorRef}>
@@ -304,9 +282,8 @@ export function PlanDetailPage() {
             <div className="row" style={{ flexWrap: 'wrap', alignItems: 'flex-end', gap: 12 }}>
               <div className="field" style={{ margin: 0 }}>
                 <label>Estimator</label>
-                <select className="input" value={source} onChange={(e) => setSource(e.target.value as EstimatorKey)} style={{ minWidth: 220 }}>
-                  {ESTIMATORS.map((e) => <option key={e.key} value={e.key}>{e.label}</option>)}
-                </select>
+                <Select<EstimatorKey> ariaLabel="Estimator" value={source} onChange={setSource} style={{ width: 240 }}
+                  options={ESTIMATORS.map((e) => ({ value: e.key, label: e.label }))} />
               </div>
               <div className="field" style={{ margin: 0 }}>
                 <label>Window (s)</label>

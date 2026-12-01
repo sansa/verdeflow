@@ -4,6 +4,7 @@ import type { AdminUser } from '../api/types'
 import { Breadcrumb } from '../components/Breadcrumb'
 import { StatusPill } from '../components/StatusPill'
 import { membershipError, roleLabel } from '../roles'
+import { useConfirm, type ConfirmOptions } from '../components/confirm'
 
 type Changes = Partial<{ lab_operator: boolean; system_admin: boolean; disabled: boolean }>
 
@@ -11,6 +12,7 @@ type Changes = Partial<{ lab_operator: boolean; system_admin: boolean; disabled:
 // system admin, and disable or re-enable accounts. The server enforces the
 // safeguards (no self-lockout, at least one active admin).
 export function UsersPage() {
+  const confirm = useConfirm()
   const [users, setUsers] = useState<AdminUser[] | null>(null)
   const [denied, setDenied] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -28,8 +30,9 @@ export function UsersPage() {
 
   useEffect(() => { load() }, [load])
 
-  async function change(user: AdminUser, changes: Changes, done: string, confirmText?: string) {
-    if (confirmText && !window.confirm(confirmText)) return
+  // `ask` names a consequential change; the change waits for confirmation.
+  async function change(user: AdminUser, changes: Changes, done: string, ask?: ConfirmOptions) {
+    if (ask && !(await confirm(ask))) return
     setBusy(true); setError(null); setNotice(null)
     try { await api.updateAdminUser(user.id, changes); await load(); setNotice(done) }
     catch (e) { setError(membershipError(e, 'Could not update the account.')) }
@@ -70,7 +73,10 @@ export function UsersPage() {
                         title={u.you ? "You can't remove your own administrator rights" : undefined}
                         onChange={(e) => change(u, { system_admin: e.target.checked },
                           `${u.email_address} is ${e.target.checked ? 'now' : 'no longer'} a system administrator.`,
-                          e.target.checked ? `Make ${u.email_address} a system administrator? They can manage every account and project.` : undefined)} />
+                          e.target.checked ? {
+                            title: `Make ${u.email_address} a system administrator?`,
+                            message: 'They can manage every account and project.', confirmLabel: 'Make administrator',
+                          } : undefined)} />
                     </td>
                     <td className="muted tiny">
                       {u.memberships.length === 0 ? '—' : u.memberships.map((m) => `${m.project_name} (${roleLabel(m.role)})`).join(', ')}
@@ -79,7 +85,11 @@ export function UsersPage() {
                       {u.disabled
                         ? <button className="btn sm" disabled={busy} onClick={() => change(u, { disabled: false }, `Re-enabled ${u.email_address}.`)}>Enable</button>
                         : <button className="btn sm" disabled={busy || u.you} onClick={() => change(u, { disabled: true }, `Disabled ${u.email_address}.`,
-                            `Disable ${u.email_address}? They are signed out everywhere and their personal tokens are revoked.`)}>Disable</button>}
+                            {
+                              title: `Disable ${u.email_address}?`,
+                              message: 'They are signed out everywhere and their personal tokens are revoked.',
+                              confirmLabel: 'Disable account', tone: 'danger',
+                            })}>Disable</button>}
                     </td>
                   </tr>
                 ))}
