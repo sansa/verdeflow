@@ -62,9 +62,16 @@ Checks (2026-12-01): `RAILS_ENV=test bin/rails test` — 56 runs, 196 assertions
 
 Note: the suite crossed Rails' default 50-test auto-parallelization threshold. Forked parallel workers hang here (per-worker setup across the four databases plus the non-transactional multi-connection reservation concurrency test), so `test/test_helper.rb` raises the `parallelize` threshold to 128 — the suite runs single-process in a few seconds. Making the suite parallel-safe is a future task once it is large enough to need it.
 
+## Energy analysis worker (issue #30)
+
+New Python component `apps/analysis` (`verdeflow-analysis`) turns a canonical sample stream into a versioned energy result: trapezoidal integration over actual timestamps, `p = v·i` for raw current+voltage, bounded counter deltas with reset/wrap detection. It classifies `valid` / `partial` / `failed` — missing coverage, a non-monotonic clock, or too few samples never yield a fabricated energy; coverage is measured against the intended window and unknown coverage is never full. Each result records analysis method+version, input digests, window, units, integration method, and capability descriptor; `output_digest` content-addresses results so a recomputation under a new analysis version is a distinct artifact, never an overwrite. Inputs are read-only and size-bounded; sample documents are parsed as data only (container enforces CPU/memory limits).
+
+Checks (2026-12-01): `pytest` — 13 passed. The tests reproduce the protocol's four worked traces from `schemas/v0.1/examples/` (30 J / 20 J / 40 J at 0.5 coverage / no energy) and validate every output against `result.schema.json`, plus constant-power, irregular-spacing, missing-coverage, invalid-clock, and counter-reset fixtures. Run from `apps/analysis` with `pip install -e ".[test]"` then `pytest`. This is the first non-Rails component; its check is pytest, not the Rails suite.
+
 ## Next work
 
-1. Reconcile `Experiments::Manifest` JSONB validation with `manifest.schema.json` (full two-layer validation on submission, incl. the `canonicalization` casing: model column `RFC8785` vs document field `rfc8785`), resolving manifest instrument `resource_id`s through `Resources::Registry` and reserving them via `Resources::Reservation`, then issuing leases/grants, so a run/attempt is bound to reserved, fenced resources end to end.
+1. Wire the analysis worker to sealed canonical-sample artifacts and persist its results in the control plane (an `Experiments::Result`-style store that never overwrites a prior analysis version), closing the sealed-samples → energy-result loop end to end.
+2. Reconcile `Experiments::Manifest` JSONB validation with `manifest.schema.json` (full two-layer validation on submission, incl. the `canonicalization` casing: model column `RFC8785` vs document field `rfc8785`), resolving manifest instrument `resource_id`s through `Resources::Registry` and reserving them via `Resources::Reservation`, then issuing leases/grants, so a run/attempt is bound to reserved, fenced resources end to end.
 2. Machine enrollment + mTLS (#35) to bind grant `machine_identity` to a real certificate identity; then agent communication (#25/#26), collectors (#27/#33), and React UI in issue-sized slices. Agents and collectors capture the observed environment fingerprint per the schema. Keep development and production deployment instructions aligned with each component.
 
 ## How to resume safely

@@ -22,6 +22,11 @@ Start with [Project status](PROJECT_STATUS.md) for the current implementation, a
 - [Experiment persistence model](design/EXPERIMENT_PERSISTENCE.md) — versioned manifests, runs, and execution attempts.
 - [Manifest and instrument model](design/MANIFEST_AND_INSTRUMENT_MODEL.md) — stable manifest spine with typed plugin payloads, capability descriptors, and the manifest/canonical-sample/result schema separation.
 
+## Components
+
+- [Control plane](../apps/control_plane/README.md) — Rails API-only modular monolith.
+- [Energy analysis](../apps/analysis/README.md) — Python worker: canonical samples → versioned energy results per the measurement protocol.
+
 The prototype, design, and research documents below are reference material. The prototype setup commands and code links refer to `verdeflow-old` and do not describe a working implementation in this repository. The lab specification describes intended behavior; the alignment review records what was found in the old codebase.
 
 ## Research and measurement

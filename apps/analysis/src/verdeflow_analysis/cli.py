@@ -1,0 +1,51 @@
+"""Command-line entry point: canonical sample file in, energy result out.
+
+Inputs are opened read-only and size-bounded, and the sample document is parsed
+as data only (never executed). CPU/memory limits are enforced by the container
+the worker runs in (see README).
+"""
+import argparse
+import hashlib
+import json
+import os
+import sys
+
+from .analyze import analyze, output_digest
+
+MAX_INPUT_BYTES = 64 * 1024 * 1024
+
+
+def _read_readonly(path: str) -> bytes:
+    size = os.path.getsize(path)
+    if size > MAX_INPUT_BYTES:
+        raise SystemExit(f"input exceeds {MAX_INPUT_BYTES} bytes")
+    with open(path, "rb") as handle:
+        return handle.read()
+
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(description="Compute a v0.1 energy result from canonical samples.")
+    parser.add_argument("samples", help="path to a canonical sample JSON document")
+    parser.add_argument("--run-id", required=True)
+    parser.add_argument("--attempt-id", required=True)
+    parser.add_argument("--window-s", type=float, default=None, help="intended measurement window in seconds")
+    args = parser.parse_args(argv)
+
+    raw = _read_readonly(args.samples)
+    doc = json.loads(raw)
+    input_digest = "sha256:" + hashlib.sha256(raw).hexdigest()
+
+    result = analyze(
+        doc,
+        run_id=args.run_id,
+        attempt_id=args.attempt_id,
+        window_s=args.window_s,
+        raw_artifact_digests=[input_digest],
+    )
+    json.dump({"result": result, "output_digest": output_digest(result)}, sys.stdout, indent=2)
+    sys.stdout.write("\n")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

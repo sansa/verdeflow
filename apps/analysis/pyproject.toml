@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "verdeflow-analysis"
+version = "0.1.0"
+description = "VerdeFlow energy analysis: canonical samples to versioned energy results (measurement protocol v0.1)"
+requires-python = ">=3.9"
+license = { text = "Apache-2.0" }
+dependencies = []
+
+[project.optional-dependencies]
+test = ["pytest>=7", "jsonschema>=4.18", "referencing>=0.30"]
+
+[project.scripts]
+verdeflow-analyze = "verdeflow_analysis.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
