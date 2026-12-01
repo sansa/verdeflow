@@ -3,8 +3,7 @@
 // mutations, and include credentials so the cookie flows. No token is stored in
 // JS. A 401 means the session expired or is absent.
 import type {
-  AccountSession, AdminUser, AgentEvent, CoordinationSummary, MailSettingsState, Artifact, Attempt, DeviceHost, Invitation, InvitationEmail, InvitationPreview, InstrumentConnection, Manifest, Membership, Pagination, PersonalToken, Plan, Project, ProjectRole, Result, Run,
-  RunSummary, SessionUser, TokenScope,
+  AccountSession, AdminUser, AgentEvent, Artifact, Attempt, CoordinationSummary, DeviceHost, InstrumentConnection, Invitation, InvitationEmail, InvitationPreview, MailSettingsState, Manifest, Membership, Pagination, PersonalToken, Plan, Project, ProjectRole, Result, Run, RunSummary, Series, SessionUser, TokenScope,
 } from './types'
 
 const BASE = import.meta.env.VITE_API_BASE ?? '/api'
@@ -125,6 +124,12 @@ export const api = {
     return { blob: await res.blob(), filename }
   },
 
+  series: (pid: string, manifestId: number) =>
+    request<{ series: Series[] }>('GET', `/projects/${pid}/manifests/${manifestId}/series`),
+  startSeries: (pid: string, manifestId: number) =>
+    request<{ series: Series }>('POST', `/projects/${pid}/manifests/${manifestId}/series`),
+  cancelSeries: (pid: string, seriesId: string) =>
+    request<{ series: Series }>('POST', `/projects/${pid}/series/${seriesId}/cancel`),
   runs: (pid: string, manifestId: number) =>
     request<{ runs: RunSummary[]; pagination: Pagination }>('GET', `/projects/${pid}/manifests/${manifestId}/runs?per_page=100`),
   startRun: (pid: string, manifestId: number) =>

@@ -23,7 +23,9 @@ Rails.application.routes.draw do
         post :accept, on: :member
         get :export, on: :member
         resources :runs, only: %i[index create], param: :run_id
+        resources :series, only: %i[index create], param: :series_id
       end
+      post "series/:series_id/cancel", to: "series#cancel", as: :series_cancel
       resources :runs, only: %i[show update], param: :run_id do
         post :execute, on: :member
         get :agent_events, on: :member
@@ -60,6 +62,7 @@ Rails.application.routes.draw do
     namespace :agent do
       post "attempts/:attempt_id/events", to: "events#create", as: :attempt_events
       get "attempts/:attempt_id/measurement_spec", to: "measurements#spec", as: :attempt_measurement_spec
+      get "attempts/:attempt_id/load_spec", to: "load_specs#show", as: :attempt_load_spec
       post "attempts/:attempt_id/measurements", to: "measurements#create", as: :attempt_measurements
     end
   end

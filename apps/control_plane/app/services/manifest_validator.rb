@@ -9,7 +9,9 @@
 #    schema (schemas/v0.1/plugins). Unknown kinds or versions are rejected.
 #
 # Identity fields in the document (plan_id, revision), when present, must match
-# the manifest record they belong to. Errors are [{path, message}] with JSON
+# the manifest record they belong to. Cross-field rules JSON Schema cannot say
+# (#26): an http_load 1.1.0 workload is a coordinated run, so it needs a target,
+# a load generator, and a window; an idle baseline needs a load generator. Errors are [{path, message}] with JSON
 # pointers into the document.
 require "json_schemer"
 
@@ -66,6 +68,7 @@ class ManifestValidator
 
     errors = schema_errors(self.class.contract[:manifest], @content, "")
     errors += plugin_errors
+    errors += semantic_errors
     errors += identity_errors(plan_public_id, revision)
     errors.uniq.map(&:to_h)
   end
@@ -94,6 +97,25 @@ class ManifestValidator
         end
         schema_errors(schemer, block["config"] || {}, "#{path}/config")
       end
+    end
+
+    def semantic_errors
+      errors = []
+      resources = @content["resources"].is_a?(Hash) ? @content["resources"] : {}
+      method = @content["method"].is_a?(Hash) ? @content["method"] : {}
+      workload = @content["workload"]
+      if workload.is_a?(Hash) && workload["kind"] == "http_load" && workload["schema_version"] == "1.1.0"
+        %w[target load_generator].each do |role|
+          errors << Error.new("/resources/#{role}", "an http_load workload needs resources.#{role}") if resources[role].blank?
+        end
+        unless method["measurement_window_s"]
+          errors << Error.new("/method/measurement_window_s", "an http_load workload needs a measurement window (the load period)")
+        end
+      end
+      if method["baseline"] == "idle" && resources["load_generator"].blank?
+        errors << Error.new("/method/baseline", "an idle baseline needs a load generator (resources.load_generator)")
+      end
+      errors
     end
 
     def identity_errors(plan_public_id, revision)

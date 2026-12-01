@@ -29,7 +29,7 @@ use std::sync::{Condvar, Mutex};
 use std::time::{Duration, Instant};
 
 use crate::clock::now_utc;
-use crate::load::{run_http_load, HttpLoad};
+use crate::load::{run_http_load, HttpLoad, LoadSpec};
 use crate::measure::Measurer;
 use crate::transport::{ControlPlaneClient, EventMeta, HttpResponse};
 use crate::WorkloadConfig;
@@ -393,6 +393,78 @@ pub fn run_load_attempt(
             ))
         }
     });
+    let stop = session.report("stop")?;
+    if !stop.authorized() {
+        return Ok(Session::refused("stop", &stop));
+    }
+    let complete = session.report_detail("complete", detail)?;
+    if !complete.authorized() {
+        return Ok(Session::refused("complete", &complete));
+    }
+    Ok(LoopOutcome::Completed)
+}
+
+/// The load generator driven by the manifest (#26): fetches its load spec from
+/// the control plane, acknowledges, waits for the target to run, applies the
+/// untimed warm-up (`warmup`), then starts the measured window, applies the
+/// mix (or, for an idle baseline, nothing) for the window, stops, and completes
+/// with the load summary. Heartbeats cover the warm-up and the window.
+pub fn run_spec_load_attempt(
+    client: &ControlPlaneClient,
+    assignment: &AttemptAssignment,
+) -> std::io::Result<LoopOutcome> {
+    let response = client.load_spec(
+        &assignment.attempt_id,
+        &assignment.machine_identity,
+        &assignment.grant_secret,
+    )?;
+    if !response.authorized() {
+        return Ok(Session::refused("load_spec", &response));
+    }
+    let spec = match LoadSpec::parse(&response.body) {
+        Ok(spec) => spec,
+        Err(error) => {
+            return Ok(LoopOutcome::MeasurementFailed {
+                error: format!("unusable load spec: {error}"),
+            })
+        }
+    };
+
+    let session = Session::new(client, assignment, "load_generator");
+    let prepare = session.report("prepare")?;
+    if !prepare.authorized() {
+        return Ok(Session::refused("prepare", &prepare));
+    }
+    let warmup = session.report_when_ready("warmup")?;
+    if !warmup.authorized() {
+        return Ok(Session::refused("warmup", &warmup));
+    }
+
+    let (start, detail) = session.with_heartbeats(|| {
+        if !spec.idle && !spec.warmup.is_zero() {
+            run_http_load(&spec.http, spec.warmup); // untimed: excluded from the window
+        } else {
+            std::thread::sleep(spec.warmup);
+        }
+        let start = session.report_when_ready("start");
+        if !matches!(&start, Ok(r) if r.authorized()) {
+            return (start, None);
+        }
+        let detail = if spec.idle {
+            std::thread::sleep(spec.duration);
+            format!(
+                "{{\"kind\":\"idle\",\"duration_s\":{:.3}}}",
+                spec.duration.as_secs_f64()
+            )
+        } else {
+            run_http_load(&spec.http, spec.duration).to_json(&spec.http)
+        };
+        (start, Some(detail))
+    });
+    let start = start?;
+    if !start.authorized() {
+        return Ok(Session::refused("start", &start));
+    }
     let stop = session.report("stop")?;
     if !stop.authorized() {
         return Ok(Session::refused("stop", &stop));

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { useParams } from 'react-router-dom'
+import { Link, useParams } from 'react-router-dom'
 import { api } from '../api/client'
 import type { AgentEvent, Artifact, CoordinationSummary, LoadSummary, Result, Run } from '../api/types'
 import { Breadcrumb } from '../components/Breadcrumb'
@@ -50,6 +50,27 @@ function RunStats({ run, results }: { run: Run; results: Result[] }) {
         <div className="val">{seconds(latest?.window_duration_s)}</div>
         <div className="sub">coverage {latest ? coverageLabel(latest.coverage) : '—'}</div>
       </div>
+      {run.condition === 'baseline' && (
+        <div className="metric">
+          <div className="key">Condition</div>
+          <div className="val" style={{ fontSize: 16 }}>Idle baseline</div>
+          <div className="sub">the target running, no load</div>
+        </div>
+      )}
+      {typeof run.net_power_w === 'number' && (
+        <div className="metric" title="Loaded mean power minus its idle baseline's, over this run's window">
+          <div className="key">Net power</div>
+          <div className="val">{run.net_power_w.toFixed(2)} W</div>
+          <div className="sub">baseline {run.baseline_mean_power_w?.toFixed(2)} W</div>
+        </div>
+      )}
+      {typeof run.net_mj_per_request === 'number' && (
+        <div className="metric">
+          <div className="key">Net energy / request</div>
+          <div className="val green">{run.net_mj_per_request.toFixed(2)} mJ</div>
+          <div className="sub">net {run.net_energy_j?.toFixed(1)} J over the window</div>
+        </div>
+      )}
       <div className="metric">
         <div className="key">Attempts</div>
         <div className="val">{attempts.length}</div>
@@ -92,6 +113,22 @@ function LoadCard({ load, energyJ }: { load: LoadSummary; energyJ: number | null
           <div className="key">Energy / request</div><div className="val">{perRequest === null ? '—' : `${perRequest.toFixed(2)} mJ`}</div>
           <div className="sub">gross, incl. idle</div></div>
       </div>
+      {load.per_request && load.per_request.length > 1 && (
+        <table className="table" style={{ marginTop: 10 }}>
+          <thead><tr><th>Request</th><th>Method</th><th>Path</th><th style={{ textAlign: 'right' }}>Requests</th>
+            <th style={{ textAlign: 'right' }}>Errors</th><th style={{ textAlign: 'right' }}>p50</th><th style={{ textAlign: 'right' }}>p95</th></tr></thead>
+          <tbody>
+            {load.per_request.map((r) => (
+              <tr key={`${r.method} ${r.path} ${r.name}`}>
+                <td>{r.name}</td><td><span className="pill">{r.method}</span></td><td><code className="muted tiny">{r.path}</code></td>
+                <td style={{ textAlign: 'right' }}>{r.requests.toLocaleString()}</td>
+                <td style={{ textAlign: 'right' }}>{(r.http_errors + r.transport_errors).toLocaleString()}</td>
+                <td style={{ textAlign: 'right' }}>{ms(r.latency_ms.p50)}</td><td style={{ textAlign: 'right' }}>{ms(r.latency_ms.p95)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
     </div>
   )
 }
@@ -229,7 +266,12 @@ export function RunDetailPage() {
           {run && <StatusPill state={run.state} />}
         </div>
       </div>
-      <p className="page-sub">Repetition #{run?.repetition_index ?? '…'}. Workload and measurement outcomes are reported separately.</p>
+      <p className="page-sub">
+        Repetition #{run?.repetition_index ?? '…'}
+        {run?.series_position ? ` · series step ${run.series_position}` : ''}
+        {run?.baseline_run_id && <> · compared with idle baseline <Link to={`/projects/${projectId}/runs/${run.baseline_run_id}`}><code>{run.baseline_run_id.slice(0, 8)}</code></Link></>}
+        . Workload and measurement outcomes are reported separately.
+      </p>
       {error && <div className="banner">{error}</div>}
 
       {run && <RunStats run={run} results={results} />}

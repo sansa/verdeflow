@@ -11,9 +11,10 @@ export interface Filters {
   outcome: string
   measurementClass: string
   attempt: string
+  condition: string // load | baseline
 }
 
-export const NO_FILTERS: Filters = { dates: ALL_DATES, state: '', outcome: '', measurementClass: '', attempt: '' }
+export const NO_FILTERS: Filters = { dates: ALL_DATES, state: '', outcome: '', measurementClass: '', attempt: '', condition: '' }
 
 /** Whether a run passes every active filter. */
 export function matches(run: TableRun, f: Filters): boolean {
@@ -23,5 +24,6 @@ export function matches(run: TableRun, f: Filters): boolean {
     && (!f.attempt || run.latest_attempt_state === f.attempt)
     && (!f.outcome || (f.outcome === 'none' ? !result : result?.measurement_outcome === f.outcome))
     && (!f.measurementClass || result?.measurement_class === f.measurementClass)
+    && (!f.condition || (run.condition ?? 'load') === f.condition)
 }
 

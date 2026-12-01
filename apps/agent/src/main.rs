@@ -3,15 +3,19 @@
 //! collector measurement on this host (#85), or with `--load-seconds` the load
 //! generator's load phase: with `--load-url http://host:port/base` it sends
 //! real GET requests (`--load-paths a,b`, `--load-concurrency N`), without it
-//! the phase is only timed (an idle baseline). Otherwise it runs an in-process
-//! demo of the lifecycle. `--heartbeat-interval S` sets the heartbeat interval during
-//! long phases (default 5 s; 0 disables).
+//! the phase is only timed (an idle baseline). With `--load-generator` the load
+//! generator is driven by the manifest instead: it fetches its load spec (the
+//! request mix, warm-up, window, baseline or not) from the control plane.
+//! Otherwise it runs an in-process demo of the lifecycle. `--heartbeat-interval
+//! S` sets the heartbeat interval during long phases (default 5 s; 0 disables).
+//! The grant may be given in VF_AGENT_GRANT instead of `--grant`.
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use verdeflow_agent::{
-    run_attempt, run_load_attempt, run_measured_attempt, AttemptAssignment, CommandMeasurer,
-    ControlPlaneClient, Grant, HttpLoad, LoadConfig, LoopOutcome, TargetAgent, WorkloadConfig,
+    run_attempt, run_load_attempt, run_measured_attempt, run_spec_load_attempt, AttemptAssignment,
+    CommandMeasurer, ControlPlaneClient, Grant, HttpLoad, LoadConfig, LoopOutcome, TargetAgent,
+    WorkloadConfig,
 };
 
 fn now_s() -> u64 {
@@ -30,7 +34,14 @@ fn arg(args: &[String], flag: &str) -> Option<String> {
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
-    match (arg(&args, "--attempt"), arg(&args, "--grant")) {
+    // The grant may come from VF_AGENT_GRANT instead of argv, so it is not
+    // visible in the process list.
+    let grant = arg(&args, "--grant").or_else(|| {
+        std::env::var("VF_AGENT_GRANT")
+            .ok()
+            .filter(|g| !g.is_empty())
+    });
+    match (arg(&args, "--attempt"), grant) {
         (Some(attempt_id), Some(grant_secret)) => run_live(&args, attempt_id, grant_secret),
         _ => run_demo(),
     }
@@ -53,7 +64,10 @@ fn run_live(args: &[String], attempt_id: String, grant_secret: String) {
         assignment.heartbeat = (seconds > 0.0).then(|| std::time::Duration::from_secs_f64(seconds));
     }
     let load_seconds = arg(args, "--load-seconds").and_then(|s| s.parse::<f64>().ok());
-    let outcome = if let Some(seconds) = load_seconds {
+    let outcome = if args.iter().any(|a| a == "--load-generator") {
+        // Driven by the manifest: the control plane's load spec says what to send.
+        run_spec_load_attempt(&client, &assignment)
+    } else if let Some(seconds) = load_seconds {
         let http = match arg(args, "--load-url") {
             Some(url) => {
                 let paths: Vec<String> = arg(args, "--load-paths")

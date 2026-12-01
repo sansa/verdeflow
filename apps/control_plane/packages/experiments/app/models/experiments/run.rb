@@ -9,9 +9,15 @@ class Experiments::Run < Experiments::Record
   has_many :attempts, class_name: "Experiments::Attempt", foreign_key: :run_id, inverse_of: :run, dependent: :restrict_with_error
   has_many :artifacts, class_name: "Experiments::Artifact", foreign_key: :run_id, inverse_of: :run, dependent: :restrict_with_error
   has_many :results, class_name: "Experiments::Result", foreign_key: :run_id, inverse_of: :run, dependent: :restrict_with_error
+  # A run started by a series (#26), its place in it, whether it was loaded or an
+  # idle baseline, and for a loaded run the baseline it is compared with.
+  belongs_to :series, class_name: "Experiments::Series", optional: true, inverse_of: :runs
+  belongs_to :baseline_run, class_name: "Experiments::Run", optional: true
+  CONDITIONS = %w[load baseline].freeze
 
   validates :repetition_index, numericality: { only_integer: true, greater_than: 0 }, uniqueness: { scope: :manifest_id }
   validates :state, inclusion: { in: STATES }
+  validates :condition, inclusion: { in: CONDITIONS }
   validate :manifest_is_accepted, on: :create
   validate :valid_state_transition, if: -> { persisted? && will_save_change_to_state? }
   validate :successful_attempt_required_for_finish, if: -> { state == "finished" && will_save_change_to_state? }

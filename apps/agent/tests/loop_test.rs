@@ -3,8 +3,8 @@ use std::net::TcpListener;
 use std::thread::{self, JoinHandle};
 
 use verdeflow_agent::{
-    run_attempt, run_load_attempt, AttemptAssignment, ControlPlaneClient, LoadConfig, LoopOutcome,
-    WorkloadConfig,
+    run_attempt, run_load_attempt, run_spec_load_attempt, AttemptAssignment, ControlPlaneClient,
+    LoadConfig, LoopOutcome, WorkloadConfig,
 };
 
 /// A mock control plane: serves one scripted (status, body) per connection, in
@@ -349,4 +349,47 @@ fn the_load_generator_starts_once_the_target_runs_then_stops_and_completes() {
         server.join().unwrap(),
         vec!["prepare", "start", "start", "stop", "complete"]
     );
+}
+
+#[test]
+fn a_spec_driven_idle_baseline_warms_up_then_measures_and_reports_idle() {
+    let spec = r#"{"mode":"idle","warmup_s":0.02,"duration_s":0.02,"concurrency":2,"target":{"host":"127.0.0.1","port":9},"requests":[{"path":"/x"}]}"#;
+    let ok = ("200 OK", "{}");
+    let (port, server) = spawn_mock(vec![
+        ("200 OK", spec),
+        ok,
+        ("409 Conflict", "{\"error\":\"target_not_running\"}"),
+        ok,
+        ok,
+        ok,
+        ok,
+    ]);
+    let client = ControlPlaneClient::new("127.0.0.1", port);
+
+    let outcome = run_spec_load_attempt(&client, &assignment()).unwrap();
+
+    assert_eq!(outcome, LoopOutcome::Completed);
+    // The spec GET has no body; the rest are reports: warmup retried until the target runs.
+    assert_eq!(
+        server.join().unwrap(),
+        vec!["prepare", "warmup", "warmup", "start", "stop", "complete"]
+    );
+}
+
+#[test]
+fn a_refused_load_spec_starts_nothing() {
+    let (port, server) = spawn_mock(vec![(
+        "422 Unprocessable Entity",
+        "{\"error\":\"no_load_workload\"}",
+    )]);
+    let client = ControlPlaneClient::new("127.0.0.1", port);
+    let outcome = run_spec_load_attempt(&client, &assignment()).unwrap();
+    assert_eq!(
+        outcome,
+        LoopOutcome::Refused {
+            operation: "load_spec".to_string(),
+            status: 422
+        }
+    );
+    assert!(server.join().unwrap().is_empty());
 }

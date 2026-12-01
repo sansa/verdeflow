@@ -562,6 +562,56 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
+  /projects/{projectId}/manifests/{manifestId}/series:
+    parameters:
+      - $ref: '#/components/parameters/projectId'
+      - { name: manifestId, in: path, required: true, schema: { type: integer } }
+    get:
+      tags: [experiments]
+      summary: The manifest's series, newest first (doc/protocol/LOAD_SERIES.md)
+      responses:
+        '200':
+          description: Series
+          content:
+            application/json:
+              schema: { type: object, properties: { series: { type: array, items: { $ref: '#/components/schemas/Series' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [experiments]
+      summary: Run the manifest's repetitions (and idle baselines) as a series (plan owner; audited series:create)
+      description: >
+        Builds the plan from the manifest's repetitions, method.baseline, and ordering, and runs it one run at a
+        time in SeriesExecutionJob. Coordinated runs are driven by local vf-agent processes (AgentLauncher).
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, properties: { repetitions: { type: integer, minimum: 1, maximum: 50, description: Overrides the manifest's repetitions } } }
+      responses:
+        '201':
+          description: Started
+          content:
+            application/json:
+              schema: { type: object, properties: { series: { $ref: '#/components/schemas/Series' } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: Not the plan's owner (not_plan_owner) }
+        '409': { description: A series of this manifest is already running (series_active) }
+        '422': { description: Manifest not accepted (manifest_not_accepted), or vf-agent not built on the control-plane host (agent_unavailable) }
+  /projects/{projectId}/series/{seriesId}/cancel:
+    parameters:
+      - $ref: '#/components/parameters/projectId'
+      - { name: seriesId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [experiments]
+      summary: Stop a series after the run in progress (audited series:cancel)
+      responses:
+        '200':
+          description: The series
+          content:
+            application/json:
+              schema: { type: object, properties: { series: { $ref: '#/components/schemas/Series' } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /projects/{projectId}/manifests/{manifestId}/accept:
     parameters:
       - $ref: '#/components/parameters/projectId'
@@ -847,6 +897,24 @@ paths:
               schema: { $ref: '#/components/schemas/Error' }
               examples:
                 illegal: { value: { error: invalid_transition } }
+  /agent/attempts/{attemptId}/load_spec:
+    get:
+      tags: [agent]
+      summary: The load generator's load spec (its grant; doc/protocol/LOAD_SERIES.md)
+      description: >
+        The manifest's http_load 1.1.0 workload, serialized for the agent: mode (load, or idle for a baseline run),
+        warmup_s, duration_s (the window), concurrency, timeout_s, target {host, port, base_path}, and requests
+        [{name, method, path, headers [[name, value]], body (JSON text or null), weight}].
+      security:
+        - grantAuth: []
+      parameters:
+        - { name: attemptId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: machine_identity, in: query, required: true, schema: { type: string } }
+      responses:
+        '200': { description: The load spec }
+        '401': { description: Missing or unknown grant }
+        '403': { description: Not the load generator's grant for this attempt }
+        '422': { description: The manifest has no http_load 1.1.0 workload (no_load_workload) }
   /agent/attempts/{attemptId}/measurement_spec:
     parameters:
       - { name: attemptId, in: path, required: true, schema: { type: string, format: uuid } }
@@ -981,6 +1049,23 @@ components:
           schema: { $ref: '#/components/schemas/Error' }
           examples: { invalid: { value: { error: invalid_record, details: ["..."] } } }
   schemas:
+    Series:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        state: { type: string, enum: [pending, running, finished, failed, cancelled] }
+        repetitions: { type: integer }
+        baseline: { type: boolean, description: Each repetition is paired with an idle-baseline run }
+        total: { type: integer, description: Runs planned }
+        position: { type: integer, description: Runs started }
+        cancel_requested: { type: boolean }
+        error: { type: [string, 'null'] }
+        plan:
+          type: array
+          items: { type: object, properties: { position: { type: integer }, condition: { type: string, enum: [load, baseline] }, repetition: { type: integer } } }
+        runs:
+          type: array
+          items: { type: object, properties: { public_id: { type: string, format: uuid }, position: { type: integer }, condition: { type: string }, state: { type: string } } }
     ManifestErrors:
       type: object
       description: >

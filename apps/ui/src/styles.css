@@ -357,3 +357,14 @@ a.card.link-card:focus-visible { outline: 2px solid var(--border-info); outline-
 .modal .btn.danger { background: #c4321f; color: #fff; border-color: transparent; }
 .modal .btn.danger:hover { background: #a92a1a; }
 @keyframes fade-in { from { opacity: 0; } }
+
+/* Series progress (components/SeriesCard.tsx) */
+.series-steps { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; }
+.series-step {
+  display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px; border-radius: var(--radius-sm);
+  border: 0.5px solid var(--border-tertiary); background: var(--bg-primary); color: var(--text-primary);
+  font-size: 11px; text-decoration: none;
+}
+a.series-step:hover { border-color: var(--border-secondary); background: var(--bg-secondary); }
+.series-step.pending { color: var(--text-tertiary); }
+.series-step-kind { font-weight: 600; font-size: 10px; letter-spacing: 0.04em; }

@@ -85,6 +85,11 @@ class Api::Agent::EventsController < Api::Agent::BaseController
         if role == "load_generator" && coordination.load_generator_waiting?
           return [ "target_not_running", :conflict, { waiting: [ "target" ] } ]
         end
+      when "warmup"
+        # Untimed load before the window: only against a running target.
+        if role == "load_generator" && coordination.load_generator_waiting?
+          return [ "target_not_running", :conflict, { waiting: [ "target" ] } ]
+        end
       when "stop"
         return [ "stop_before_start", :unprocessable_entity, {} ] unless coordination.started?(role)
         if role == "target" && coordination.load_still_applied?

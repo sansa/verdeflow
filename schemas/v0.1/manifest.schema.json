@@ -366,11 +366,13 @@
       "properties": {
         "warmup_s": {
           "type": "number",
-          "minimum": 0
+          "minimum": 0,
+          "description": "Untimed load before the measured window (e.g. JVM warm-up); excluded from the result."
         },
         "measurement_window_s": {
           "type": "number",
-          "exclusiveMinimum": 0
+          "exclusiveMinimum": 0,
+          "description": "The measured window. With an http_load workload it is the load period; the collector acquires for warmup_s + measurement_window_s plus slack."
         },
         "cooldown_s": {
           "type": "number",
@@ -379,6 +381,14 @@
         "collocate_generator": {
           "type": "boolean",
           "description": "Whether the load generator runs on the measured target. Default false keeps generation off-target (lab spec LAB-RUN-07)."
+        },
+        "baseline": {
+          "enum": [
+            "none",
+            "idle"
+          ],
+          "default": "none",
+          "description": "With 'idle', each repetition pairs the loaded run with an idle-baseline run (the target running, no load) so net energy can be reported. Needs a load generator."
         }
       }
     },

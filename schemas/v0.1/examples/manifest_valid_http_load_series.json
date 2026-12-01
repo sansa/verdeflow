@@ -1,0 +1,66 @@
+{
+  "schema_version": "0.1.0",
+  "repetitions": 3,
+  "ordering": {
+    "randomize": true,
+    "seed": 42
+  },
+  "method": {
+    "warmup_s": 30,
+    "measurement_window_s": 60,
+    "baseline": "idle"
+  },
+  "workload": {
+    "kind": "http_load",
+    "schema_version": "1.1.0",
+    "config": {
+      "target_url": "http://127.0.0.1:9966/petclinic",
+      "concurrency": 8,
+      "timeout_s": 10,
+      "requests": [
+        {
+          "name": "list owners",
+          "path": "api/owners",
+          "weight": 3
+        },
+        {
+          "name": "list vets",
+          "path": "api/vets"
+        },
+        {
+          "name": "add owner",
+          "method": "POST",
+          "path": "api/owners",
+          "weight": 1,
+          "headers": {
+            "Accept": "application/json"
+          },
+          "body": {
+            "firstName": "Load",
+            "lastName": "Test",
+            "address": "1 Main St",
+            "city": "Lappeenranta",
+            "telephone": "0123456789"
+          }
+        }
+      ]
+    }
+  },
+  "measurement": {
+    "instruments": [
+      {
+        "kind": "rapl",
+        "schema_version": "1.1.0",
+        "resource_id": "reg:channel/package-0",
+        "config": {
+          "zone_path": "/sys/class/powercap/intel-rapl:0"
+        }
+      }
+    ]
+  },
+  "resources": {
+    "collector_host": "reg:host/virtual-lab-lut-linux",
+    "target": "reg:host/petclinic-rest",
+    "load_generator": "reg:host/loadgen-local"
+  }
+}

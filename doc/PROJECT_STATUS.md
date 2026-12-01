@@ -587,6 +587,49 @@ There are no new dependencies. Checks: UI tsc, vitest 36 (8 new in `controls.tes
 
 Checks: Rails 227 (2 new: load detail recorded and shown; oversize detail refused), RuboCop and Packwerk clean; cargo 35 (3 new in `load_test.rs`: keep-alive reuse with both framings, errors counted, URL parsing), fmt and clippy `-D warnings` clean; UI tsc, vitest 36, and build pass.
 
+## Manifest-driven load series (issue #26) — on `feature/26-mb-manifest-driven-load-series`
+
+The manifest is now the single source of truth for a load test ([`doc/protocol/LOAD_SERIES.md`](protocol/LOAD_SERIES.md)).
+
+**1. Workload in the manifest:** `http_load` **1.1.0** describes the request mix:
+- `target_url` (http only), `requests[]` (each with name, method, path, JSON body, headers, and weight), `concurrency`, and `timeout_s`;
+- `method.warmup_s` and `method.measurement_window_s` (the load period), and the new `method.baseline: "idle"`; `repetitions` and `ordering` are used;
+- cross-field rules: an http_load workload needs a target and a load generator; a baseline needs a load generator.
+The collector acquires for warm-up + window + 15 s (`ManifestSpec.acquisition_s`, also used by the watchdog).
+
+**2. The load generator reads the manifest:**
+- `GET /api/agent/attempts/:id/load_spec` (load generator grant only) returns the serialized mix, with `mode: idle` for baseline runs;
+- `vf-agent --load-generator` fetches it (new std-only JSON reader `src/json.rs`), reports `warmup` (gated on the target running, a new grant operation), sends untimed warm-up load, then `start`, the window, `stop`, and `complete`, with overall and **per-request** stats;
+- the mix supports any method, JSON bodies, headers, and weights; the grant can come from `VF_AGENT_GRANT`.
+
+**3. Series:**
+- New `experiments_series` table, plus run columns `series_id`, `series_position`, `condition` (load or baseline), and `baseline_run_id`.
+- `POST /manifests/:id/series` builds the plan (repetitions, each paired with an idle baseline when asked; pair order alternates, or is shuffled from `ordering.seed`) and `SeriesExecutionJob` runs it one run at a time.
+- Each coordinated run starts three local `vf-agent` processes (`AgentLauncher`, local-lab mode); one-click estimator runs are executed in place.
+- A run whose agents exit without concluding is failed and frees its channel. The loaded run is linked to its repetition's baseline, `cooldown_s` is honoured, and Cancel stops after the run in progress.
+- `RunStarter` was extracted from the runs controller and is shared with the job.
+
+**4. Results together:**
+- `RunMetrics`: per run, the condition, load summary, mean power, and window; net power = loaded − baseline power, net energy = net power × window, and net energy per request.
+- Exposed in the runs API and run page, and as new `runs.csv` columns (condition, baseline, load and latency, net).
+- Manifest page: a **Series** card (Run series, progress cells, Cancel) and a **Load test** card (throughput, latency p50/p95/p99, error rate, loaded vs baseline power, net energy per request ± SD, net power, per-request table).
+- Idle baselines are kept out of the energy statistics.
+- Runs table: condition column and filter, plus req/s and net/request columns.
+- Plan page: an "HTTP load test (coordinated)" template (target URL, concurrency, warm-up, window, repetitions, baseline, channel picked from the registry); load-test manifests offer **Run series** instead of Start run.
+
+**Verified live: PetClinic REST** (container; mix GET owner/1 ×4, vets ×2, pettypes ×2, specialties ×1, POST owner with a JSON body ×1; 8 workers; 30 s warm-up; 60 s window; 3 repetitions each with an idle baseline; RAPL `package-0`). Started through the API, as the UI does:
+- all 6 runs valid; 360,900 requests, 0 errors;
+- 1800 / 1962 / 2252 req/s, p50 about 2.8 ms;
+- idle 2.02 W, loaded 6.46 W;
+- **net energy per request 2.22 ± 0.18 mJ** (2.20 / 2.05 / 2.41), consistent with the earlier hand-run 2.38 mJ.
+A 1-repetition smoke series ran first. The manifest page was checked in headless Chrome.
+
+Checks:
+- Rails 235 (8 new in `series_test.rb`: plan order and seed, validator rules, acquisition, load spec load/idle/forbidden, warm-up gate, the series end to end with net figures and export, a run whose agents die frees its channel, one active series, agent unavailable, cancel); RuboCop and Packwerk clean.
+- cargo 41 (JSON reader, spec parsing, mix with POST body/headers/weights, spec-driven idle loop, refused spec); fmt and clippy `-D warnings` clean (MSRV 1.74).
+- UI: tsc, vitest 38 (loadStats; baselines kept out of energy stats), build, lint at baseline.
+- Schemas: contract 11/11 and examples 8/8.
+
 ## Next work
 
 1. The external power meter epic #86: finish #34 by running `doc/protocol/INA260_QUALIFICATION.md` on the Pi with a reference instrument (the code is in); then #13/#36 cross-host coordination and #14, the first Pi DC measurement. It also carries the project `lab_operator` actions (`Access::Policy#operate_lab?`) moved from #91. Follow-ups: the generator participant over the same `/api/agent/...` surface; mTLS enrollment (#35) to bind machine identity to a certificate; an S3/MinIO evidence backend and Parquet samples (#10).

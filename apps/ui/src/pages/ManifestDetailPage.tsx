@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { api, ApiError } from '../api/client'
-import type { Manifest, Plan, RunSummary } from '../api/types'
+import type { Manifest, Plan, RunSummary, Series } from '../api/types'
 import { Breadcrumb } from '../components/Breadcrumb'
 import { RunsTable } from '../components/RunsTable'
 import { StatusPill } from '../components/StatusPill'
 import { energyLabel } from '../format'
-import { manifestStats } from '../stats'
+import { loadStats, manifestStats } from '../stats'
+import { LoadStatsCard } from '../components/LoadStatsCard'
+import { SeriesCard } from '../components/SeriesCard'
 import { useConfirm } from '../components/confirm'
 
 function windowOf(manifest: Manifest | null): number | null {
@@ -32,6 +34,7 @@ export function ManifestDetailPage() {
   const [manifest, setManifest] = useState<Manifest | null>(null)
   const [plan, setPlan] = useState<Plan | null>(null)
   const [runs, setRuns] = useState<RunSummary[]>([])
+  const [series, setSeries] = useState<Series[]>([])
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [exporting, setExporting] = useState(false)
@@ -44,12 +47,14 @@ export function ManifestDetailPage() {
     try {
       const m = await api.manifest(projectId, id)
       setManifest(m.manifest)
-      const [p, r] = await Promise.all([
+      const [p, r, s] = await Promise.all([
         api.plan(projectId, m.manifest.plan_id),
         api.runs(projectId, id),
+        api.series(projectId, id).catch(() => ({ series: [] as Series[] })),
       ])
       setPlan(p.plan)
       setRuns([...r.runs].sort((a, b) => b.repetition_index - a.repetition_index))
+      setSeries(s.series)
     } catch (e) {
       reportError(e, 'Could not load manifest.')
     }
@@ -60,8 +65,37 @@ export function ManifestDetailPage() {
     load()
   }, [projectId, load])
 
+  // While a series runs, refresh its progress and the runs every few seconds.
+  const seriesActive = series[0]?.state === 'pending' || series[0]?.state === 'running'
+  useEffect(() => {
+    if (!seriesActive) return
+    const timer = setInterval(load, 3000)
+    return () => clearInterval(timer)
+  }, [seriesActive, load])
+
   const windowS = windowOf(manifest)
   const stats = useMemo(() => manifestStats(runs, windowS), [runs, windowS])
+  const load_ = useMemo(() => loadStats(runs), [runs])
+  const content = manifest?.content as {
+    repetitions?: number
+    method?: { warmup_s?: number; measurement_window_s?: number; cooldown_s?: number; baseline?: string }
+    workload?: { kind?: string }
+  } | undefined
+  const httpLoad = content?.workload?.kind === 'http_load'
+  const perRunS = (httpLoad ? (content?.method?.warmup_s ?? 0) + 15 : 0) + (windowS ?? 5) + (content?.method?.cooldown_s ?? 0)
+
+  async function startSeries() {
+    setBusy(true); setError(null)
+    try { await api.startSeries(projectId, id); await load() }
+    catch (e) { reportError(e, 'Could not start the series.') } finally { setBusy(false) }
+  }
+
+  async function cancelSeries(s: Series) {
+    if (!(await confirm({ title: 'Cancel this series?', message: 'The run in progress finishes; no further runs start.', confirmLabel: 'Cancel series', cancelLabel: 'Keep running', tone: 'danger' }))) return
+    setBusy(true); setError(null)
+    try { await api.cancelSeries(projectId, s.id); await load() }
+    catch (e) { reportError(e, 'Could not cancel the series.') } finally { setBusy(false) }
+  }
   const classes = [...new Set(runs.flatMap((r) => (r.latest_result ? [r.latest_result.measurement_class] : [])))]
   const estimated = classes.some((c) => c !== 'hardware_measured')
 
@@ -142,7 +176,10 @@ export function ManifestDetailPage() {
               <>
                 <button className="btn" onClick={() => navigate(`/projects/${projectId}/plans/${plan.id}?duplicate=${id}`)}
                   title="Start a new draft from this manifest's content">Duplicate as draft</button>
-                <button className="btn primary" disabled={busy} onClick={startRun}>Start run</button>
+                {httpLoad
+                  // A coordinated load test runs as a series: its agents are launched for it.
+                  ? <button className="btn primary" disabled={busy || seriesActive} onClick={startSeries}>Run series</button>
+                  : <button className="btn primary" disabled={busy} onClick={startRun}>Start run</button>}
               </>
             ))}
           </div>
@@ -191,10 +228,19 @@ export function ManifestDetailPage() {
         </div>
         <p className="muted tiny" style={{ marginTop: 10, marginBottom: 0 }}>
           Energy statistics use valid runs only; partial and failed runs are counted but not averaged in.
+          {load_.baselineRuns > 0 && ` Idle-baseline runs (${load_.baselineRuns}) are a reference and are not included here.`}
         </p>
       </div>
 
-      <RunsTable projectId={projectId} runs={runs} emptyText="No runs yet. Click Start run." />
+      {manifest?.state === 'accepted' && (
+        <SeriesCard projectId={projectId} series={series} perRunS={perRunS} canRun={!!plan?.can_write} busy={busy}
+          plannedRuns={{ repetitions: content?.repetitions ?? 1, baseline: content?.method?.baseline === 'idle' }}
+          onStart={startSeries} onCancel={cancelSeries} />
+      )}
+
+      {load_.loadRuns > 0 && <LoadStatsCard stats={load_} />}
+
+      <RunsTable projectId={projectId} runs={runs} emptyText={httpLoad ? 'No runs yet. Click Run series.' : 'No runs yet. Click Start run.'} />
 
       {manifest?.content && (
         <div className="card">
