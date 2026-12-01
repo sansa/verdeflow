@@ -25,6 +25,7 @@ Start with [Project status](PROJECT_STATUS.md) for the current implementation, a
 ## Components
 
 - [Control plane](../apps/control_plane/README.md) — Rails API-only modular monolith.
+- [Simulated collector](../apps/collector/README.md) — Python: exercises the collector lifecycle and emits canonical sample streams without hardware.
 - [Energy analysis](../apps/analysis/README.md) — Python worker: canonical samples → versioned energy results per the measurement protocol.
 
 The prototype, design, and research documents below are reference material. The prototype setup commands and code links refer to `verdeflow-old` and do not describe a working implementation in this repository. The lab specification describes intended behavior; the alignment review records what was found in the old codebase.
