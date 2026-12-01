@@ -25,6 +25,7 @@ Start with [Project status](PROJECT_STATUS.md) for the current implementation, a
 ## Components
 
 - [Control plane](../apps/control_plane/README.md) — Rails API-only modular monolith.
+- [Local orchestrator](../apps/orchestrator/README.md) — Python: runs one simulated experiment end to end (prepare → warmup → measure → cooldown → teardown) with workload isolation, emitting a run record.
 - [Simulated collector](../apps/collector/README.md) — Python: exercises the collector lifecycle and emits canonical sample streams without hardware.
 - [Energy analysis](../apps/analysis/README.md) — Python worker: canonical samples → versioned energy results per the measurement protocol.
 
