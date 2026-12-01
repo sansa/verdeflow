@@ -13,6 +13,14 @@ pub struct ControlPlaneClient {
     port: u16,
 }
 
+/// Coordination metadata sent with a report (see ControlPlaneClient::report_with).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct EventMeta {
+    pub source_utc: Option<String>,
+    pub rtt_s: Option<f64>,
+    pub command_id: Option<String>,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HttpResponse {
     pub status: u16,
@@ -46,11 +54,42 @@ impl ControlPlaneClient {
         operation: &str,
         grant_secret: &str,
     ) -> std::io::Result<HttpResponse> {
-        let body = format!(
-            "{{\"machine_identity\":\"{}\",\"operation\":\"{}\"}}",
+        self.report_with(
+            attempt_id,
+            machine_identity,
+            operation,
+            grant_secret,
+            &EventMeta::default(),
+        )
+    }
+
+    /// Reports an operation with coordination metadata: the participant's own
+    /// clock reading (`source_utc`), the round-trip time of its previous report
+    /// (`rtt_s`, bounding its clock offset), and a stable `command_id` so a
+    /// retried command is recognised as a duplicate.
+    pub fn report_with(
+        &self,
+        attempt_id: &str,
+        machine_identity: &str,
+        operation: &str,
+        grant_secret: &str,
+        meta: &EventMeta,
+    ) -> std::io::Result<HttpResponse> {
+        let mut body = format!(
+            "{{\"machine_identity\":\"{}\",\"operation\":\"{}\"",
             json_escape(machine_identity),
             json_escape(operation)
         );
+        if let Some(source_utc) = &meta.source_utc {
+            body.push_str(&format!(",\"source_utc\":\"{}\"", json_escape(source_utc)));
+        }
+        if let Some(rtt_s) = meta.rtt_s {
+            body.push_str(&format!(",\"rtt_s\":{rtt_s:.6}"));
+        }
+        if let Some(command_id) = &meta.command_id {
+            body.push_str(&format!(",\"command_id\":\"{}\"", json_escape(command_id)));
+        }
+        body.push('}');
         let path = format!("/api/agent/attempts/{}/events", attempt_id);
         self.send("POST", &path, grant_secret, Some(&body))
     }

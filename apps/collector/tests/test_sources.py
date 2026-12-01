@@ -102,3 +102,19 @@ def test_codecarbon_clamps_negative_energy_to_zero():
     source = CodeCarbonSource(measure_fn=lambda duration_s: -3.0)
     readings = source.acquire(duration_s=2.0)
     assert readings[-1][1] == 0.0
+
+
+def test_the_stream_origin_is_when_acquisition_started_with_sub_second_precision():
+    import datetime
+    import time
+
+    from verdeflow_collector import RaplSource, bundle
+
+    counter = iter(range(1_000_000, 2_000_000, 1000))
+    source = RaplSource(reader=lambda: next(counter))
+    before = datetime.datetime.now(datetime.timezone.utc)
+    readings = source.acquire(duration_s=0.3, sample_rate_hz=10)
+    time.sleep(0.2)  # bundling later must not move the origin
+    t0 = bundle(source, readings)["canonical_samples"]["stream"]["t0_utc"]
+    parsed = datetime.datetime.strptime(t0, "%Y-%m-%dT%H:%M:%S.%fZ").replace(tzinfo=datetime.timezone.utc)
+    assert before <= parsed <= before + datetime.timedelta(seconds=0.1)

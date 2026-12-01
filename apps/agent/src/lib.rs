@@ -3,6 +3,7 @@
 //! and fenced by the attempt's lease.
 
 pub mod agent;
+pub mod clock;
 pub mod grant;
 pub mod host;
 pub mod measure;
@@ -13,5 +14,5 @@ pub use agent::{AgentError, Assignment, AttemptState, RunReport, TargetAgent, Wo
 pub use grant::Grant;
 pub use host::HostFacts;
 pub use measure::{CommandMeasurer, Measurer};
-pub use runner::{run_attempt, run_measured_attempt, AttemptAssignment, LoopOutcome};
-pub use transport::{ControlPlaneClient, HttpResponse};
+pub use runner::{run_attempt, run_measured_attempt, AttemptAssignment, LoopOutcome, ReadyWait};
+pub use transport::{ControlPlaneClient, EventMeta, HttpResponse};

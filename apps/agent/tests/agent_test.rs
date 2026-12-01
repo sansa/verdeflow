@@ -28,6 +28,7 @@ fn workload(fail: bool) -> WorkloadConfig {
         version: "sut@1.0.0".to_string(),
         iterations: 1000,
         fail,
+        busy_s: 0.0,
     }
 }
 

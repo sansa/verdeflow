@@ -84,6 +84,31 @@ export interface MailSettingsState {
   credentials: { configured: boolean; smtp_address: string | null; from_address: string }
 }
 
+export interface CoordinationClock {
+  offset_s: number          // control-plane clock minus the participant's clock
+  uncertainty_s: number | null // round-trip bound; null = unknown (never assumed zero)
+  source_utc: string
+  received_at: string
+}
+
+export interface CoordinationParticipant {
+  role: 'target' | 'collector' | 'load_generator'
+  machine_identity: string
+  acknowledged: boolean
+  started: boolean
+  completed: boolean
+  failed: boolean
+  clock: CoordinationClock | null
+}
+
+export interface CoordinationSummary {
+  attempt_id: string
+  attempt_state: AttemptState
+  participants: CoordinationParticipant[]
+  window: { start_utc: string | null; stop_utc: string | null; duration_s: number | null; uncertainty_s: number | null; complete: boolean } | null
+  events: { role: string; operation: string; source_utc: string | null; received_at: string; rtt_s: number | null; command_id: string | null }[]
+}
+
 export interface Membership {
   id: number
   user_id: number

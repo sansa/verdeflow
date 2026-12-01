@@ -1,13 +1,20 @@
 # A participant reports an attempt operation by presenting its grant. The grant
 # is authorized (machine identity, permitted operation, lease fencing, expiry,
-# revocation) and, when it maps to a state change, the attempt transition is
-# applied server-side. A terminal report (complete / fail) also concludes the
-# run and releases its reservation. A stale, fenced, cancelled, or wrong-machine agent cannot
-# change state.
+# revocation); a stale, fenced, cancelled, or wrong-machine agent cannot change
+# state. Accepted reports are recorded as participant events, and cross-host
+# coordination (#13/#36, see Coordination) is enforced:
+#
+# - `prepare` acknowledges the attempt and carries the participant's clock
+#   sample (source_utc). No participant may `start` until every participant has
+#   acknowledged; the target may not start its workload until every collector is
+#   acquiring. The target's `start`/`stop` source timestamps define the window.
+# - A repeated command_id is a duplicate: acknowledged, changes nothing.
+# - Once the attempt has concluded, a late report changes nothing (409).
+# - `complete` concludes the attempt only when every participant has completed
+#   (the collector completes by uploading its measurement); `fail` from any
+#   participant fails the attempt. Concluding releases the run's reservation.
 class Api::Agent::EventsController < Api::Agent::BaseController
-  # progress and stop are heartbeats; they authorize but drive no transition.
-  OPERATION_TRANSITIONS = { "start" => "running", "complete" => "succeeded", "fail" => "failed" }.freeze
-  # A terminal report concludes the run and frees its reservation (#100).
+  # progress, stop, collect, and artifact are recorded but drive no transition.
   TERMINAL_OPERATIONS = %w[complete fail].freeze
 
   def create
@@ -22,22 +29,93 @@ class Api::Agent::EventsController < Api::Agent::BaseController
       return render json: { error: "grant_attempt_mismatch" }, status: :forbidden
     end
 
-    apply_transition!(attempt, operation)
-    RunConclusion.conclude!(attempt.reload) if TERMINAL_OPERATIONS.include?(operation)
+    attempt.with_lock do
+      coordination = Coordination.new(attempt)
+      if duplicate?(attempt, grant.role)
+        return respond(attempt, operation, duplicate: true)
+      end
+      if Experiments::Attempt::TERMINAL_STATES.include?(attempt.state)
+        return respond(attempt, operation, duplicate: true) if coordination.events_for(grant.role, operation).any?
+
+        return refuse("attempt_concluded", attempt, :conflict)
+      end
+      refusal = gate(coordination, grant.role, operation)
+      return refuse(refusal[0], attempt, refusal[1], refusal[2]) if refusal
+
+      record!(attempt, grant, operation)
+      apply!(attempt, coordination.reload, operation)
+    end
     AuditEvent.record!(actor: nil, project: nil, action: "agent:#{operation}",
       outcome: "allowed", resource: attempt, ip_address: request.remote_ip)
-    render json: { allowed: true, operation: operation,
-      attempt: { public_id: attempt.public_id, state: attempt.state } }
+    respond(attempt, operation)
   rescue ActiveRecord::RecordInvalid
     render json: { error: "invalid_transition",
       attempt: { public_id: attempt.public_id, state: attempt.state } }, status: :unprocessable_entity
+  rescue ArgumentError => error
+    render json: { error: "invalid_parameter", detail: error.message }, status: :unprocessable_entity
   end
 
   private
-    def apply_transition!(attempt, operation)
-      target = OPERATION_TRANSITIONS[operation]
-      return if target.nil? || attempt.state == target # heartbeat or idempotent re-report
+    def duplicate?(attempt, role)
+      command_id = params[:command_id].presence
+      command_id && Experiments::ParticipantEvent.exists?(attempt_id: attempt.id, role: role, command_id: command_id)
+    end
 
-      attempt.transition_to!(target)
+    # Coordination rules a report must satisfy; returns [error, status, extra] or nil.
+    def gate(coordination, role, operation)
+      case operation
+      when "start"
+        missing = coordination.missing_acknowledgements
+        return [ "participants_not_ready", :conflict, { missing: missing } ] if missing.any?
+        if role == "target" && (waiting = coordination.collectors_not_acquiring).any?
+          return [ "collector_not_acquiring", :conflict, { waiting: waiting } ]
+        end
+      when "stop"
+        return [ "stop_before_start", :unprocessable_entity, {} ] unless coordination.started?(role)
+      when "complete"
+        return [ "complete_before_start", :unprocessable_entity, {} ] unless coordination.started?(role)
+      end
+      nil
+    end
+
+    def record!(attempt, grant, operation)
+      Experiments::ParticipantEvent.create!(
+        attempt_id: attempt.id, role: grant.role, machine_identity: grant.machine_identity, operation: operation,
+        command_id: params[:command_id].presence, source_utc: parse_time(params[:source_utc]),
+        rtt_s: params[:rtt_s].presence && Float(params[:rtt_s]), received_at: Time.current
+      )
+    end
+
+    def apply!(attempt, coordination, operation)
+      case operation
+      when "start"
+        attempt.transition_to!(:running) if attempt.state == "pending"
+      when "complete"
+        if coordination.all_complete?
+          attempt.transition_to!(:succeeded)
+          RunConclusion.conclude!(attempt.reload)
+        end
+      when "fail"
+        attempt.transition_to!(:failed)
+        RunConclusion.conclude!(attempt.reload)
+      end
+    end
+
+    def parse_time(value)
+      return nil if value.blank?
+
+      Time.iso8601(value.to_s)
+    rescue ArgumentError
+      raise ArgumentError, "source_utc must be an ISO 8601 UTC timestamp"
+    end
+
+    def refuse(error, attempt, status, extra = {})
+      render json: { error: error, attempt: { public_id: attempt.public_id, state: attempt.state } }.merge(extra),
+        status: status
+    end
+
+    def respond(attempt, operation, duplicate: false)
+      render json: { allowed: true, operation: operation, duplicate: duplicate,
+        attempt: { public_id: attempt.public_id, state: attempt.reload.state } }
     end
 end

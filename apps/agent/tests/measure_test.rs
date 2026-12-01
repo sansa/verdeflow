@@ -59,11 +59,9 @@ fn spawn_mock(responses: Vec<(&'static str, &'static str)>) -> (u16, JoinHandle<
 }
 
 fn assignment() -> AttemptAssignment {
-    AttemptAssignment {
-        attempt_id: "attempt-0001".to_string(),
-        machine_identity: "reg:host/linux-01".to_string(),
-        grant_secret: "vfgrant_x".to_string(),
-    }
+    let mut a = AttemptAssignment::new("attempt-0001", "reg:host/linux-01", "vfgrant_x");
+    a.ready.poll = std::time::Duration::from_millis(1);
+    a
 }
 
 /// A measurer that records the spec it was given and returns a fixed result.
@@ -103,6 +101,7 @@ fn operation(body: &str) -> Option<&str> {
 #[test]
 fn a_measured_attempt_fetches_the_spec_measures_and_uploads() {
     let (port, server) = spawn_mock(vec![
+        ("200 OK", "{}"),
         ("200 OK", SPEC),
         ("200 OK", "{}"),
         ("200 OK", "{}"),
@@ -131,27 +130,27 @@ fn a_measured_attempt_fetches_the_spec_measures_and_uploads() {
 
     let received = server.join().unwrap();
     assert_eq!(
-        received[0].0,
+        received[1].0,
         "GET /api/agent/attempts/attempt-0001/measurement_spec?machine_identity=reg%3Ahost%2Flinux-01 HTTP/1.1"
     );
-    assert_eq!(operation(&received[1].1), Some("start"));
-    assert_eq!(operation(&received[2].1), Some("collect"));
+    assert_eq!(operation(&received[2].1), Some("start"));
+    assert_eq!(operation(&received[3].1), Some("collect"));
     assert_eq!(
-        received[3].0,
+        received[4].0,
         "POST /api/agent/attempts/attempt-0001/measurements HTTP/1.1"
     );
     assert_eq!(
-        received[3].1,
+        received[4].1,
         format!(r#"{{"machine_identity":"reg:host/linux-01","measurement":{MEASUREMENT}}}"#)
     );
 }
 
 #[test]
 fn a_refused_spec_never_starts_or_measures() {
-    let (port, server) = spawn_mock(vec![(
-        "403 Forbidden",
-        r#"{"error":"operation_not_permitted"}"#,
-    )]);
+    let (port, server) = spawn_mock(vec![
+        ("200 OK", "{}"),
+        ("403 Forbidden", r#"{"error":"operation_not_permitted"}"#),
+    ]);
     let client = ControlPlaneClient::new("127.0.0.1", port);
     let measurer = FakeMeasurer::ok();
 
@@ -165,12 +164,13 @@ fn a_refused_spec_never_starts_or_measures() {
         }
     );
     assert!(measurer.specs.borrow().is_empty());
-    assert_eq!(server.join().unwrap().len(), 1);
+    assert_eq!(server.join().unwrap().len(), 2);
 }
 
 #[test]
 fn a_failed_measurement_reports_fail_and_uploads_nothing() {
     let (port, server) = spawn_mock(vec![
+        ("200 OK", "{}"),
         ("200 OK", SPEC),
         ("200 OK", "{}"),
         ("200 OK", "{}"),
@@ -189,7 +189,7 @@ fn a_failed_measurement_reports_fail_and_uploads_nothing() {
     );
     assert!(!outcome.is_success());
     let received = server.join().unwrap();
-    assert_eq!(operation(&received[3].1), Some("fail"));
+    assert_eq!(operation(&received[4].1), Some("fail"));
     assert!(received
         .iter()
         .all(|(line, _)| !line.contains("/measurements ")));
@@ -198,6 +198,7 @@ fn a_failed_measurement_reports_fail_and_uploads_nothing() {
 #[test]
 fn a_fenced_upload_does_not_claim_success() {
     let (port, server) = spawn_mock(vec![
+        ("200 OK", "{}"),
         ("200 OK", SPEC),
         ("200 OK", "{}"),
         ("200 OK", "{}"),
@@ -221,6 +222,7 @@ fn a_fenced_upload_does_not_claim_success() {
 #[test]
 fn a_refused_start_measures_nothing() {
     let (port, server) = spawn_mock(vec![
+        ("200 OK", "{}"),
         ("200 OK", SPEC),
         ("409 Conflict", r#"{"error":"lease_fenced"}"#),
     ]);

@@ -10,7 +10,10 @@ class AnalysisRunner
 
   # acquisition: the collector's verdict ({outcome, flags, failure}); the result
   # is never better than it (meter adapter contract, #33).
-  def self.run(canonical_bytes, run_id:, attempt_id:, window_s:, canonical_artifact_digest:, acquisition: nil)
+  # window_offsets: [start_s, end_s] of the measured window relative to the
+  # stream's t0 (coordinated runs); the analysis integrates only inside it.
+  def self.run(canonical_bytes, run_id:, attempt_id:, window_s:, canonical_artifact_digest:, acquisition: nil,
+               window_offsets: nil)
     Tempfile.create([ "canonical", ".json" ]) do |file|
       file.binmode
       file.write(canonical_bytes)
@@ -20,6 +23,9 @@ class AnalysisRunner
         "--run-id", run_id.to_s, "--attempt-id", attempt_id.to_s,
         "--canonical-artifact-digest", canonical_artifact_digest ]
       args += [ "--window-s", window_s.to_s ] if window_s
+      if window_offsets
+        args += [ "--window-start-s", window_offsets[0].to_s, "--window-end-s", window_offsets[1].to_s ]
+      end
       acquisition_file = write_acquisition(acquisition)
       args += [ "--acquisition", acquisition_file.path ] if acquisition_file
 

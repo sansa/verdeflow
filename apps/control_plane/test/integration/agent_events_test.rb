@@ -54,6 +54,7 @@ class AgentEventsTest < ActionDispatch::IntegrationTest
   end
 
   test "a valid grant drives the attempt state machine and is idempotent" do
+    report("prepare")
     report("start")
     assert_response :success
     assert_equal "running", body.dig("attempt", "state")
@@ -68,6 +69,7 @@ class AgentEventsTest < ActionDispatch::IntegrationTest
   end
 
   test "progress is a heartbeat that drives no transition" do
+    report("prepare")
     report("start")
     report("progress")
     assert_response :success
@@ -102,6 +104,7 @@ class AgentEventsTest < ActionDispatch::IntegrationTest
 
   test "a fenced grant whose lease was superseded cannot change state" do
     Resources::Reservation.find_by!(held_by: "run:#{@run_id}").acquire_lease!(ttl: 1.hour)
+    report("prepare")
     report("start")
     assert_response :conflict
     assert_equal "lease_fenced", body["error"]
@@ -109,15 +112,16 @@ class AgentEventsTest < ActionDispatch::IntegrationTest
   end
 
   test "an illegal transition is rejected" do
-    report("complete") # complete before start: pending -> succeeded is illegal
+    report("complete") # complete before start is refused
     assert_response :unprocessable_entity
-    assert_equal "invalid_transition", body["error"]
+    assert_equal "complete_before_start", body["error"]
   end
 
   def reservation_state = Resources::Reservation.find_by!(held_by: "run:#{@run_id}").state
   def run_state = Experiments::Run.find_by!(public_id: @run_id).state
 
   test "complete finishes the run and releases the channel for the next run" do
+    report("prepare")
     report("start")
     assert_equal "active", reservation_state
     report("complete")
@@ -134,6 +138,7 @@ class AgentEventsTest < ActionDispatch::IntegrationTest
   end
 
   test "fail fails the run and releases the channel" do
+    report("prepare")
     report("start")
     report("fail")
     assert_response :success
@@ -148,6 +153,7 @@ class AgentEventsTest < ActionDispatch::IntegrationTest
     assert_response :unprocessable_entity
     assert_equal "active", reservation_state
 
+    report("prepare")
     report("start")
     Resources::Reservation.find_by!(held_by: "run:#{@run_id}").acquire_lease!(ttl: 1.hour)
     report("complete")

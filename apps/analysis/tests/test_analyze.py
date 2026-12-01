@@ -154,3 +154,47 @@ def test_a_successful_acquisition_leaves_a_valid_result_valid():
     doc = _power_doc([(t, 10.0, "ok") for t in range(11)])
     result = analyze(doc, run_id="r", attempt_id="a", window_s=10, acquisition={"outcome": "success", "flags": []})
     assert result["measurement_outcome"] == "valid"
+
+
+def test_a_coordinated_window_is_integrated_exactly_with_interpolated_edges(result_validator):
+    doc = _power_doc([(t, 10.0, "ok") for t in range(11)])
+    result = analyze(doc, run_id="r", attempt_id="a", window_offsets=(2.5, 7.5))
+    assert result["measurement_outcome"] == "valid"
+    assert result["gross_energy_j"] == pytest.approx(50.0)
+    assert result["coverage"]["fraction"] == pytest.approx(1.0)
+    assert result["window"]["duration_s"] == pytest.approx(5.0)
+    assert result["window"]["start_utc"] == "2026-12-01T00:00:02.500000Z"
+    assert result["window"]["end_utc"] == "2026-12-01T00:00:07.500000Z"
+    assert not list(result_validator.iter_errors(result))
+
+
+def test_a_window_reaching_past_the_data_is_partial():
+    doc = _power_doc([(t, 10.0, "ok") for t in range(11)])
+    result = analyze(doc, run_id="r", attempt_id="a", window_offsets=(8.0, 12.0))
+    assert result["measurement_outcome"] == "partial"
+    assert result["coverage"]["fraction"] == pytest.approx(0.5)
+    assert result["gross_energy_j"] == pytest.approx(20.0)
+
+
+def test_a_window_edge_inside_a_gap_is_not_interpolated_across():
+    doc = _power_doc([(t, 10.0, "ok") for t in [0, 1, 2, 3, 7, 8, 9, 10]])
+    result = analyze(doc, run_id="r", attempt_id="a", window_offsets=(5.0, 10.0))
+    assert result["measurement_outcome"] == "partial"
+    assert result["coverage"]["fraction"] == pytest.approx(0.6)   # only 7..10 is measured
+    assert result["gross_energy_j"] == pytest.approx(30.0)
+
+
+def test_raw_current_voltage_windows_interpolate_both_channels():
+    samples = []
+    for t in range(5):
+        samples.append({"t": t, "channel": "ch_i", "quantity": "current", "value": 1.0, "unit": "A", "quality": "ok"})
+        samples.append({"t": t, "channel": "ch_v", "quantity": "voltage", "value": 5.0, "unit": "V", "quality": "ok"})
+    doc = {"schema_version": "0.1.0",
+           "stream": {"measurement_class": "hardware_measured", "observable": "raw_current_voltage", "boundary": "dc_rail",
+                      "clock": {"source": "host_utc", "alignable": True}, "t0_utc": "2026-12-01T00:00:00Z",
+                      "channels": [{"id": "ch_i", "quantity": "current", "unit": "A"},
+                                   {"id": "ch_v", "quantity": "voltage", "unit": "V"}]},
+           "samples": samples}
+    result = analyze(doc, run_id="r", attempt_id="a", window_offsets=(0.5, 3.5))
+    assert result["gross_energy_j"] == pytest.approx(15.0)   # 5 W for 3 s
+    assert result["measurement_outcome"] == "valid"

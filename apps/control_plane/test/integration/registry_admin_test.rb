@@ -99,7 +99,10 @@ class RegistryAdminTest < ActionDispatch::IntegrationTest
     attempt_id = body.dig("attempt", "public_id")
     collector = body["grants"].find { |g| g["role"] == "collector" }
 
-    # The agent presents its grant and reports it has started.
+    # The agent presents its grant, acknowledges the attempt, and reports it has started.
+    post api_agent_attempt_events_path(attempt_id),
+      params: { machine_identity: collector["machine_identity"], operation: "prepare" },
+      headers: { "Authorization" => "Bearer #{collector['secret']}" }, as: :json
     post api_agent_attempt_events_path(attempt_id),
       params: { machine_identity: collector["machine_identity"], operation: "start" },
       headers: { "Authorization" => "Bearer #{collector['secret']}" }, as: :json
@@ -116,8 +119,8 @@ class RegistryAdminTest < ActionDispatch::IntegrationTest
     get agent_events_api_project_run_path(@project.public_id, run_id),
       headers: { "Authorization" => "Bearer #{@write}" }, as: :json
     assert_response :success
-    assert_equal %w[start], body["events"].map { |e| e["operation"] }
-    assert_equal "allowed", body["events"].sole["outcome"]
+    assert_equal %w[prepare start], body["events"].map { |e| e["operation"] }
+    assert(body["events"].all? { |e| e["outcome"] == "allowed" })
   end
 
   test "an INA260 is commissioned with its I2C connection, which is validated" do

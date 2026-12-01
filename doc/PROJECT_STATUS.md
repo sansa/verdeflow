@@ -423,6 +423,34 @@ Until now, an attempt that ended through the agent events endpoint (`complete` �
 
 Checks: Rails 179 tests (3 new in `agent_events_test.rb`; the two release tests fail without the fix), RuboCop and Packwerk clean.
 
+## Cross-host coordination, first slice (issues #13/#36) — on `feature/36-mb-coordinate-attempt-participants`
+
+[`doc/protocol/CROSS_HOST_COORDINATION.md`](protocol/CROSS_HOST_COORDINATION.md). Participants on separate hosts coordinate one attempt; the expected participants are the roles its grants were issued to.
+- **Event record:** new append-only `experiments_participant_events` (role, machine, operation, `source_utc` on the participant's clock, `received_at`, `rtt_s`, `command_id`).
+- **`Coordination` service:** derives acknowledgements, each host's clock relation, the measured window, and the verdict:
+  - clock relation: offset = received − source, with uncertainty = the participant's reported round-trip time, or unknown (never zero);
+  - window: the target's own `start`/`stop`, mapped onto the control-plane clock.
+- **Rules** (`Api::Agent::EventsController`):
+  - no `start` until every participant has acknowledged (`prepare`; 409 `participants_not_ready`);
+  - the target can't start until every collector is acquiring (409 `collector_not_acquiring`);
+  - duplicate `command_id`s change nothing;
+  - late reports after the attempt concluded are refused (409 `attempt_concluded`);
+  - `stop` or `complete` before `start` is refused;
+  - the attempt succeeds only when every participant has completed (the collector by uploading); `fail` from any participant fails it, and the run concludes and frees its channel (#100).
+- **Result caps at finalize:** a participant failure or missing acknowledgement → `failed`; an incomplete window or an unknown clock relation → `partial`.
+- **Windowed analysis (0.3.0):** analysis integrates only inside the window mapped onto the collector's stream (`window_offsets`, CLI `--window-start-s` / `--window-end-s`), with interpolated edges that never cross a gap. Result timestamps keep sub-second precision.
+- **API and UI:** `GET /runs/:id/coordination`, and a Coordination card on the run page.
+- **Rust agent:** the clock module and `report_with` (source time, round-trip time, command id). The target goes prepare → start (retry until ready) → workload (`--workload-seconds`) → stop → complete; the collector goes prepare → spec → start → collect → measure → upload. `--ready-timeout` sets the wait.
+- **Stream-origin bug fixed:** software sources stamped `t0_utc` when the bundle was built (after acquisition, whole seconds). The window then fell before the stream; the first live cross-host run was (honestly) `failed`. Sources now record `t0` at acquisition start with microseconds.
+
+**Verified live:** two `vf-agent` processes as two hosts on this machine.
+- A collector measured real RAPL for 8 s, and a target ran a 3 s busy workload once the collector was acquiring.
+- Offsets were about 56 / 63 ms, and the window was 3.085 s ± 51 ms.
+- The result was `valid`, 23.47 J over exactly the window (7.61 W).
+- `apps/agent/scripts/live_e2e.sh` still passes, after its grant gained `prepare` and `stop`.
+
+Checks: Rails 187 (8 new in `coordination_test.rb`; the agent and registry tests now acknowledge first), RuboCop + Packwerk clean; analysis 24 (4 new), collector 82 (1 new), cargo 28 (clock + loop readiness tests), fmt and clippy clean; UI tsc, vitest 22, build. **Next slice (#36):** a watchdog that fails attempts whose participants go silent, releases the reservation, and quarantines a channel whose cleanup is uncertain.
+
 ## Next work
 
 1. The external power meter epic #86: finish #34 by running `doc/protocol/INA260_QUALIFICATION.md` on the Pi with a reference instrument (the code is in); then #13/#36 cross-host coordination and #14, the first Pi DC measurement. It also carries the project `lab_operator` actions (`Access::Policy#operate_lab?`) moved from #91. Follow-ups: the generator participant over the same `/api/agent/...` surface; mTLS enrollment (#35) to bind machine identity to a certificate; an S3/MinIO evidence backend and Parquet samples (#10).

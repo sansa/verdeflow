@@ -51,6 +51,15 @@ class Api::RunsController < Api::BaseController
     } }
   end
 
+  # Cross-host coordination per attempt: participants, their acknowledgements and
+  # clock relation (offset and uncertainty), the measured window, and the events.
+  def coordination
+    return unless authorize_project!("experiments:read")
+
+    run = project_runs.find_by!(public_id: params[:run_id])
+    render json: { attempts: run.attempts.order(:sequence).map { |attempt| Coordination.new(attempt).summary } }
+  end
+
   LEASE_TTL = 1.hour
   ROLE_OPERATIONS = {
     "target" => %w[prepare start progress stop complete fail],

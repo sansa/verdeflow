@@ -53,11 +53,9 @@ fn spawn_mock(responses: Vec<(&'static str, &'static str)>) -> (u16, JoinHandle<
 }
 
 fn assignment() -> AttemptAssignment {
-    AttemptAssignment {
-        attempt_id: "attempt-0001".to_string(),
-        machine_identity: "reg:host/pi-01".to_string(),
-        grant_secret: "vfgrant_x".to_string(),
-    }
+    let mut a = AttemptAssignment::new("attempt-0001", "reg:host/pi-01", "vfgrant_x");
+    a.ready.poll = std::time::Duration::from_millis(1);
+    a
 }
 
 fn workload(fail: bool) -> WorkloadConfig {
@@ -65,23 +63,28 @@ fn workload(fail: bool) -> WorkloadConfig {
         version: "sut@1.0.0".to_string(),
         iterations: 1000,
         fail,
+        busy_s: 0.0,
     }
 }
 
 #[test]
-fn a_fully_authorized_loop_completes_reporting_start_then_complete() {
-    let (port, server) = spawn_mock(vec![("200 OK", "{}"), ("200 OK", "{}")]);
+fn a_fully_authorized_loop_prepares_starts_stops_and_completes() {
+    let ok = ("200 OK", "{}");
+    let (port, server) = spawn_mock(vec![ok, ok, ok, ok]);
     let client = ControlPlaneClient::new("127.0.0.1", port);
 
     let outcome = run_attempt(&client, &assignment(), &workload(false)).unwrap();
 
     assert_eq!(outcome, LoopOutcome::Completed);
     assert!(outcome.is_success());
-    assert_eq!(server.join().unwrap(), vec!["start", "complete"]);
+    assert_eq!(
+        server.join().unwrap(),
+        vec!["prepare", "start", "stop", "complete"]
+    );
 }
 
 #[test]
-fn a_refusal_at_start_aborts_before_the_workload() {
+fn a_refused_acknowledgement_never_starts() {
     let (port, server) = spawn_mock(vec![("403 Forbidden", "{\"error\":\"machine_mismatch\"}")]);
     let client = ControlPlaneClient::new("127.0.0.1", port);
 
@@ -90,18 +93,60 @@ fn a_refusal_at_start_aborts_before_the_workload() {
     assert_eq!(
         outcome,
         LoopOutcome::Refused {
-            operation: "start".to_string(),
+            operation: "prepare".to_string(),
             status: 403
         }
     );
-    assert!(!outcome.is_success());
-    assert_eq!(server.join().unwrap(), vec!["start"]); // never reported complete
+    assert_eq!(server.join().unwrap(), vec!["prepare"]);
+}
+
+#[test]
+fn start_waits_until_the_collector_is_acquiring() {
+    let ok = ("200 OK", "{}");
+    let waiting = (
+        "409 Conflict",
+        "{\"error\":\"collector_not_acquiring\",\"waiting\":[\"collector\"]}",
+    );
+    let (port, server) = spawn_mock(vec![ok, waiting, waiting, ok, ok, ok]);
+    let client = ControlPlaneClient::new("127.0.0.1", port);
+
+    let outcome = run_attempt(&client, &assignment(), &workload(false)).unwrap();
+
+    assert_eq!(outcome, LoopOutcome::Completed);
+    assert_eq!(
+        server.join().unwrap(),
+        vec!["prepare", "start", "start", "start", "stop", "complete"]
+    );
+}
+
+#[test]
+fn a_participant_that_never_becomes_ready_gives_up_without_success() {
+    let waiting = ("409 Conflict", "{\"error\":\"participants_not_ready\"}");
+    let mut responses = vec![("200 OK", "{}")];
+    responses.extend(std::iter::repeat(waiting).take(4));
+    let (port, _server) = spawn_mock(responses);
+    let client = ControlPlaneClient::new("127.0.0.1", port);
+    let mut a = assignment();
+    a.ready.timeout = std::time::Duration::from_millis(0);
+
+    let outcome = run_attempt(&client, &a, &workload(false)).unwrap();
+
+    assert_eq!(
+        outcome,
+        LoopOutcome::Refused {
+            operation: "start".to_string(),
+            status: 409
+        }
+    );
 }
 
 #[test]
 fn a_fenced_complete_does_not_claim_success() {
+    let ok = ("200 OK", "{}");
     let (port, server) = spawn_mock(vec![
-        ("200 OK", "{}"),
+        ok,
+        ok,
+        ok,
         ("409 Conflict", "{\"error\":\"lease_fenced\"}"),
     ]);
     let client = ControlPlaneClient::new("127.0.0.1", port);
@@ -116,16 +161,23 @@ fn a_fenced_complete_does_not_claim_success() {
         }
     );
     assert!(!outcome.is_success());
-    assert_eq!(server.join().unwrap(), vec!["start", "complete"]);
+    assert_eq!(
+        server.join().unwrap(),
+        vec!["prepare", "start", "stop", "complete"]
+    );
 }
 
 #[test]
-fn a_failed_workload_reports_fail() {
-    let (port, server) = spawn_mock(vec![("200 OK", "{}"), ("200 OK", "{}")]);
+fn a_failed_workload_reports_stop_then_fail() {
+    let ok = ("200 OK", "{}");
+    let (port, server) = spawn_mock(vec![ok, ok, ok, ok]);
     let client = ControlPlaneClient::new("127.0.0.1", port);
 
     let outcome = run_attempt(&client, &assignment(), &workload(true)).unwrap();
 
     assert_eq!(outcome, LoopOutcome::WorkloadFailed);
-    assert_eq!(server.join().unwrap(), vec!["start", "fail"]);
+    assert_eq!(
+        server.join().unwrap(),
+        vec!["prepare", "start", "stop", "fail"]
+    );
 }

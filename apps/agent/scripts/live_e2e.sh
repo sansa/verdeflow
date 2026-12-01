@@ -29,7 +29,7 @@ SETUP="$(cd "$CP_DIR" && bin/rails runner '
   res = Resources::Reservation.create!(held_by: "run:#{run.public_id}", state: "active", project: project)
   lease = res.acquire_lease!(ttl: 1.hour)
   _g, secret = lease.issue_grant!(machine_identity: "reg:host/pi-01", role: "target",
-    attempt_ref: att.public_id, resource_refs: ["reg:host/pi-01"], operations: %w[start complete], ttl: 1.hour)
+    attempt_ref: att.public_id, resource_refs: ["reg:host/pi-01"], operations: %w[prepare start stop complete], ttl: 1.hour)
   puts "ATTEMPT=#{att.public_id}"
   puts "SECRET=#{secret}"
 ' 2>/dev/null | grep -E '^(ATTEMPT|SECRET)=')"

@@ -31,6 +31,10 @@ def main(argv=None) -> int:
     parser.add_argument("--window-s", type=float, default=None, help="intended measurement window in seconds")
     parser.add_argument("--canonical-artifact-digest", default=None,
                         help="digest of the sealed canonical-samples artifact, recorded in provenance")
+    parser.add_argument("--window-start-s", type=float, default=None,
+                        help="start of the coordinated measured window, seconds since the stream t0")
+    parser.add_argument("--window-end-s", type=float, default=None,
+                        help="end of the coordinated measured window, seconds since the stream t0")
     parser.add_argument("--acquisition", default=None,
                         help="path to the collector's acquisition verdict JSON ({outcome, flags, failure}); caps the outcome")
     args = parser.parse_args(argv)
@@ -47,6 +51,8 @@ def main(argv=None) -> int:
         raw_artifact_digests=[input_digest],
         canonical_artifact_digest=args.canonical_artifact_digest,
         acquisition=json.loads(_read_readonly(args.acquisition)) if args.acquisition else None,
+        window_offsets=(args.window_start_s, args.window_end_s)
+        if args.window_start_s is not None and args.window_end_s is not None else None,
     )
     json.dump({"result": result, "output_digest": output_digest(result)}, sys.stdout, indent=2)
     sys.stdout.write("\n")

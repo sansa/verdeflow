@@ -34,12 +34,12 @@ class AgentMeasurementTest < ActionDispatch::IntegrationTest
   def body = JSON.parse(response.body)
   def attempt = Experiments::Attempt.find_by!(public_id: @attempt_id)
 
-  def accepted_manifest
+  def accepted_manifest(with_target: false)
     content = {
       "method" => { "measurement_window_s" => 2 },
       "measurement" => { "instruments" => [ { "kind" => "rapl", "resource_id" => CHANNEL,
         "config" => { "zone_path" => "/sys/class/powercap/intel-rapl:0" } } ] },
-      "resources" => { "collector_host" => COLLECTOR, "target" => TARGET }
+      "resources" => { "collector_host" => COLLECTOR }.merge(with_target ? { "target" => TARGET } : {})
     }
     manifest = Experiments::Plan.create!(project: @project, title: "Plan", created_by_id: @researcher.id)
       .manifests.create!(revision: 1, schema_version: "0.1.0", content: content)
@@ -53,7 +53,7 @@ class AgentMeasurementTest < ActionDispatch::IntegrationTest
     @run_id = body.dig("run", "public_id")
     @attempt_id = body.dig("attempt", "public_id")
     @collector_secret = body["grants"].find { |g| g["role"] == "collector" }["secret"]
-    @target_secret = body["grants"].find { |g| g["role"] == "target" }["secret"]
+    @target_secret = body["grants"].find { |g| g["role"] == "target" }&.dig("secret")
   end
 
   def report(operation, secret: @collector_secret, machine: COLLECTOR)
@@ -125,6 +125,7 @@ class AgentMeasurementTest < ActionDispatch::IntegrationTest
   end
 
   test "an upload is sealed, re-analyzed server-side, and finalizes the attempt" do
+    report("prepare")
     report("start")
     with_analysis do |calls|
       upload
@@ -152,6 +153,7 @@ class AgentMeasurementTest < ActionDispatch::IntegrationTest
   end
 
   test "re-uploading after finalize is idempotent" do
+    report("prepare")
     report("start")
     with_analysis do |calls|
       upload
@@ -164,6 +166,7 @@ class AgentMeasurementTest < ActionDispatch::IntegrationTest
   end
 
   test "a stream that does not match the commissioned capability is refused" do
+    report("prepare")
     report("start")
     with_analysis do |calls|
       upload(measurement_output("measurement_class" => "hardware_measured"))
@@ -176,6 +179,7 @@ class AgentMeasurementTest < ActionDispatch::IntegrationTest
   end
 
   test "a stream for another channel is refused" do
+    report("prepare")
     report("start")
     upload(measurement_output("source" => { "adapter" => "RaplSource", "channel_ref" => "reg:channel/other" }))
     assert_response :unprocessable_entity
@@ -189,8 +193,13 @@ class AgentMeasurementTest < ActionDispatch::IntegrationTest
   end
 
   test "a target grant cannot fetch the spec or upload a measurement" do
+    Resources::Reservation.where(state: "active").find_each(&:release!)
+    @manifest = accepted_manifest(with_target: true)
+    start_run
     fetch_spec(secret: @target_secret, machine: TARGET)
     assert_response :forbidden
+    report("prepare", secret: @target_secret, machine: TARGET)
+    report("prepare")
     report("start")
     upload(secret: @target_secret, machine: TARGET)
     assert_response :forbidden
@@ -198,6 +207,7 @@ class AgentMeasurementTest < ActionDispatch::IntegrationTest
   end
 
   test "a wrong machine is refused" do
+    report("prepare")
     report("start")
     upload(machine: "reg:host/evil")
     assert_response :forbidden
@@ -205,6 +215,7 @@ class AgentMeasurementTest < ActionDispatch::IntegrationTest
   end
 
   test "a fenced grant yields no result" do
+    report("prepare")
     report("start")
     Resources::Reservation.find_by!(held_by: "run:#{@run_id}").acquire_lease!(ttl: 1.hour)
     with_analysis do |calls|
@@ -218,6 +229,7 @@ class AgentMeasurementTest < ActionDispatch::IntegrationTest
   end
 
   test "an expired grant yields no result" do
+    report("prepare")
     report("start")
     Resources::AttemptGrant.where(attempt_ref: @attempt_id).update_all(expires_at: 1.minute.ago)
     upload
@@ -227,6 +239,7 @@ class AgentMeasurementTest < ActionDispatch::IntegrationTest
   end
 
   test "an analysis failure seals nothing and leaves the attempt running" do
+    report("prepare")
     report("start")
     with_analysis(->(*, **) { raise AnalysisRunner::AnalysisError, "boom" }) do
       upload

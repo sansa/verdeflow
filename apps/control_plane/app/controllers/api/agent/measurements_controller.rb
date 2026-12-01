@@ -37,7 +37,7 @@ class Api::Agent::MeasurementsController < Api::Agent::BaseController
     return if attempt.nil?
 
     existing = Experiments::Result.where(attempt_id: attempt.id).order(:created_at).last
-    return render json: measurement_json(attempt, existing) if attempt.state == "succeeded" && existing
+    return render json: measurement_json(attempt, existing) if existing # idempotent re-upload
 
     unless attempt.state == "running"
       return render json: { error: "attempt_not_running", attempt: attempt_json(attempt) }, status: :unprocessable_entity
@@ -110,8 +110,15 @@ class Api::Agent::MeasurementsController < Api::Agent::BaseController
       nil
     end
 
+    # The result is analyzed over the coordinated window (when there is a target)
+    # and capped by the coordination verdict as well as the collector's own
+    # acquisition verdict. The attempt concludes only once every participant
+    # has completed; the collector completes here.
     def ingest!(attempt, canonical, raw, acquisition)
       run = attempt.run
+      coordination = Coordination.new(attempt)
+      verdict = coordination.verdict(collector_t0_utc: canonical.dig("stream", "t0_utc"))
+      offsets = verdict["window_offsets"]
       ActiveRecord::Base.transaction do
         artifact, bytes = MeasurementEvidence.seal_canonical!(run: run, attempt: attempt, canonical: canonical)
         if raw.present?
@@ -119,15 +126,31 @@ class Api::Agent::MeasurementsController < Api::Agent::BaseController
             document: raw, boundary: artifact.measurement_boundary)
         end
         document = AnalysisRunner.run(bytes, run_id: run.public_id, attempt_id: attempt.public_id,
-          window_s: run.manifest.content&.dig("method", "measurement_window_s"),
-          canonical_artifact_digest: "sha256:#{artifact.sha256}",
-          acquisition: acquisition.is_a?(Hash) ? acquisition : nil)
+          window_s: offsets ? (offsets[1] - offsets[0]) : run.manifest.content&.dig("method", "measurement_window_s"),
+          window_offsets: offsets, canonical_artifact_digest: "sha256:#{artifact.sha256}",
+          acquisition: merge_verdict(acquisition.is_a?(Hash) ? acquisition : nil, verdict))
         result, = Experiments::Result.ingest!(attempt: attempt, document: document, artifact: artifact)
 
-        attempt.transition_to!(:succeeded)
-        RunConclusion.conclude!(attempt)
+        Experiments::ParticipantEvent.create!(attempt_id: attempt.id, role: "collector",
+          machine_identity: params[:machine_identity], operation: "finalize", received_at: Time.current)
+        if coordination.reload.all_complete?
+          attempt.transition_to!(:succeeded)
+          RunConclusion.conclude!(attempt)
+        end
         result
       end
+    end
+
+    # The collector's acquisition verdict, made no better than the coordination
+    # verdict (missing window, unbounded clock relation, failed participant).
+    def merge_verdict(acquisition, verdict)
+      return acquisition if verdict["cap"] == "success" && verdict["flags"].empty?
+
+      order = %w[success partial failed]
+      base = acquisition || { "outcome" => "success", "flags" => [], "failure" => nil }
+      outcome = order[[ order.index(base["outcome"]) || 0, order.index(verdict["cap"]) ].max]
+      failure = base["failure"] || (verdict["cap"] == "failed" ? { "kind" => verdict["flags"].first } : nil)
+      base.merge("outcome" => outcome, "flags" => (Array(base["flags"]) + verdict["flags"]).uniq, "failure" => failure)
     end
 
     def attempt_json(attempt)
