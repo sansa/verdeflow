@@ -1,11 +1,14 @@
 # A participant reports an attempt operation by presenting its grant. The grant
 # is authorized (machine identity, permitted operation, lease fencing, expiry,
 # revocation) and, when it maps to a state change, the attempt transition is
-# applied server-side. A stale, fenced, cancelled, or wrong-machine agent cannot
+# applied server-side. A terminal report (complete / fail) also concludes the
+# run and releases its reservation. A stale, fenced, cancelled, or wrong-machine agent cannot
 # change state.
 class Api::Agent::EventsController < Api::Agent::BaseController
   # progress and stop are heartbeats; they authorize but drive no transition.
   OPERATION_TRANSITIONS = { "start" => "running", "complete" => "succeeded", "fail" => "failed" }.freeze
+  # A terminal report concludes the run and frees its reservation (#100).
+  TERMINAL_OPERATIONS = %w[complete fail].freeze
 
   def create
     return unless require_grant_bearer!
@@ -20,6 +23,7 @@ class Api::Agent::EventsController < Api::Agent::BaseController
     end
 
     apply_transition!(attempt, operation)
+    RunConclusion.conclude!(attempt.reload) if TERMINAL_OPERATIONS.include?(operation)
     AuditEvent.record!(actor: nil, project: nil, action: "agent:#{operation}",
       outcome: "allowed", resource: attempt, ip_address: request.remote_ip)
     render json: { allowed: true, operation: operation,

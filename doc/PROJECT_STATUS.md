@@ -413,9 +413,19 @@ Checks: collector `pytest` 81 (20 new: transport with a fake SMBus and clock, th
 
 Checks: the Python job was reproduced locally in a fresh virtualenv (all green), and the agent and UI steps were run locally.
 
+## Release a run's reservation on agent complete/fail (issue #100) — on `fix/100-mb-release-reservation-agent-terminal`
+
+Until now, an attempt that ended through the agent events endpoint (`complete` → succeeded, `fail` → failed) left the run `active` and its channel reservation **active**. The next run on that channel was then refused with `resource_conflict` until the lease expired.
+- **`RunConclusion.conclude!(attempt)`:** once an attempt is terminal, it moves the run to `finished` (succeeded) or `failed`, and releases the run's active reservations, in one transaction. It is idempotent.
+- **Who calls it:** the agent events endpoint, after a `complete` or `fail` report, and the agent measurement upload (which previously did this inline).
+- **What doesn't trigger it:** a fenced or invalid report raises before it runs, so nothing is released.
+- **Failed runs:** an agent-failed run is concluded as `failed`. Grants are per attempt, so no agent could drive a retry attempt anyway.
+
+Checks: Rails 179 tests (3 new in `agent_events_test.rb`; the two release tests fail without the fix), RuboCop and Packwerk clean.
+
 ## Next work
 
-1. The external power meter epic #86: finish #34 by running `doc/protocol/INA260_QUALIFICATION.md` on the Pi with a reference instrument (the code is in); then #13/#36 cross-host coordination and #14, the first Pi DC measurement. It also carries the project `lab_operator` actions (`Access::Policy#operate_lab?`) moved from #91. Follow-ups: release a run's reservation on agent `complete`/`fail` (#100); the generator participant over the same `/api/agent/...` surface; mTLS enrollment (#35) to bind machine identity to a certificate; an S3/MinIO evidence backend and Parquet samples (#10).
+1. The external power meter epic #86: finish #34 by running `doc/protocol/INA260_QUALIFICATION.md` on the Pi with a reference instrument (the code is in); then #13/#36 cross-host coordination and #14, the first Pi DC measurement. It also carries the project `lab_operator` actions (`Access::Policy#operate_lab?`) moved from #91. Follow-ups: the generator participant over the same `/api/agent/...` surface; mTLS enrollment (#35) to bind machine identity to a certificate; an S3/MinIO evidence backend and Parquet samples (#10).
 2. Reconcile `Experiments::Manifest` JSONB validation with `manifest.schema.json` (full two-layer validation on submission, incl. the `canonicalization` casing: model column `RFC8785` vs document field `rfc8785`).
 3. Remaining: Rust load generator (#26), CLI (#31/#32), React UI (#17/#39–41), machine enrollment + mTLS (#35), and the physical-lab path (#33–38, hardware-gated).
 

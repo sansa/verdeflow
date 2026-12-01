@@ -113,4 +113,46 @@ class AgentEventsTest < ActionDispatch::IntegrationTest
     assert_response :unprocessable_entity
     assert_equal "invalid_transition", body["error"]
   end
+
+  def reservation_state = Resources::Reservation.find_by!(held_by: "run:#{@run_id}").state
+  def run_state = Experiments::Run.find_by!(public_id: @run_id).state
+
+  test "complete finishes the run and releases the channel for the next run" do
+    report("start")
+    assert_equal "active", reservation_state
+    report("complete")
+    assert_response :success
+    assert_equal "finished", run_state
+    assert_equal "released", reservation_state
+
+    report("complete") # idempotent re-report
+    assert_response :success
+    assert_equal "released", reservation_state
+
+    start_run(@manifest)
+    assert_response :created, "the channel is free again"
+  end
+
+  test "fail fails the run and releases the channel" do
+    report("start")
+    report("fail")
+    assert_response :success
+    assert_equal "failed", run_state
+    assert_equal "released", reservation_state
+    start_run(@manifest)
+    assert_response :created
+  end
+
+  test "a fenced or invalid report releases nothing" do
+    report("complete") # complete before start is an invalid transition
+    assert_response :unprocessable_entity
+    assert_equal "active", reservation_state
+
+    report("start")
+    Resources::Reservation.find_by!(held_by: "run:#{@run_id}").acquire_lease!(ttl: 1.hour)
+    report("complete")
+    assert_response :conflict
+    assert_equal "active", reservation_state
+    assert_equal "active", run_state
+  end
 end
