@@ -1,8 +1,22 @@
 // Types mirroring the control-plane JSON API (apps/control_plane/doc/openapi.yaml).
 
+export type ProjectRole = 'viewer' | 'researcher' | 'project_maintainer' | 'lab_operator'
+
 export interface Project {
   id: string // public_id (uuid)
   name: string
+  role?: ProjectRole | null // the caller's role; null for a non-member system admin
+  can_manage_members?: boolean // on show / create
+}
+
+export interface Membership {
+  id: number
+  user_id: number
+  email_address: string
+  role: ProjectRole
+  lab_operator_approved: boolean
+  you: boolean
+  created_at: string
 }
 
 export interface PlanManifestSummary {

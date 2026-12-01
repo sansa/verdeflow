@@ -26,6 +26,11 @@ class Access::Policy
     @user&.system_admin? || membership&.role == "project_maintainer"
   end
 
+  # The user's role in this project, or nil when not a member.
+  def role
+    membership&.role
+  end
+
   def operate_lab?
     @user&.lab_operator? && membership&.role == "lab_operator"
   end

@@ -4,6 +4,7 @@ import { LoginPage } from './pages/LoginPage'
 import { ProjectsPage } from './pages/ProjectsPage'
 import { ProjectDetailPage } from './pages/ProjectDetailPage'
 import { ManifestDetailPage } from './pages/ManifestDetailPage'
+import { MembersPage } from './pages/MembersPage'
 import { RunDetailPage } from './pages/RunDetailPage'
 import { DevicesPage } from './pages/DevicesPage'
 
@@ -30,6 +31,7 @@ function Shell() {
           <Route path="/projects" element={<ProjectsPage />} />
           <Route path="/devices" element={<DevicesPage />} />
           <Route path="/projects/:projectId" element={<ProjectDetailPage />} />
+          <Route path="/projects/:projectId/members" element={<MembersPage />} />
           <Route path="/projects/:projectId/manifests/:manifestId" element={<ManifestDetailPage />} />
           <Route path="/projects/:projectId/runs/:runId" element={<RunDetailPage />} />
           <Route path="*" element={<Navigate to="/projects" replace />} />
