@@ -82,9 +82,17 @@ Checks (2026-12-01): `pytest` — 10 passed. The emitted run record validates ag
 
 This completes the simulated pipeline (collector → analysis → orchestrated run record) alongside the control-plane spine (register → reserve → lease → submit → seal). The two sides are not yet joined: the orchestrator emits a run record but does not post it to the control plane.
 
+## Persisted energy results — the two sides joined (issue #58)
+
+`Experiments::Result` persists a computed energy result in the control plane, bound to its run, attempt, and (optionally) the sealed source artifact, storing the full result document (`result.schema.json`) with an RFC 8785 output digest. `Result.ingest!` **never overwrites a prior analysis version**: re-ingesting an identical `(analysis_method, analysis_version)` is idempotent; a differing document for an existing version raises `VersionConflict`; a new analysis version is a new row preserving the old. API: `POST runs/:run_id/results` (ingest; 409 `result_version_exists` on conflict), `GET` list/show; reads project-scoped, cross-project denied, ingest needs `experiments:write`.
+
+This joins the simulated measurement pipeline to the control plane: the Python orchestrator (#28) emits a run record whose measurement result is ingested and stored here. Verified end to end across runtimes — the orchestrator's actual result for `manifest_valid_sw.json` (600 J, `simulated`, valid) was ingested by `Experiments::Result.ingest!`, stored with its digest, and re-ingest was idempotent.
+
+Checks (2026-12-01): `RAILS_ENV=test bin/rails test` — 66 runs, 227 assertions, 0 failures (10 added in `test/models/experiments/result_test.rb` and `test/integration/result_ingest_test.rb`). Packwerk validate + check, boundary fixture, Zeitwerk, and RuboCop all pass. One migration adds `experiments_results`.
+
 ## Next work
 
-1. Join the two sides: have the control plane drive/ingest an orchestrated run — reserve + lease + grant the manifest's resources, run the simulated pipeline, and persist the run record and energy result (a non-overwriting `Experiments::Result` store), so a submitted manifest produces a stored, reproducible result end to end.
+1. Wire reserve-on-schedule: resolve a manifest's instrument `resource_id`s through `Resources::Registry` and reserve them via `Resources::Reservation` + lease/grant at run start (#21), so a run cannot start on uncommissioned or contended resources. The reservation/lease/grant primitives (#22–#24) exist but are not yet invoked by submission.
 2. Reconcile `Experiments::Manifest` JSONB validation with `manifest.schema.json` (full two-layer validation on submission, incl. the `canonicalization` casing: model column `RFC8785` vs document field `rfc8785`).
 3. Remaining cross-language slices: Rust target agent (#25) and load generator (#26), CLI (#31/#32), React UI (#17/#39–41), and the physical-lab path (#33–38, hardware-gated).
 2. Reconcile `Experiments::Manifest` JSONB validation with `manifest.schema.json` (full two-layer validation on submission, incl. the `canonicalization` casing: model column `RFC8785` vs document field `rfc8785`), resolving manifest instrument `resource_id`s through `Resources::Registry` and reserving them via `Resources::Reservation`, then issuing leases/grants, so a run/attempt is bound to reserved, fenced resources end to end.

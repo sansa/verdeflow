@@ -107,7 +107,7 @@ CREATE TABLE public.experiments_artifacts (
     CONSTRAINT artifacts_expected_bytes_positive CHECK ((expected_bytes > 0)),
     CONSTRAINT artifacts_expected_digest_sha256 CHECK (((expected_sha256)::text ~ '^[0-9a-f]{64}$'::text)),
     CONSTRAINT artifacts_sealed_timestamp CHECK ((((state)::text = 'sealed'::text) = (sealed_at IS NOT NULL))),
-    CONSTRAINT artifacts_state_valid CHECK (((state)::text = ANY ((ARRAY['pending'::character varying, 'sealed'::character varying, 'rejected'::character varying])::text[])))
+    CONSTRAINT artifacts_state_valid CHECK (((state)::text = ANY (ARRAY[('pending'::character varying)::text, ('sealed'::character varying)::text, ('rejected'::character varying)::text])))
 );
 
 
@@ -246,6 +246,54 @@ CREATE SEQUENCE public.experiments_plans_id_seq
 --
 
 ALTER SEQUENCE public.experiments_plans_id_seq OWNED BY public.experiments_plans.id;
+
+
+--
+-- Name: experiments_results; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.experiments_results (
+    id bigint NOT NULL,
+    run_id bigint NOT NULL,
+    attempt_id bigint NOT NULL,
+    artifact_id bigint,
+    public_id uuid DEFAULT gen_random_uuid() NOT NULL,
+    measurement_outcome character varying NOT NULL,
+    measurement_class character varying NOT NULL,
+    observable character varying,
+    boundary character varying,
+    gross_energy_j double precision,
+    analysis_method character varying NOT NULL,
+    analysis_version character varying NOT NULL,
+    content_sha256 character varying(64) NOT NULL,
+    document jsonb NOT NULL,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL,
+    CONSTRAINT results_class_valid CHECK (((measurement_class)::text = ANY ((ARRAY['hardware_measured'::character varying, 'software_estimated'::character varying, 'simulated'::character varying, 'imported'::character varying])::text[]))),
+    CONSTRAINT results_digest_sha256 CHECK (((content_sha256)::text ~ '^[0-9a-f]{64}$'::text)),
+    CONSTRAINT results_document_object CHECK ((jsonb_typeof(document) = 'object'::text)),
+    CONSTRAINT results_failed_has_no_energy CHECK ((((measurement_outcome)::text = 'failed'::text) = (gross_energy_j IS NULL))),
+    CONSTRAINT results_outcome_valid CHECK (((measurement_outcome)::text = ANY ((ARRAY['valid'::character varying, 'partial'::character varying, 'failed'::character varying])::text[])))
+);
+
+
+--
+-- Name: experiments_results_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.experiments_results_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: experiments_results_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.experiments_results_id_seq OWNED BY public.experiments_results.id;
 
 
 --
@@ -810,6 +858,13 @@ ALTER TABLE ONLY public.experiments_plans ALTER COLUMN id SET DEFAULT nextval('p
 
 
 --
+-- Name: experiments_results id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.experiments_results ALTER COLUMN id SET DEFAULT nextval('public.experiments_results_id_seq'::regclass);
+
+
+--
 -- Name: experiments_runs id; Type: DEFAULT; Schema: public; Owner: -
 --
 
@@ -953,6 +1008,14 @@ ALTER TABLE ONLY public.experiments_manifests
 
 ALTER TABLE ONLY public.experiments_plans
     ADD CONSTRAINT experiments_plans_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: experiments_results experiments_results_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.experiments_results
+    ADD CONSTRAINT experiments_results_pkey PRIMARY KEY (id);
 
 
 --
@@ -1181,6 +1244,34 @@ CREATE UNIQUE INDEX index_experiments_plans_on_public_id ON public.experiments_p
 
 
 --
+-- Name: index_experiments_results_on_artifact_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_experiments_results_on_artifact_id ON public.experiments_results USING btree (artifact_id);
+
+
+--
+-- Name: index_experiments_results_on_attempt_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_experiments_results_on_attempt_id ON public.experiments_results USING btree (attempt_id);
+
+
+--
+-- Name: index_experiments_results_on_public_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_experiments_results_on_public_id ON public.experiments_results USING btree (public_id);
+
+
+--
+-- Name: index_experiments_results_on_run_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_experiments_results_on_run_id ON public.experiments_results USING btree (run_id);
+
+
+--
 -- Name: index_experiments_runs_on_manifest_and_repetition; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -1349,6 +1440,13 @@ CREATE INDEX index_resources_resource_claims_on_reservation_id ON public.resourc
 
 
 --
+-- Name: index_results_on_attempt_and_analysis_version; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_results_on_attempt_and_analysis_version ON public.experiments_results USING btree (attempt_id, analysis_method, analysis_version);
+
+
+--
 -- Name: index_sessions_on_user_id; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -1410,6 +1508,14 @@ ALTER TABLE ONLY public.resources_reservations
 
 
 --
+-- Name: experiments_results fk_rails_4486bb5b3c; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.experiments_results
+    ADD CONSTRAINT fk_rails_4486bb5b3c FOREIGN KEY (run_id) REFERENCES public.experiments_runs(id);
+
+
+--
 -- Name: experiments_manifests fk_rails_5849550ee6; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -1447,6 +1553,22 @@ ALTER TABLE ONLY public.resources_leases
 
 ALTER TABLE ONLY public.sessions
     ADD CONSTRAINT fk_rails_758836b4f0 FOREIGN KEY (user_id) REFERENCES public.users(id);
+
+
+--
+-- Name: experiments_results fk_rails_7c922da426; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.experiments_results
+    ADD CONSTRAINT fk_rails_7c922da426 FOREIGN KEY (artifact_id) REFERENCES public.experiments_artifacts(id);
+
+
+--
+-- Name: experiments_results fk_rails_8898c373a0; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.experiments_results
+    ADD CONSTRAINT fk_rails_8898c373a0 FOREIGN KEY (attempt_id) REFERENCES public.experiments_attempts(id);
 
 
 --
@@ -1536,6 +1658,7 @@ ALTER TABLE ONLY public.audit_events
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261201090011'),
 ('20261201090010'),
 ('20261201090009'),
 ('20261201090008'),
