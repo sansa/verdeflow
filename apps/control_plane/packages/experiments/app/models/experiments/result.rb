@@ -48,6 +48,12 @@ class Experiments::Result < Experiments::Record
     end
   end
 
+  # Coverage lives inside the result document; surfaced so clients can show
+  # quality without fetching the full document.
+  def coverage
+    document.is_a?(Hash) ? document["coverage"] : nil
+  end
+
   private
     def document_is_object
       errors.add(:document, "must be a JSON object") unless document.is_a?(Hash)

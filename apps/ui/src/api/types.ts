@@ -77,6 +77,7 @@ export interface Result {
   observable: string | null
   boundary: string | null
   gross_energy_j: number | null
+  coverage: { known: boolean; fraction: number | null } | null
   analysis_method: string
   analysis_version: string
   content_sha256: string

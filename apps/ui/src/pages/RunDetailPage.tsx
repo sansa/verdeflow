@@ -10,7 +10,7 @@ function energyLabel(j: number | null): string {
 }
 
 function coverageOf(result: Result): string {
-  const cov = (result.document?.coverage ?? null) as { known?: boolean; fraction?: number | null } | null
+  const cov = result.coverage
   if (!cov) return '—'
   if (cov.known === false || cov.fraction == null) return 'unknown'
   return `${Math.round(cov.fraction * 100)}%`
