@@ -4,6 +4,8 @@ import type { AccountSession, PersonalToken, Project, TokenScope } from '../api/
 import { useAuth } from '../auth'
 import { Breadcrumb } from '../components/Breadcrumb'
 import { membershipError } from '../roles'
+import { Select } from '../components/Select'
+import { useConfirm } from '../components/confirm'
 
 const MIN_PASSWORD = 12
 const SCOPES: { scope: TokenScope; label: string }[] = [
@@ -61,6 +63,7 @@ function PasswordCard() {
 }
 
 function SessionsCard() {
+  const confirm = useConfirm()
   const { onUnauthorized } = useAuth()
   const [sessions, setSessions] = useState<AccountSession[] | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -71,7 +74,7 @@ function SessionsCard() {
   useEffect(() => { load() }, [load])
 
   async function end(session: AccountSession) {
-    if (session.current && !window.confirm('End this session? You will be signed out.')) return
+    if (session.current && !(await confirm({ title: 'End this session?', message: 'You will be signed out of this browser.', confirmLabel: 'End session', tone: 'danger' }))) return
     try {
       await api.endSession(session.id)
       if (session.current) onUnauthorized()
@@ -103,6 +106,7 @@ function SessionsCard() {
 }
 
 function TokensCard() {
+  const confirm = useConfirm()
   const [projects, setProjects] = useState<Project[]>([])
   const [projectId, setProjectId] = useState('')
   const [tokens, setTokens] = useState<PersonalToken[]>([])
@@ -145,7 +149,7 @@ function TokensCard() {
   }
 
   async function revoke(token: PersonalToken) {
-    if (!window.confirm(`Revoke "${token.name}"? Anything using it stops working.`)) return
+    if (!(await confirm({ title: `Revoke "${token.name}"?`, message: 'Anything using this token stops working immediately.', confirmLabel: 'Revoke token', tone: 'danger' }))) return
     try { await api.revokeToken(projectId, token.id); await load() }
     catch (err) { setError(membershipError(err, 'Could not revoke the token.')) }
   }
@@ -159,9 +163,8 @@ function TokensCard() {
         <>
           <div className="field" style={{ maxWidth: 320 }}>
             <label htmlFor="tok-project">Project</label>
-            <select id="tok-project" className="input" value={projectId} onChange={(e) => { setProjectId(e.target.value); setIssued(null) }}>
-              {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-            </select>
+            <Select id="tok-project" value={projectId} onChange={(v) => { setProjectId(v); setIssued(null) }}
+              options={projects.map((p) => ({ value: p.id, label: p.name }))} style={{ width: '100%' }} />
           </div>
           <form className="row" onSubmit={create} style={{ flexWrap: 'wrap', gap: 12, alignItems: 'flex-end' }}>
             <div className="field" style={{ margin: 0 }}>
@@ -175,9 +178,8 @@ function TokensCard() {
             </div>
             <div className="field" style={{ margin: 0 }}>
               <label htmlFor="tok-days">Expires in</label>
-              <select id="tok-days" className="input" value={days} onChange={(e) => setDays(Number(e.target.value))}>
-                {EXPIRY_DAYS.map((d) => <option key={d} value={d}>{d} days</option>)}
-              </select>
+              <Select id="tok-days" value={String(days)} onChange={(v) => setDays(Number(v))}
+                options={EXPIRY_DAYS.map((d) => ({ value: String(d), label: `${d} days` }))} style={{ width: '100%' }} />
             </div>
             <button className="btn primary" type="submit" disabled={busy || !name.trim() || scopes.length === 0}>Create token</button>
           </form>

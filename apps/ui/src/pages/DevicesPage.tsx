@@ -5,6 +5,7 @@ import { Breadcrumb } from '../components/Breadcrumb'
 import { StatusDot } from '../components/StatusDot'
 import { CHANNEL_LEGEND, deviceStatus, sentenceCase } from '../components/status'
 import { StatusLegend } from '../components/StatusLegend'
+import { Select } from '../components/Select'
 
 const HOST_ROLES = ['collector', 'target', 'load_generator', 'control', 'other']
 const NEXT_STATES: Record<string, string[]> = {
@@ -186,9 +187,8 @@ export function DevicesPage() {
             </div>
             <div className="field" style={{ margin: 0 }}>
               <label>Role</label>
-              <select className="input" value={hostRole} onChange={(e) => setHostRole(e.target.value)}>
-                {HOST_ROLES.map((r) => <option key={r} value={r}>{r}</option>)}
-              </select>
+              <Select ariaLabel="Role" value={hostRole} onChange={setHostRole} style={{ width: 150 }}
+                options={HOST_ROLES.map((r) => ({ value: r, label: r.replace(/_/g, ' ') }))} />
             </div>
             <button className="btn" type="submit" disabled={busy}>Add host</button>
           </form>
@@ -196,10 +196,8 @@ export function DevicesPage() {
           <form className="row" onSubmit={addInstrument} style={{ flexWrap: 'wrap', alignItems: 'flex-end', gap: 10, marginBottom: 12 }}>
             <div className="field" style={{ margin: 0 }}>
               <label>On host</label>
-              <select className="input" value={instHost} onChange={(e) => setInstHost(e.target.value)} style={{ minWidth: 160 }}>
-                <option value="">Select host…</option>
-                {hosts.map((h) => <option key={h.resource_id} value={h.resource_id}>{h.resource_id}</option>)}
-              </select>
+              <Select ariaLabel="On host" value={instHost} onChange={setInstHost} placeholder="Select host…" style={{ minWidth: 200 }}
+                options={hosts.map((h) => ({ value: h.resource_id, label: h.resource_id.replace(/^reg:host\//, ''), hint: h.role.replace(/_/g, ' ') }))} />
             </div>
             <div className="field" style={{ margin: 0 }}>
               <label>Instrument slug</label>
@@ -211,10 +209,11 @@ export function DevicesPage() {
             </div>
             <div className="field" style={{ margin: 0 }}>
               <label>Driver</label>
-              <select className="input" value={instDriver} onChange={(e) => setInstDriver(e.target.value)} style={{ maxWidth: 160 }}>
-                <option value="">none</option>
-                <option value="ina260">ina260 (I2C)</option>
-              </select>
+              <Select ariaLabel="Driver" value={instDriver} onChange={setInstDriver} style={{ width: 160 }}
+                options={[
+                  { value: '', label: 'none', hint: 'Software or manual instrument' },
+                  { value: 'ina260', label: 'ina260 (I2C)', hint: 'TI INA260 current/voltage sensor' },
+                ]} />
             </div>
             {instDriver === 'ina260' && (
               <>
@@ -236,10 +235,8 @@ export function DevicesPage() {
             <div className="row" style={{ flexWrap: 'wrap', alignItems: 'flex-end', gap: 10 }}>
               <div className="field" style={{ margin: 0 }}>
                 <label>On instrument</label>
-                <select className="input" value={chanInst} onChange={(e) => setChanInst(e.target.value)} style={{ minWidth: 180 }}>
-                  <option value="">Select instrument…</option>
-                  {instrumentOptions.map((i) => <option key={i} value={i}>{i}</option>)}
-                </select>
+                <Select ariaLabel="On instrument" value={chanInst} onChange={setChanInst} placeholder="Select instrument…" style={{ minWidth: 220 }}
+                  options={instrumentOptions.map((i) => ({ value: i, label: i.replace(/^reg:instrument\//, '') }))} />
               </div>
               <div className="field" style={{ margin: 0 }}>
                 <label>Channel slug</label>

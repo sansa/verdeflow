@@ -3,6 +3,8 @@ import { api, ApiError } from '../api/client'
 import type { MailSettingsState } from '../api/types'
 import { Breadcrumb } from '../components/Breadcrumb'
 import { membershipError } from '../roles'
+import { Select } from '../components/Select'
+import { useConfirm } from '../components/confirm'
 
 const infoBanner = { borderColor: 'var(--border-info)', background: 'var(--bg-info)', color: 'var(--text-info)' }
 
@@ -29,6 +31,7 @@ const EMPTY: Form = {
 }
 
 function EmailSettingsCard() {
+  const confirm = useConfirm()
   const [state, setState] = useState<MailSettingsState | null>(null)
   const [form, setForm] = useState<Form>(EMPTY)
   const [clearPassword, setClearPassword] = useState(false)
@@ -74,7 +77,7 @@ function EmailSettingsCard() {
   }
 
   async function remove() {
-    if (!window.confirm('Remove the saved email settings? Email falls back to the server credentials, or stops if none are configured.')) return
+    if (!(await confirm({ title: 'Remove the saved email settings?', message: 'Email falls back to the server credentials, or stops if none are configured.', confirmLabel: 'Remove settings', tone: 'danger' }))) return
     setBusy(true); setMessage(null)
     try { apply(await api.removeMailSettings()); setMessage({ ok: true, text: 'Saved settings removed.' }) }
     catch (err) { setMessage({ ok: false, text: membershipError(err, 'Could not remove the settings.') }) }
@@ -146,11 +149,12 @@ function EmailSettingsCard() {
           <div className="row" style={{ gap: 12, alignItems: 'center' }}>
             <div className="field" style={{ margin: 0 }}>
               <label htmlFor="smtp-auth">Authentication</label>
-              <select id="smtp-auth" className="input" value={form.smtp_authentication} onChange={(e) => set('smtp_authentication')(e.target.value)}>
-                <option value="plain">plain</option>
-                <option value="login">login</option>
-                <option value="cram_md5">cram_md5</option>
-              </select>
+              <Select id="smtp-auth" value={form.smtp_authentication} onChange={(v) => set('smtp_authentication')(v)} style={{ width: '100%' }}
+                options={[
+                  { value: 'plain', label: 'plain', hint: 'Most providers' },
+                  { value: 'login', label: 'login' },
+                  { value: 'cram_md5', label: 'cram_md5' },
+                ]} />
             </div>
             {saved?.password_set && (
               <label className="tiny"><input type="checkbox" checked={clearPassword} onChange={(e) => setClearPassword(e.target.checked)} /> Remove the stored password</label>

@@ -3,9 +3,11 @@ import { useNavigate, useParams } from 'react-router-dom'
 import { api, ApiError } from '../api/client'
 import type { Manifest, Plan, RunSummary } from '../api/types'
 import { Breadcrumb } from '../components/Breadcrumb'
+import { RunsTable } from '../components/RunsTable'
 import { StatusPill } from '../components/StatusPill'
-import { coverageLabel, energyLabel } from '../format'
+import { energyLabel } from '../format'
 import { manifestStats } from '../stats'
+import { useConfirm } from '../components/confirm'
 
 function windowOf(manifest: Manifest | null): number | null {
   const method = manifest?.content?.method as { measurement_window_s?: unknown } | undefined
@@ -22,6 +24,7 @@ function number(value: number | null, digits = 2): string {
 }
 
 export function ManifestDetailPage() {
+  const confirm = useConfirm()
   const { projectId = '', manifestId = '' } = useParams()
   const navigate = useNavigate()
   const id = Number(manifestId)
@@ -70,7 +73,7 @@ export function ManifestDetailPage() {
 
   async function discard() {
     if (!manifest || !plan) return
-    if (!window.confirm(`Discard draft manifest #${manifest.revision}? This cannot be undone.`)) return
+    if (!(await confirm({ title: `Discard draft manifest #${manifest.revision}?`, message: 'The draft is deleted. This cannot be undone.', confirmLabel: 'Discard draft', tone: 'danger' }))) return
     setBusy(true); setError(null)
     try {
       await api.discardManifest(projectId, id)
@@ -191,35 +194,7 @@ export function ManifestDetailPage() {
         </p>
       </div>
 
-      <div className="card">
-        <div className="section-title">Runs</div>
-        {runs.length === 0 ? <p className="muted tiny">No runs yet. Click Start run.</p> : (
-          <table className="table">
-            <thead>
-              <tr><th>Run</th><th>Started</th><th>Run state</th><th>Attempt</th><th>Outcome</th><th>Class</th>
-                <th style={{ textAlign: 'right' }}>Gross energy</th><th style={{ textAlign: 'right' }}>Coverage</th></tr>
-            </thead>
-            <tbody>
-              {runs.map((run) => {
-                const result = run.latest_result
-                return (
-                  <tr key={run.public_id} className="clickable"
-                    onClick={() => navigate(`/projects/${projectId}/runs/${run.public_id}`)}>
-                    <td>#{run.repetition_index} <code className="muted tiny">{run.public_id.slice(0, 8)}</code></td>
-                    <td className="muted tiny">{new Date(run.created_at).toLocaleString()}</td>
-                    <td><StatusPill state={run.state} /></td>
-                    <td>{run.latest_attempt_state ? <StatusPill state={run.latest_attempt_state} /> : <span className="muted">—</span>}</td>
-                    <td>{result ? <StatusPill state={result.measurement_outcome} /> : <span className="muted tiny">no result</span>}</td>
-                    <td className="muted tiny">{result ? result.measurement_class.replace(/_/g, ' ') : '—'}</td>
-                    <td style={{ textAlign: 'right' }}>{energyLabel(result?.gross_energy_j)}</td>
-                    <td style={{ textAlign: 'right' }}>{result ? coverageLabel(result.coverage) : '—'}</td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
-        )}
-      </div>
+      <RunsTable projectId={projectId} runs={runs} emptyText="No runs yet. Click Start run." />
 
       {manifest?.content && (
         <div className="card">

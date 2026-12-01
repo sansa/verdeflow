@@ -551,6 +551,19 @@ Checks: Rails 220 (2 new in `plan_activity_test.rb`), RuboCop clean; UI tsc, vit
 
 Checks: Rails 225 (4 new in `manifest_drafts_test.rb`, 1 new result-summary test), RuboCop and Packwerk clean; UI tsc, vitest 28, and build pass; lint gains one warning of the existing data-loading-in-effect kind. Checked with headless Chrome: the plan page with runs and draft actions, Edit switching the editor to "Editing draft manifest #2", and the run page's stat cards.
 
+## Run filters and themed controls (UI) — on `feature/mb-run-filters-themed-controls`
+
+- **Runs filter bar** (`RunsTable`, shared by the plan and manifest pages): filters by start date, run state, outcome (including "no result yet"), measurement class, and latest attempt state. It shows "Showing n of m runs", and Clear filters resets them; filtering is client-side (`runFilters.ts`). The plan table gains the attempt, class, and coverage columns.
+- **Date range picker** (`DateRangePicker`, `dateRange.ts`):
+  - presets: today, yesterday, last 7 or 30 days, this month, all dates;
+  - a Monday-first month calendar: pick a start then an end day (previewed on hover), or "Just this day";
+  - arrow-key navigation, and today marked;
+  - local calendar days, inclusive.
+- **Themed dropdowns** (`Select`): an ARIA select-only combobox (arrow keys, Home/End, type-ahead, Escape, disabled options with hints, optional icons such as status dots). It replaces all 11 native `<select>`s (account tokens, mail settings, members' roles, devices, estimator).
+- **Themed confirmations** (`ConfirmProvider` / `useConfirm`): a modal `alertdialog` that focuses Cancel first, keeps Tab inside, and cancels on Escape or a backdrop click; destructive actions show a red, named confirm button. It replaces all 7 `window.confirm` calls.
+
+There are no new dependencies. Checks: UI tsc, vitest 36 (8 new in `controls.test.tsx`), build, and lint at baseline. Checked with headless Chrome in light and dark mode: the filter bar, the open date picker mid-range, the open outcome dropdown, a filtered table, and the Disable-user dialog (cancelled).
+
 ## Next work
 
 1. The external power meter epic #86: finish #34 by running `doc/protocol/INA260_QUALIFICATION.md` on the Pi with a reference instrument (the code is in); then #13/#36 cross-host coordination and #14, the first Pi DC measurement. It also carries the project `lab_operator` actions (`Access::Policy#operate_lab?`) moved from #91. Follow-ups: the generator participant over the same `/api/agent/...` surface; mTLS enrollment (#35) to bind machine identity to a certificate; an S3/MinIO evidence backend and Parquet samples (#10).
