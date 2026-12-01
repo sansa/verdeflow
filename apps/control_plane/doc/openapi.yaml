@@ -208,7 +208,25 @@ paths:
               schema:
                 type: object
                 properties:
-                  runs: { type: array, items: { $ref: '#/components/schemas/Run' } }
+                  runs:
+                    type: array
+                    items:
+                      allOf:
+                        - { $ref: '#/components/schemas/Run' }
+                        - type: object
+                          properties:
+                            attempt_count: { type: integer }
+                            latest_attempt_state: { type: [string, 'null'], enum: [pending, running, succeeded, failed, cancelled, null] }
+                            latest_result:
+                              description: The run's most recent result summary; null before a result exists
+                              type: [object, 'null']
+                              properties:
+                                public_id: { type: string, format: uuid }
+                                measurement_outcome: { type: string, enum: [valid, partial, failed] }
+                                measurement_class: { type: string, enum: [hardware_measured, software_estimated, simulated, imported] }
+                                gross_energy_j: { type: [number, 'null'] }
+                                coverage: { type: [object, 'null'] }
+                                created_at: { type: string, format: date-time }
                   pagination: { $ref: '#/components/schemas/Pagination' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }

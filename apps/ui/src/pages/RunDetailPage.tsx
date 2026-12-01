@@ -4,18 +4,7 @@ import { api } from '../api/client'
 import type { AgentEvent, Artifact, Result, Run } from '../api/types'
 import { Breadcrumb } from '../components/Breadcrumb'
 import { StatusPill } from '../components/StatusPill'
-
-function energyLabel(j: number | null): string {
-  if (j === null) return '—'
-  return `${j.toLocaleString(undefined, { maximumFractionDigits: 2 })} J`
-}
-
-function coverageOf(result: Result): string {
-  const cov = result.coverage
-  if (!cov) return '—'
-  if (cov.known === false || cov.fraction == null) return 'unknown'
-  return `${Math.round(cov.fraction * 100)}%`
-}
+import { coverageLabel, energyLabel } from '../format'
 
 function ResultCard({ result }: { result: Result }) {
   const physical = result.measurement_class === 'hardware_measured'
@@ -38,7 +27,7 @@ function ResultCard({ result }: { result: Result }) {
       <div className="metric-grid">
         <div className="metric"><div className="key">Gross energy</div><div className="val green">{energyLabel(result.gross_energy_j)}</div></div>
         <div className="metric"><div className="key">Outcome</div><div className="val" style={{ fontSize: 16 }}>{result.measurement_outcome}</div></div>
-        <div className="metric"><div className="key">Coverage</div><div className="val" style={{ fontSize: 16 }}>{coverageOf(result)}</div></div>
+        <div className="metric"><div className="key">Coverage</div><div className="val" style={{ fontSize: 16 }}>{coverageLabel(result.coverage)}</div></div>
         <div className="metric"><div className="key">Boundary</div><div className="val" style={{ fontSize: 16 }}>{result.boundary ?? '—'}</div></div>
       </div>
       <p className="muted tiny" style={{ marginTop: 10 }}>
