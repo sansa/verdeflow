@@ -22,5 +22,10 @@ Rails.application.routes.draw do
       end
       resources :results, only: %i[show], param: :result_id
     end
+
+    # Agent-facing surface, authenticated by an attempt grant (not a human token).
+    namespace :agent do
+      post "attempts/:attempt_id/events", to: "events#create", as: :attempt_events
+    end
   end
 end

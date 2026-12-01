@@ -310,12 +310,86 @@ paths:
               schema: { $ref: '#/components/schemas/Error' }
               examples:
                 invalidState: { value: { error: invalid_state } }
+  /agent/attempts/{attemptId}/events:
+    parameters:
+      - { name: attemptId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [agent]
+      summary: Report an attempt operation (agent-facing; authenticated by the attempt grant)
+      description: >
+        Authenticated by the opaque attempt grant (Bearer vfgrant_...), not a
+        human token. The grant is authorized (machine identity, permitted
+        operation, lease fencing, expiry, revocation) and, when the operation
+        maps to a state change, the attempt transition is applied. start→running,
+        complete→succeeded, fail→failed; progress and stop are heartbeats.
+      security:
+        - grantAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [machine_identity, operation]
+              properties:
+                machine_identity: { type: string }
+                operation: { type: string, enum: [prepare, start, progress, stop, complete, fail, collect, artifact, finalize] }
+      responses:
+        '200':
+          description: Authorized; attempt state returned
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  allowed: { type: boolean }
+                  operation: { type: string }
+                  attempt:
+                    type: object
+                    properties:
+                      public_id: { type: string, format: uuid }
+                      state: { type: string, enum: [pending, running, succeeded, failed, cancelled] }
+        '400': { $ref: '#/components/responses/MissingParameter' }
+        '401':
+          description: Missing or unknown grant
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              examples:
+                invalid: { value: { error: invalid_grant } }
+        '403':
+          description: Wrong machine, unpermitted operation, revoked/expired grant, or grant for another attempt
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              examples:
+                machine: { value: { error: machine_mismatch } }
+                op: { value: { error: operation_not_permitted } }
+                mismatch: { value: { error: grant_attempt_mismatch } }
+        '409':
+          description: The grant's lease was fenced by a newer lease
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              examples:
+                fenced: { value: { error: lease_fenced } }
+        '422':
+          description: Illegal attempt transition
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              examples:
+                illegal: { value: { error: invalid_transition } }
 components:
   securitySchemes:
     bearerAuth:
       type: http
       scheme: bearer
       description: Personal access token (vfpat_...). Project, scopes, expiry, and revocation are checked per request.
+    grantAuth:
+      type: http
+      scheme: bearer
+      description: Opaque attempt grant secret (vfgrant_...), issued at run start. Only its hash is stored; machine identity, permitted operation, resources, lease fencing, and expiry are checked per request.
     cookieAuth:
       type: apiKey
       in: cookie
