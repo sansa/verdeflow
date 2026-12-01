@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { api, ApiError } from '../api/client'
 import type { Plan, Project } from '../api/types'
+import { Breadcrumb } from '../components/Breadcrumb'
 import { StatusPill } from '../components/StatusPill'
 
 const STARTER_CONTENT = `{
@@ -85,6 +86,8 @@ export function ProjectDetailPage() {
   }
 
   return (
+    <>
+    <Breadcrumb trail={[{ label: 'Projects', to: '/projects' }, { label: project?.name ?? 'Project' }]} />
     <div className="page">
       <h1 className="page-title">{project?.name ?? 'Project'}</h1>
       <p className="page-sub">Plans hold versioned manifests. An accepted manifest is immutable and can be run.</p>
@@ -144,5 +147,6 @@ export function ProjectDetailPage() {
         </div>
       )}
     </div>
+    </>
   )
 }
