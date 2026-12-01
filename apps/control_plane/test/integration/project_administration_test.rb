@@ -4,6 +4,7 @@ require "test_helper"
 # denied without disclosure for non-maintainers, and a project always keeps at
 # least one project_maintainer.
 class ProjectAdministrationTest < ActionDispatch::IntegrationTest
+  include ActiveSupport::Testing::TimeHelpers
   PASSWORD = "a-very-long-secret".freeze
 
   setup do
@@ -46,6 +47,28 @@ class ProjectAdministrationTest < ActionDispatch::IntegrationTest
 
     get api_projects_path
     assert_includes body["projects"].map { |p| [ p["name"], p["role"] ] }, [ "Pi DC lab", "project_maintainer" ]
+  end
+
+  test "the projects list reports each project's activity" do
+    plan = Experiments::Plan.create!(project: @project, title: "Plan", created_by_id: @maintainer.id)
+    manifest = plan.manifests.create!(revision: 1, schema_version: "0.1.0", content: { "schema_version" => "0.1.0" })
+    manifest.accept!
+    travel_to(2.hours.ago) { manifest.start_repetition!(index: 1).update_columns(state: "finished") }
+    manifest.start_repetition!(index: 2).update_columns(state: "failed")
+    manifest.start_repetition!(index: 3) # pending: in progress
+    Experiments::Plan.create!(project: @project, title: "Second")
+
+    sign_in(@researcher)
+    get api_projects_path
+    activity = body["projects"].find { |p| p["name"] == "Admin lab" }["activity"]
+    assert_equal({ "plans" => 2, "runs" => 3, "active_runs" => 1, "members" => 2 },
+      activity.slice("plans", "runs", "active_runs", "members"))
+    assert_equal "pending", activity["last_run_state"]
+
+    sign_in(@outsider)
+    get api_projects_path
+    assert_equal({ "plans" => 0, "runs" => 0, "active_runs" => 0, "members" => 1, "last_run_state" => nil, "last_run_at" => nil },
+      body["projects"].sole["activity"])
   end
 
   test "a blank project name is rejected and creates nothing" do

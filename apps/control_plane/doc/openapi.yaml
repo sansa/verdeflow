@@ -1025,6 +1025,16 @@ components:
         name: { type: string }
         role: { type: [string, 'null'], description: "The caller's role in the project; null for a system admin who is not a member" }
         can_manage_members: { type: boolean, description: Present on show and create }
+        activity:
+          type: object
+          description: Present on the projects list. Drives the project card's status dot.
+          properties:
+            plans: { type: integer }
+            runs: { type: integer }
+            active_runs: { type: integer, description: Runs pending or active }
+            members: { type: integer }
+            last_run_state: { type: [string, 'null'], enum: [pending, active, finished, failed, cancelled, null] }
+            last_run_at: { type: [string, 'null'], format: date-time }
     Invitation:
       type: object
       properties:
