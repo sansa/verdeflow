@@ -20,7 +20,14 @@ class PlanOwnershipTest < ActionDispatch::IntegrationTest
 
     post api_project_plans_path(@project.public_id), params: { title: "Alice's plan" }, headers: auth(@alice_token), as: :json
     @plan = Experiments::Plan.find_by!(public_id: body.dig("plan", "id"))
-    @manifest = @plan.manifests.create!(revision: 1, schema_version: "0.1.0", content: { "method" => { "measurement_window_s" => 5 } })
+    @manifest = @plan.manifests.create!(revision: 1, schema_version: "0.1.0", content: valid_content)
+  end
+
+  # A minimal manifest that passes the schema contract (#105).
+  def valid_content(window_s: 5, power_w: 10)
+    { "schema_version" => "0.1.0", "method" => { "measurement_window_s" => window_s },
+      "measurement" => { "instruments" => [ { "kind" => "simulated", "schema_version" => "1.0.0",
+                                              "config" => { "power_w" => power_w } } ] } }
   end
 
   def researcher(email)
@@ -63,7 +70,7 @@ class PlanOwnershipTest < ActionDispatch::IntegrationTest
 
   test "another researcher cannot change the plan's manifests, audited" do
     post api_project_manifests_path(pid), params: { plan_id: @plan.public_id, schema_version: "0.1.0",
-      content: { "method" => { "measurement_window_s" => 9 } } }, headers: auth(@bob_token), as: :json
+      content: valid_content(window_s: 9) }, headers: auth(@bob_token), as: :json
     assert_not_owner
     post accept_api_project_manifest_path(pid, @manifest.id), headers: auth(@bob_token), as: :json
     assert_not_owner
@@ -112,13 +119,13 @@ class PlanOwnershipTest < ActionDispatch::IntegrationTest
     assert_response :success
 
     post api_project_manifests_path(pid), params: { plan_id: @plan.public_id, schema_version: "0.1.0",
-      content: { "method" => { "measurement_window_s" => 7 } } }, headers: auth(@maintainer_token), as: :json
+      content: valid_content(window_s: 7) }, headers: auth(@maintainer_token), as: :json
     assert_response :created
   end
 
   test "a plan without a recorded creator is maintainer-only" do
     legacy = Experiments::Plan.create!(project: @project, title: "Before ownership")
-    content = { "method" => { "measurement_window_s" => 3 } }
+    content = valid_content(window_s: 3)
 
     post api_project_manifests_path(pid), params: { plan_id: legacy.public_id, schema_version: "0.1.0", content: content },
       headers: auth(@alice_token), as: :json

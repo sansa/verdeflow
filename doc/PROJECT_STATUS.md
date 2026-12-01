@@ -463,11 +463,28 @@ Checks: Rails 187 (8 new in `coordination_test.rb`; the agent and registry tests
 
 Checks: Rails 196 (9 new in `coordination_watchdog_test.rb`; both stale-lease tests fail with the reconciler fix removed), RuboCop and Packwerk clean.
 
+## Manifest validation on submission (issue #105) — on `feature/105-mb-validate-manifests-on-submission`
+
+Decision: **instruments strict, spine light**.
+- **Enforcement:** `ManifestValidator` (with the `json_schemer` gem, MIT, JSON Schema 2020-12) validates on manifest **create, update, and accept**. A failure is 422 `invalid_manifest` with `[{path, message}]` JSON-pointer errors, and nothing is stored or accepted. Accept re-validates, so an old invalid draft can't be accepted.
+- **Layer 1:** `manifest.schema.json`, loosened for v0.1 (a minor, backward-compatible change):
+  - only `schema_version` and `measurement` are required, so estimator runs without a workload validate;
+  - every other spine field is validated when present, and unknown top-level fields are rejected;
+  - instrument `resource_id` is optional;
+  - `plan_id` and `revision`, if present, must match the record; `canonicalization`, if present, is the schema's `rfc8785`. This resolves the old casing note: the model column stays `RFC8785`.
+- **Layer 2:** every instrument and workload block names a registered plugin and version, and its `config` passes that plugin schema; unknown kinds or versions are refused, with the known versions listed.
+- **Plugin schemas:** new `utilization_tdp`, `codecarbon`, and `simulated` 1.0.0, and **`rapl` 1.1.0** (`zone_path` / `channel_id` / `wrap_modulus`, as implemented; 1.0.0 kept).
+- **Schema location:** read from `<repo>/schemas/v0.1` (the same repository-root assumption as `MeasureRunner`; override with `VERDEFLOW_SCHEMAS_DIR`). Missing schemas raise `SchemasMissing` rather than skipping validation.
+- **UI:** sends each plugin's `schema_version` and lists failing fields when a manifest is refused.
+
+**Verified live:** UI-style utilization, CodeCarbon, and simulated manifests were accepted. A missing `schema_version` and a negative TDP were refused with field paths. A RAPL 1.1.0 manifest was accepted and run through Run now (`valid`, 10.05 J).
+
+Checks: Rails 209 (13 new in `manifest_validation_test.rb`; experiment-submission and ownership tests now submit valid manifests), RuboCop and Packwerk clean; `validate_contract.py` 9/9, with the Ruby validator agreeing on every example; UI tsc, vitest 22, and build pass.
+
 ## Next work
 
 1. The external power meter epic #86: finish #34 by running `doc/protocol/INA260_QUALIFICATION.md` on the Pi with a reference instrument (the code is in); then #13/#36 cross-host coordination and #14, the first Pi DC measurement. It also carries the project `lab_operator` actions (`Access::Policy#operate_lab?`) moved from #91. Follow-ups: the generator participant over the same `/api/agent/...` surface; mTLS enrollment (#35) to bind machine identity to a certificate; an S3/MinIO evidence backend and Parquet samples (#10).
-2. Reconcile `Experiments::Manifest` JSONB validation with `manifest.schema.json` (full two-layer validation on submission, incl. the `canonicalization` casing: model column `RFC8785` vs document field `rfc8785`).
-3. Remaining: Rust load generator (#26), CLI (#31/#32), React UI (#17/#39–41), machine enrollment + mTLS (#35), and the physical-lab path (#33–38, hardware-gated).
+2. Remaining: Rust load generator (#26), CLI (#31/#32), React UI (#17/#39–41), machine enrollment + mTLS (#35), and the physical-lab path (#33–38, hardware-gated).
 
 ## How to resume safely
 

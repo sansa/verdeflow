@@ -20,7 +20,14 @@ class ExperimentSubmissionTest < ActionDispatch::IntegrationTest
   def read_headers = { "Authorization" => "Bearer #{@read_secret}" }
   def body = JSON.parse(response.body)
 
-  def create_accepted_manifest(content: { "schema_version" => "0.1.0", "source" => { "commit" => "abc" } })
+  # A minimal manifest that passes the schema contract (#105).
+  def valid_content(window_s: 5, power_w: 10)
+    { "schema_version" => "0.1.0", "method" => { "measurement_window_s" => window_s },
+      "measurement" => { "instruments" => [ { "kind" => "simulated", "schema_version" => "1.0.0",
+                                              "config" => { "power_w" => power_w } } ] } }
+  end
+
+  def create_accepted_manifest(content: valid_content)
     post api_project_plans_path(@project.public_id), params: { title: "Baseline" }, headers: write_headers, as: :json
     plan_id = body.dig("plan", "id")
     post api_project_manifests_path(@project.public_id),
@@ -65,7 +72,7 @@ class ExperimentSubmissionTest < ActionDispatch::IntegrationTest
   test "repeated identical manifest submission is idempotent" do
     post api_project_plans_path(@project.public_id), params: { title: "Baseline" }, headers: write_headers, as: :json
     plan_id = body.dig("plan", "id")
-    content = { "schema_version" => "0.1.0", "source" => { "commit" => "abc" } }
+    content = valid_content(window_s: 7)
 
     post api_project_manifests_path(@project.public_id),
       params: { plan_id: plan_id, schema_version: "0.1.0", content: content }, headers: write_headers, as: :json
@@ -98,7 +105,7 @@ class ExperimentSubmissionTest < ActionDispatch::IntegrationTest
     post api_project_plans_path(@project.public_id), params: { title: "Baseline" }, headers: write_headers, as: :json
     plan_id = body.dig("plan", "id")
     post api_project_manifests_path(@project.public_id),
-      params: { plan_id: plan_id, schema_version: "0.1.0", content: { "x" => 1 } }, headers: write_headers, as: :json
+      params: { plan_id: plan_id, schema_version: "0.1.0", content: valid_content }, headers: write_headers, as: :json
     draft_id = body.dig("manifest", "id")
 
     post api_project_manifest_runs_path(@project.public_id, draft_id), headers: write_headers, as: :json

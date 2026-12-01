@@ -490,10 +490,13 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
         '422':
-          description: Unsupported schema version or invalid content
+          description: Unsupported schema version, or a manifest that fails the schema contract (invalid_manifest)
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/UnsupportedSchemaVersion' }
+              schema:
+                oneOf:
+                  - { $ref: '#/components/schemas/UnsupportedSchemaVersion' }
+                  - { $ref: '#/components/schemas/ManifestErrors' }
   /projects/{projectId}/manifests/{manifestId}:
     parameters:
       - $ref: '#/components/parameters/projectId'
@@ -529,7 +532,11 @@ paths:
               schema: { type: object, properties: { manifest: { $ref: '#/components/schemas/Manifest' } } }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
-        '422': { $ref: '#/components/responses/InvalidRecord' }
+        '422':
+          description: A manifest that fails the schema contract (invalid_manifest), or another invalid record
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ManifestErrors' }
   /projects/{projectId}/manifests/{manifestId}/accept:
     parameters:
       - $ref: '#/components/parameters/projectId'
@@ -539,6 +546,11 @@ paths:
       summary: Accept a manifest, making it immutable
       description: Idempotent — accepting an already-accepted manifest returns 200.
       responses:
+        '422':
+          description: The draft fails the schema contract (invalid_manifest) and is not accepted
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ManifestErrors' }
         '200':
           description: Accepted
           content:
@@ -933,6 +945,21 @@ components:
           schema: { $ref: '#/components/schemas/Error' }
           examples: { invalid: { value: { error: invalid_record, details: ["..."] } } }
   schemas:
+    ManifestErrors:
+      type: object
+      description: >
+        422 invalid_manifest on manifest create, update, or accept: the document failed the schema
+        contract (manifest.schema.json "spine light", plus each instrument/workload config against its
+        registered plugin schema). Nothing is stored or accepted.
+      properties:
+        error: { const: invalid_manifest }
+        errors:
+          type: array
+          items:
+            type: object
+            properties:
+              path: { type: string, description: JSON pointer into the manifest document, e.g. /measurement/instruments/0/config/tdp_w }
+              message: { type: string }
     Error:
       type: object
       required: [error]

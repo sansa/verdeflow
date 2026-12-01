@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://verdeflow.org/schemas/v0.1/plugins/instrument.utilization_tdp-1.0.0.schema.json",
+  "title": "Instrument payload: utilization_tdp v1.0.0",
+  "description": "CPU utilization x declared package TDP estimator (software_estimated, power, process_estimate). A model, not a measurement.",
+  "x-plugin": { "slot": "instrument", "kind": "utilization_tdp", "schema_version": "1.0.0" },
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["tdp_w"],
+  "properties": {
+    "tdp_w": { "type": "number", "exclusiveMinimum": 0, "maximum": 1000 },
+    "cores": { "type": "integer", "minimum": 1, "maximum": 1024 },
+    "workers": { "type": "integer", "minimum": 0, "maximum": 256 }
+  }
+}

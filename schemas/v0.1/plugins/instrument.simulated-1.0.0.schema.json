@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://verdeflow.org/schemas/v0.1/plugins/instrument.simulated-1.0.0.schema.json",
+  "title": "Instrument payload: simulated v1.0.0",
+  "description": "Synthetic constant-power source for wiring and demos (measurement_class simulated; never a measurement).",
+  "x-plugin": { "slot": "instrument", "kind": "simulated", "schema_version": "1.0.0" },
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "power_w": { "type": "number", "minimum": 0, "maximum": 10000 },
+    "fault": { "enum": [null, "missing_samples", "clock_drift", "disconnect", "malformed"] }
+  }
+}

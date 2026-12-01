@@ -22,10 +22,15 @@ Machine-readable schemas for the [measurement protocol v0.1](../../doc/protocol/
 
 ### Two-layer validation
 
-A manifest is validated in two layers, both enforced before an experiment is accepted:
+A manifest is validated in two layers, enforced by the control plane on **create, update, and accept** (`ManifestValidator`, #105; 422 `invalid_manifest` with `[{path, message}]`). It is also checked by `validate_contract.py`.
 
-1. **Spine/envelope** — the document validates against `manifest.schema.json`: the stable fields plus that each `workload` and `measurement.instruments[]` block is a well-formed envelope `{kind, schema_version, config}` (instruments also require a commissioned `resource_id`).
-2. **Payload** — each block's `config` validates against the plugin schema registered for its `(slot, kind, schema_version)` under `plugins/`. An **unknown kind or version is rejected** — core never has to understand a plugin's internals, and adding an instrument means adding a `kind` + its payload schema, not changing core.
+1. **Spine/envelope:** the document validates against `manifest.schema.json`. For v0.1 it uses a **light spine**: only `schema_version` and `measurement` are required, so software-estimator runs (no workload) validate. Every other spine field is validated when present, and unknown top-level fields are rejected. Each `workload` and `measurement.instruments[]` block must be a well-formed envelope `{kind, schema_version, config}`; an instrument's `resource_id` is optional (required in practice for hardware and agent runs). `plan_id` and `revision`, when present, must match the manifest record; `canonicalization`, when present, is `rfc8785`.
+2. **Payload:** each block's `config` validates against the plugin schema registered for its `(slot, kind, schema_version)` under `plugins/`. An **unknown kind or version is rejected**, so core never has to understand a plugin's internals, and adding an instrument means adding a `kind` and its payload schema, not changing core.
+
+Registered instrument plugins:
+- `rapl` 1.0.0 (`domain`/`interval_ms`, kept for old manifests) and **1.1.0** (`zone_path`/`channel_id`/`wrap_modulus`, as implemented);
+- `utilization_tdp` 1.0.0, `codecarbon` 1.0.0, `simulated` 1.0.0;
+- `ina260` 1.0.0, `otii_arc` 1.0.0.
 
 ## Meter adapters (issue #33)
 
@@ -61,6 +66,9 @@ Manifest and run records (issue #4):
 | Document | Expectation |
 | --- | --- |
 | `manifest_valid_hw.json` | valid — http_load workload + otii_arc (hardware raw I·V) instrument |
+| `manifest_valid_estimator_light.json` | valid — light spine: rapl 1.1.0, no workload or resource_id |
+| `manifest_invalid_rapl_zone_path.json` | rejected — rapl `zone_path` outside powercap |
+| `manifest_invalid_unknown_field.json` | rejected — unknown top-level field |
 | `manifest_valid_ina260.json` | valid — ina260 (hardware raw I·V at a DC rail) instrument |
 | `manifest_invalid_ina260_device_setting.json` | rejected — a manifest may not set the INA260's I2C address |
 | `manifest_valid_sw.json` | valid — http_load workload + rapl (software power) instrument |

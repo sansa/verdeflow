@@ -29,6 +29,7 @@ class Api::ManifestsController < Api::BaseController
     plan = project_plans.find_by!(public_id: params.require(:plan_id))
     return unless authorize_plan_owner!(plan)
     content = params.require(:content).permit!.to_h
+    return if refuse_invalid(content, plan_public_id: plan.public_id)
     digest = Digest::SHA256.hexdigest(JSON.generate(content, rfc8785: true))
 
     created = false
@@ -56,6 +57,9 @@ class Api::ManifestsController < Api::BaseController
     manifest = project_manifests.find(params[:manifest_id])
     return unless authorize_plan_owner!(manifest.plan)
     return render json: { manifest: manifest_json(manifest) }, status: :ok if manifest.state == "accepted"
+    # A draft stored before validation existed (or under an older contract) is
+    # checked again: nothing invalid is ever accepted.
+    return if refuse_invalid(manifest.content, plan_public_id: manifest.plan.public_id, revision: manifest.revision)
 
     manifest.accept!
     AuditEvent.record!(actor: Current.user, project: current_project, action: "manifest:accept",
@@ -82,13 +86,28 @@ class Api::ManifestsController < Api::BaseController
 
     manifest = project_manifests.find(params[:manifest_id])
     return unless authorize_plan_owner!(manifest.plan)
-    manifest.update!(params.permit(:schema_version, content: {}).to_h)
+    attributes = params.permit(:schema_version).to_h
+    attributes["content"] = params.require(:content).permit!.to_h if params.key?(:content)
+    if attributes.key?("content")
+      return if refuse_invalid(attributes["content"], plan_public_id: manifest.plan.public_id, revision: manifest.revision)
+    end
+    manifest.update!(attributes)
     AuditEvent.record!(actor: Current.user, project: current_project, action: "manifest:update",
       outcome: "allowed", resource: manifest, ip_address: request.remote_ip)
     render json: { manifest: manifest_json(manifest) }
   end
 
   private
+    # Renders 422 invalid_manifest with [{path, message}] when the document fails
+    # the schema contract (ManifestValidator); returns true if it refused.
+    def refuse_invalid(content, plan_public_id:, revision: nil)
+      errors = ManifestValidator.validate(content, plan_public_id: plan_public_id, revision: revision)
+      return false if errors.empty?
+
+      render json: { error: "invalid_manifest", errors: errors }, status: :unprocessable_entity
+      true
+    end
+
     def project_plans
       Experiments::Plan.where(project_id: current_project.id)
     end

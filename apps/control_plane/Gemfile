@@ -57,3 +57,5 @@ end
 gem "packwerk", "~> 3.3"
 
 gem "json", "~> 3.1"
+
+gem "json_schemer", "~> 2.5"
