@@ -16,9 +16,9 @@ class Api::RunsController < Api::BaseController
 
   LEASE_TTL = 1.hour
   ROLE_OPERATIONS = {
-    "target" => %w[prepare start progress stop complete],
-    "collector" => %w[prepare start collect stop artifact finalize],
-    "load_generator" => %w[prepare start stop]
+    "target" => %w[prepare start progress stop complete fail],
+    "collector" => %w[prepare start collect stop artifact finalize fail],
+    "load_generator" => %w[prepare start stop fail]
   }.freeze
 
   # Starts a research repetition of an accepted manifest and its first attempt,

@@ -109,9 +109,15 @@ New Rust component `apps/agent` (`verdeflow-agent`, dependency-free/std-only, bu
 
 Checks (2026-12-01): from `apps/agent`, `cargo test` — 8 passed; `cargo fmt --check` clean; `cargo clippy -- -D warnings` clean; `cargo run --bin vf-agent` drives one simulated attempt and prints the report. First Rust component; its checks are cargo, not the Rails suite or pytest. Machine identity is the host resource id until mTLS enrollment (#35).
 
+## Agent-facing operation endpoint (issue #67)
+
+`POST /api/agent/attempts/:attempt_id/events` is the agent-facing surface, authenticated by the opaque **attempt grant** (Bearer `vfgrant_…`), not a human token — `Api::Agent::BaseController` does not inherit the human authentication. A participant reports `{machine_identity, operation}`; the control plane authorizes via `Resources::AttemptGrant.authorize!` (machine identity, permitted operation, lease fencing, expiry, revocation), verifies the grant is for this attempt, and applies the mapped attempt transition server-side (`start → running`, `complete → succeeded`, `fail → failed`; `progress`/`stop` are heartbeats). Re-reporting the same state is idempotent. A wrong machine (403 `machine_mismatch`), unpermitted operation (403), grant for another attempt (403 `grant_attempt_mismatch`), unknown grant (401), fenced lease (409 `lease_fenced`), or illegal transition (422 `invalid_transition`) is refused and changes no state — so a stale, fenced, cancelled, or wrong-machine agent cannot complete or overwrite a newer attempt. `fail` was added to each role's grant operations so agents can report failure. Documented in `apps/control_plane/doc/openapi.yaml`.
+
+Checks (2026-12-01): `RAILS_ENV=test bin/rails test` — 83 runs, 288 assertions, 0 failures (7 added in `test/integration/agent_events_test.rb`). Packwerk validate + check, boundary fixture, Zeitwerk, and RuboCop all pass. No migration. This is the server side of the Rust agent's (#25) lifecycle; the agent still needs an HTTP client to call it (it is std-only today) — a transport addition to the crate.
+
 ## Next work
 
-1. Connect the agent to the control plane over a real transport (register, receive assignment + grant, report events) and add the agent-facing operation-authorization endpoint (present grant + machine identity → authorize, with the #24 fencing check) so the Rust agent's events are checked server-side.
+1. Give the Rust agent an HTTP transport so it registers, receives an assignment + grant, and reports events to `POST /api/agent/attempts/:attempt_id/events` (the crate is std-only; this adds its first dependency). Then collector/generator events over the same surface.
 2. Reconcile `Experiments::Manifest` JSONB validation with `manifest.schema.json` (full two-layer validation on submission, incl. the `canonicalization` casing: model column `RFC8785` vs document field `rfc8785`).
 3. Remaining: Rust load generator (#26), CLI (#31/#32), React UI (#17/#39–41), machine enrollment + mTLS (#35), and the physical-lab path (#33–38, hardware-gated).
 
