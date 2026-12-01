@@ -90,9 +90,15 @@ This joins the simulated measurement pipeline to the control plane: the Python o
 
 Checks (2026-12-01): `RAILS_ENV=test bin/rails test` — 66 runs, 227 assertions, 0 failures (10 added in `test/models/experiments/result_test.rb` and `test/integration/result_ingest_test.rb`). Packwerk validate + check, boundary fixture, Zeitwerk, and RuboCop all pass. One migration adds `experiments_results`.
 
+## Reserve on schedule (issue #60)
+
+Starting a run now reserves the manifest's declared instrument channels. `Api::RunsController#create` extracts the instrument `resource_id`s from the accepted manifest, reserves them atomically via `Resources::Reservation` (which refuses uncommissioned channels through `Resources::Registry`) and acquires a lease, all inside the run-creation transaction and bound to the run (`held_by: "run:<public_id>"`). An uncommissioned channel returns `422 resource_unavailable` and an already-held channel returns `409 resource_conflict`, with **no run created** (the transaction rolls back). Cancelling a run releases its reservation, freeing the channel for reuse. Manifests without instrument references start unchanged (backward compatible). This is the final link wiring the scheduling primitives (#22–#24) into submission (#21).
+
+Checks (2026-12-01): `RAILS_ENV=test bin/rails test` — 71 runs, 245 assertions, 0 failures (5 added in `test/integration/run_reservation_test.rb`: reserve+lease on start, uncommissioned→fail+no-run, contention→conflict+no-run, cancel→release+reuse, no-instrument→no-reservation). Packwerk validate + check, boundary fixture, Zeitwerk, and RuboCop all pass. No migration (controller logic over existing tables).
+
 ## Next work
 
-1. Wire reserve-on-schedule: resolve a manifest's instrument `resource_id`s through `Resources::Registry` and reserve them via `Resources::Reservation` + lease/grant at run start (#21), so a run cannot start on uncommissioned or contended resources. The reservation/lease/grant primitives (#22–#24) exist but are not yet invoked by submission.
+1. Issue attempt grants to agents at run start (over the lease from #24) and bind the reservation/lease to the attempt, so an agent presents a grant to act; add target/generator/outlet reservation beyond the instrument channel.
 2. Reconcile `Experiments::Manifest` JSONB validation with `manifest.schema.json` (full two-layer validation on submission, incl. the `canonicalization` casing: model column `RFC8785` vs document field `rfc8785`).
 3. Remaining cross-language slices: Rust target agent (#25) and load generator (#26), CLI (#31/#32), React UI (#17/#39–41), and the physical-lab path (#33–38, hardware-gated).
 2. Reconcile `Experiments::Manifest` JSONB validation with `manifest.schema.json` (full two-layer validation on submission, incl. the `canonicalization` casing: model column `RFC8785` vs document field `rfc8785`), resolving manifest instrument `resource_id`s through `Resources::Registry` and reserving them via `Resources::Reservation`, then issuing leases/grants, so a run/attempt is bound to reserved, fenced resources end to end.
