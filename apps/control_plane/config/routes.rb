@@ -3,7 +3,7 @@ Rails.application.routes.draw do
 
   namespace :api do
     get :csrf, to: "csrf#show"
-    resource :session, only: %i[create destroy]
+    resource :session, only: %i[show create destroy]
     resources :password_resets, only: %i[create update], param: :token
     resources :projects, only: %i[index show] do
       resources :personal_access_tokens, only: %i[index create destroy], param: :token_id
@@ -15,6 +15,7 @@ Rails.application.routes.draw do
       end
       resources :runs, only: %i[show update], param: :run_id do
         post :execute, on: :member
+        get :agent_events, on: :member
         resources :artifacts, only: %i[index create], param: :artifact_id
         resources :results, only: %i[index create], param: :result_id
       end
@@ -22,6 +23,17 @@ Rails.application.routes.draw do
         post :seal, on: :member
       end
       resources :results, only: %i[show], param: :result_id
+    end
+
+    # Lab-global instrument registry: read the commissioned device catalog; manage
+    # it as a lab operator / system admin.
+    namespace :registry do
+      get :devices, to: "devices#index"
+      resources :hosts, only: %i[create]
+      resources :instruments, only: %i[create]
+      resources :channels, only: %i[create] do
+        post :transition, on: :collection
+      end
     end
 
     # Agent-facing surface, authenticated by an attempt grant (not a human token).

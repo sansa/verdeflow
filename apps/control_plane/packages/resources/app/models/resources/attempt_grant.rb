@@ -36,6 +36,7 @@ class Resources::AttemptGrant < Resources::Record
     raise Unknown, "unknown grant" if grant.nil?
 
     grant.send(:enforce!, machine_identity: machine_identity, operation: operation, resource_ref: resource_ref, at: at)
+    grant.update_column(:last_seen_at, at) # authorized contact: a heartbeat for agent presence
     grant
   end
 
