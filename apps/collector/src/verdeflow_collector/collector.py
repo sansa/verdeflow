@@ -66,7 +66,17 @@ class SimulatedCollector:
         self.state = "finalized"
         canonical = self._canonical_stream()
         return {
+            # Meter adapter contract (#33) bundle: identity, calibration, and the
+            # native evidence alongside the canonical samples.
+            "identity": {"adapter": "simulated-collector", "adapter_version": "0.1.0", "model": "simulated",
+                         "device_id": "sim:0", "instrument_ref": "reg:instrument/sim",
+                         "channel_ref": "reg:channel/sim", "driver": None, "firmware": None,
+                         "contract_version": "1.0.0"},
             "capability": self.discover(),
+            "calibration": {"status": "not_applicable", "reference": None, "performed_at": None,
+                            "accuracy_class": None, "notes": "simulated data"},
+            "native": {"format": "verdeflow.simulated.readings", "format_version": "1.0.0",
+                       "config": vars(self._config), "readings": self._raw, "failure": self._failure},
             "canonical_samples": canonical,
             "canonical_digest": _digest(canonical),
             "raw": self._raw,

@@ -1,0 +1,100 @@
+{
+  "schema_version": "0.1.0",
+  "canonicalization": "rfc8785",
+  "plan_id": "7c1e2a90-5b3d-4f6e-9a8c-2d4f6b8a0c1e",
+  "revision": 1,
+  "protocol_version": "v0.1",
+  "source": {
+    "repo": "https://github.com/example/service-under-test",
+    "commit": "9f3c1a7b2d4e6f8a0c1b3d5e7f9a1c3b5d7e9f10",
+    "ref": "main"
+  },
+  "build": {
+    "image_digest": "sha256:aaaa000000000000000000000000000000000000000000000000000000000001",
+    "toolchain": {
+      "python": "3.12"
+    }
+  },
+  "workload": {
+    "kind": "http_load",
+    "schema_version": "1.0.0",
+    "config": {
+      "target_url": "http://pi-01.lab.internal:8000/",
+      "method": "GET",
+      "concurrency": 32,
+      "rps": 500
+    }
+  },
+  "target": {
+    "image_ref": "sha256:bbbb000000000000000000000000000000000000000000000000000000000002",
+    "command": [
+      "java"
+    ],
+    "args": [
+      "-jar",
+      "/app/app.jar"
+    ],
+    "env": {
+      "SPRING_PROFILES_ACTIVE": "measured"
+    },
+    "ports": [
+      8080
+    ],
+    "readiness": {
+      "kind": "http",
+      "port": 8080,
+      "path": "/actuator/health",
+      "status": 200,
+      "timeout_s": 120,
+      "interval_s": 2
+    },
+    "limits": {
+      "cpu_cores": 4,
+      "memory_mb": 2048,
+      "pids": 512,
+      "time_s": 900
+    },
+    "stop": {
+      "signal": "SIGTERM",
+      "grace_s": 30
+    },
+    "run_as": "nonroot"
+  },
+  "measurement": {
+    "instruments": [
+      {
+        "kind": "ina260",
+        "schema_version": "1.0.0",
+        "resource_id": "reg:channel/pi5-dc-main",
+        "config": {
+          "sample_rate_hz": 100,
+          "averaging": 4,
+          "bus_conversion_time_us": 588,
+          "current_conversion_time_us": 588,
+          "max_consecutive_timeouts": 3,
+          "address": 65
+        }
+      }
+    ]
+  },
+  "resources": {
+    "target": "reg:host/pi-01",
+    "load_generator": "reg:host/loadgen-01",
+    "collector_host": "reg:host/logger-01",
+    "outlets": [
+      "reg:outlet/pdu-a-3"
+    ]
+  },
+  "method": {
+    "warmup_s": 30,
+    "measurement_window_s": 120,
+    "cooldown_s": 15,
+    "collocate_generator": false
+  },
+  "repetitions": 3,
+  "ordering": {
+    "seed": 12345,
+    "randomize": true
+  },
+  "analysis_plan_ref": "energy-v0.1"
+}

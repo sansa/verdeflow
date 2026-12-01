@@ -114,7 +114,7 @@ def main(argv=None) -> int:
 
     result = analyze(b["canonical_samples"], run_id=spec.get("run_id", "run"),
                      attempt_id=spec.get("attempt_id", "attempt"), window_s=window_s,
-                     canonical_artifact_digest=b.get("canonical_digest"))
+                     canonical_artifact_digest=b.get("canonical_digest"), acquisition=b.get("acquisition"))
     json.dump({"canonical_samples": b["canonical_samples"], "result": result,
                "acquisition": b.get("acquisition"), "raw": b.get("raw")}, sys.stdout)
     return 0

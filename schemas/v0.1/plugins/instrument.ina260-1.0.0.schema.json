@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://verdeflow.org/schemas/v0.1/plugins/instrument.ina260-1.0.0.schema.json",
+  "title": "Instrument payload: ina260 v1.0.0",
+  "description": "Validates the `config` of a manifest instrument block with kind=ina260, schema_version=1.0.0: a TI INA260 on I2C, hardware_measured, raw_current_voltage at a dc_rail. Only acquisition settings belong here; the I2C bus, address, wiring, and calibration are properties of the commissioned instrument in the registry, never of a manifest. The adapter also refuses a sample rate faster than the device produces new results (averaging x (bus + current conversion time)). Owned by the ina260 adapter (#33/#34).",
+  "x-plugin": { "slot": "instrument", "kind": "ina260", "schema_version": "1.0.0" },
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["sample_rate_hz"],
+  "properties": {
+    "sample_rate_hz": { "type": "number", "exclusiveMinimum": 0, "maximum": 1000 },
+    "averaging": { "enum": [1, 4, 16, 64, 128, 256, 512, 1024], "default": 1 },
+    "bus_conversion_time_us": { "enum": [140, 204, 332, 588, 1100, 2116, 4156, 8244], "default": 1100 },
+    "current_conversion_time_us": { "enum": [140, 204, 332, 588, 1100, 2116, 4156, 8244], "default": 1100 },
+    "max_consecutive_timeouts": { "type": "integer", "minimum": 1, "maximum": 100, "default": 3 }
+  }
+}

@@ -76,6 +76,23 @@ PYTHONPATH=apps/collector/src:apps/analysis/src python apps/collector/scripts/ra
 
 It exits 2 with a permission hint when `energy_uj` is not readable.
 
+## Meter adapters (#33)
+
+`verdeflow_collector.adapters` holds the meter adapter contract
+([`doc/protocol/METER_ADAPTER_CONTRACT.md`](../../doc/protocol/METER_ADAPTER_CONTRACT.md)):
+
+- **`contract.py`:** the `MeterAdapter` lifecycle, failure signals, and the
+  acquisition verdict.
+- **`ina260.py`:** a TI INA260 adapter written against an injected transport.
+- **`recorded.py`:** replays native recordings, faults included.
+- **`conformance.py`:** `check_bundle`, re-normalization, and `run_fixture`.
+
+Recorded INA260 fixtures live in `conformance/ina260/` (regenerate them with
+`python3 conformance/ina260/make_fixtures.py`); they cover a clean capture, a
+transient or persistent timeout, a disconnect, a gap, an overflow, a slow read,
+reverse current, a wrong device, and wrong units. The live I2C transport
+(`smbus2`) and on-hardware qualification are #34.
+
 ## Development
 
 ```sh

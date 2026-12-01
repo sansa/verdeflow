@@ -27,6 +27,15 @@ A manifest is validated in two layers, both enforced before an experiment is acc
 1. **Spine/envelope** — the document validates against `manifest.schema.json`: the stable fields plus that each `workload` and `measurement.instruments[]` block is a well-formed envelope `{kind, schema_version, config}` (instruments also require a commissioned `resource_id`).
 2. **Payload** — each block's `config` validates against the plugin schema registered for its `(slot, kind, schema_version)` under `plugins/`. An **unknown kind or version is rejected** — core never has to understand a plugin's internals, and adding an instrument means adding a `kind` + its payload schema, not changing core.
 
+## Meter adapters (issue #33)
+
+| Schema | Purpose |
+| --- | --- |
+| `plugins/instrument.ina260-1.0.0.schema.json` | Manifest settings for a TI INA260 (acquisition settings only; bus, address, wiring, and calibration belong to the commissioned instrument). |
+| `native/ina260_recording-1.0.0.schema.json` | The INA260 native recording: the raw evidence of record an adapter seals (register values, host timestamps, identity, LSBs, settings, calibration, read errors). |
+
+`result.schema.json` gained an optional `acquisition` block (minor, additive): the collector's verdict, which the measurement outcome never exceeds. See [`METER_ADAPTER_CONTRACT.md`](../../doc/protocol/METER_ADAPTER_CONTRACT.md).
+
 ## Versioning and compatibility
 
 - **Directory = contract version.** `v0.1` is a whole-contract snapshot. A breaking change to the spine, canonical sample, result, manifest, environment, or run-record schemas lands under a new directory (`v0.2`, …); `v0.1` documents remain valid against `v0.1` schemas forever (reproducibility).
@@ -52,6 +61,8 @@ Manifest and run records (issue #4):
 | Document | Expectation |
 | --- | --- |
 | `manifest_valid_hw.json` | valid — http_load workload + otii_arc (hardware raw I·V) instrument |
+| `manifest_valid_ina260.json` | valid — ina260 (hardware raw I·V at a DC rail) instrument |
+| `manifest_invalid_ina260_device_setting.json` | rejected — a manifest may not set the INA260's I2C address |
 | `manifest_valid_sw.json` | valid — http_load workload + rapl (software power) instrument |
 | `manifest_invalid_unknown_instrument.json` | rejected — unregistered instrument `kind` |
 | `run_record_example.json` | valid — full attempt with per-role `environments[]` (Pi 5 target + collector host) and an embedded result |

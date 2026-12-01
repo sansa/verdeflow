@@ -86,6 +86,7 @@ class AgentMeasurementTest < ActionDispatch::IntegrationTest
 
   def measurement_output(stream_overrides = {})
     { "canonical_samples" => canonical(stream_overrides), "raw" => [ { "t" => 0.0, "value" => 100_000_000 } ],
+      "acquisition" => { "outcome" => "partial", "flags" => [ "missing_samples" ], "failure" => nil },
       # a result computed on the agent's host: the control plane ignores it
       "result" => { "measurement_outcome" => "valid", "measurement_class" => "hardware_measured", "gross_energy_j" => 9999 } }
   end
@@ -136,6 +137,7 @@ class AgentMeasurementTest < ActionDispatch::IntegrationTest
       assert_equal bytes, EvidenceStore.read(canonical_artifact.storage_key), "the sealed samples are retained"
       assert_equal "sha256:#{canonical_artifact.sha256}", kw[:canonical_artifact_digest]
       assert_equal 2, kw[:window_s]
+      assert_equal "partial", kw[:acquisition]["outcome"], "the collector's verdict reaches the analysis"
       assert Experiments::Artifact.find_by!(kind: "native_samples", attempt: attempt).sealed?
     end
 
