@@ -8,6 +8,7 @@ class Experiments::Run < Experiments::Record
   belongs_to :manifest, class_name: "Experiments::Manifest", inverse_of: :runs
   has_many :attempts, class_name: "Experiments::Attempt", foreign_key: :run_id, inverse_of: :run, dependent: :restrict_with_error
   has_many :artifacts, class_name: "Experiments::Artifact", foreign_key: :run_id, inverse_of: :run, dependent: :restrict_with_error
+  has_many :results, class_name: "Experiments::Result", foreign_key: :run_id, inverse_of: :run, dependent: :restrict_with_error
 
   validates :repetition_index, numericality: { only_integer: true, greater_than: 0 }, uniqueness: { scope: :manifest_id }
   validates :state, inclusion: { in: STATES }
