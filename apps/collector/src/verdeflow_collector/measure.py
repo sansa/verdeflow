@@ -1,7 +1,7 @@
 """`verdeflow-measure`: run one measurement for a run and print {canonical_samples,
 result, acquisition} as JSON. Reads a spec from stdin:
 
-    {"source": "utilization_tdp"|"rapl"|"simulated",
+    {"source": "utilization_tdp"|"rapl"|"codecarbon"|"simulated",
      "window_s": 5, "sample_rate_hz": 5, "run_id": "...", "attempt_id": "...",
      "config": { ... source-specific ... }}
 
@@ -18,7 +18,7 @@ from verdeflow_analysis import analyze
 
 from .collector import run_collection
 from .scenarios import CollectorConfig
-from .sources import RaplSource, UtilizationTdpSource, bundle
+from .sources import CodeCarbonSource, RaplSource, UtilizationTdpSource, bundle
 
 BUSY = "x=0\nwhile True: x = (x*x + 1) % 2147483647"
 
@@ -64,6 +64,12 @@ def _measure_rapl(window_s: float, sample_rate_hz: float, config: dict) -> dict:
     return bundle(source, readings)
 
 
+def _measure_codecarbon(window_s: float, sample_rate_hz: float, config: dict) -> dict:
+    source = CodeCarbonSource(country_iso_code=config.get("country_iso_code", "USA"))
+    readings = source.acquire(duration_s=window_s)
+    return bundle(source, readings)
+
+
 def _measure_simulated(window_s: float, sample_rate_hz: float, config: dict) -> dict:
     cfg = CollectorConfig(sample_rate_hz=sample_rate_hz, duration_s=window_s,
                           power_w=float(config.get("power_w", 10.0)), fault=config.get("fault"))
@@ -73,6 +79,7 @@ def _measure_simulated(window_s: float, sample_rate_hz: float, config: dict) -> 
 MEASURERS = {
     "utilization_tdp": _measure_utilization,
     "rapl": _measure_rapl,
+    "codecarbon": _measure_codecarbon,
     "simulated": _measure_simulated,
 }
 
@@ -89,7 +96,12 @@ def main(argv=None) -> int:
         print(json.dumps({"error": f"unknown source {source}"}), file=sys.stderr)
         return 2
 
-    b = measurer(window_s, sample_rate_hz, config)
+    try:
+        b = measurer(window_s, sample_rate_hz, config)
+    except Exception as error:  # a missing optional dependency or a live-read failure
+        print(json.dumps({"error": f"{source} measurement failed: {error}"}), file=sys.stderr)
+        return 1
+
     result = analyze(b["canonical_samples"], run_id=spec.get("run_id", "run"),
                      attempt_id=spec.get("attempt_id", "attempt"), window_s=window_s,
                      canonical_artifact_digest=b.get("canonical_digest"))

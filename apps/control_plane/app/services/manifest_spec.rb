@@ -1,7 +1,8 @@
 # Derives the measurement spec (for MeasureRunner / the Python CLI) from an
 # accepted manifest's declared instrument and method window.
 module ManifestSpec
-  SOURCES = { "rapl" => "rapl", "utilization_tdp" => "utilization_tdp", "cpu_estimate" => "utilization_tdp" }.freeze
+  SOURCES = { "rapl" => "rapl", "utilization_tdp" => "utilization_tdp", "cpu_estimate" => "utilization_tdp",
+              "codecarbon" => "codecarbon" }.freeze
   DEFAULT_WINDOW_S = 5
 
   def self.for(manifest, run:, attempt:)

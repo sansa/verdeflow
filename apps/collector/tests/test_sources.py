@@ -4,7 +4,7 @@ import pathlib
 import pytest
 from jsonschema import Draft202012Validator
 
-from verdeflow_collector import RaplSource, UtilizationTdpSource, bundle
+from verdeflow_collector import CodeCarbonSource, RaplSource, UtilizationTdpSource, bundle
 
 REPO = pathlib.Path(__file__).resolve().parents[3]
 CANONICAL_SCHEMA = REPO / "schemas" / "v0.1" / "canonical_sample.schema.json"
@@ -72,3 +72,33 @@ def test_utilization_rejects_bad_config():
         UtilizationTdpSource(tdp_w=0, cores=8)
     with pytest.raises(ValueError):
         UtilizationTdpSource(tdp_w=28, cores=0)
+
+
+# -- CodeCarbon (host energy counter; measure_fn injected so no heavy dep here) ----
+
+def test_codecarbon_capability_is_a_software_estimated_energy_counter():
+    cap = CodeCarbonSource().capability()
+    assert cap["measurement_class"] == "software_estimated"
+    assert cap["observable"] == "energy_counter"
+    assert cap["boundary"] == "other"
+    assert "counter" in cap
+
+
+def test_codecarbon_presents_window_energy_as_a_monotonic_counter(canonical_validator):
+    # Inject a reader that reports 42 J of host energy over the window.
+    source = CodeCarbonSource(measure_fn=lambda duration_s: 42.0)
+    readings = source.acquire(duration_s=5.0)
+    assert readings == [(0.0, 0.0), (5.0, 42.0)]
+
+    b = bundle(source, readings, t0_utc="2026-12-01T00:00:00Z")
+    assert not list(canonical_validator.iter_errors(b["canonical_samples"]))
+    assert b["acquisition"]["outcome"] == "success"
+    samples = b["canonical_samples"]["samples"]
+    # the analysis worker derives energy from the counter delta: 42 - 0 = 42 J
+    assert samples[-1]["value"] - samples[0]["value"] == pytest.approx(42.0)
+
+
+def test_codecarbon_clamps_negative_energy_to_zero():
+    source = CodeCarbonSource(measure_fn=lambda duration_s: -3.0)
+    readings = source.acquire(duration_s=2.0)
+    assert readings[-1][1] == 0.0
