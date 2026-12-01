@@ -17,6 +17,13 @@ const VARIANTS: Record<string, Variant> = {
   draft: 'neutral',
   sealed: 'success',
   rejected: 'danger',
+  // registry commissioning
+  available: 'success',
+  commissioning: 'info',
+  planned: 'neutral',
+  maintenance: 'warning',
+  quarantined: 'danger',
+  retired: 'neutral',
 }
 
 function sentenceCase(s: string): string {

@@ -97,3 +97,45 @@ export interface Pagination {
   per_page: number
   total: number
 }
+
+export interface SessionUser {
+  id: number
+  email_address: string
+  lab_admin: boolean
+}
+
+export type CommissionState = 'planned' | 'commissioning' | 'available' | 'maintenance' | 'quarantined' | 'retired'
+
+export interface DeviceChannel {
+  resource_id: string
+  state: CommissionState
+  version: number
+  measurement_class: string | null
+  observable: string | null
+  boundary: string | null
+  last_seen_at: string | null
+  last_seen_by: string | null
+}
+
+export interface DeviceInstrument {
+  resource_id: string
+  model: string
+  serial: string | null
+  driver: string | null
+  state: CommissionState
+  channels: DeviceChannel[]
+}
+
+export interface DeviceHost {
+  resource_id: string
+  role: string
+  state: CommissionState
+  instruments: DeviceInstrument[]
+}
+
+export interface AgentEvent {
+  operation: string
+  outcome: string
+  at: string
+  attempt_sequence: number | null
+}

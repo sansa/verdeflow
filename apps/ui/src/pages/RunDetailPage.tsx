@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { api } from '../api/client'
-import type { Artifact, Result, Run } from '../api/types'
+import type { AgentEvent, Artifact, Result, Run } from '../api/types'
 import { Breadcrumb } from '../components/Breadcrumb'
 import { StatusPill } from '../components/StatusPill'
 
@@ -54,6 +54,7 @@ export function RunDetailPage() {
   const [run, setRun] = useState<Run | null>(null)
   const [results, setResults] = useState<Result[]>([])
   const [artifacts, setArtifacts] = useState<Artifact[]>([])
+  const [agentEvents, setAgentEvents] = useState<AgentEvent[]>([])
   const [projectName, setProjectName] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [executing, setExecuting] = useState(false)
@@ -64,14 +65,16 @@ export function RunDetailPage() {
 
   const refresh = useCallback(async () => {
     try {
-      const [r, res, arts] = await Promise.all([
+      const [r, res, arts, evts] = await Promise.all([
         api.run(projectId, runId),
         api.results(projectId, runId).catch(() => ({ results: [] as Result[] })),
         api.artifacts(projectId, runId).catch(() => ({ artifacts: [] as Artifact[] })),
+        api.agentEvents(projectId, runId).catch(() => ({ events: [] as AgentEvent[] })),
       ])
       setRun(r.run)
       setResults(res.results)
       setArtifacts(arts.artifacts)
+      setAgentEvents(evts.events)
       return r.run.state
     } catch {
       setError('Could not load run.')
@@ -152,6 +155,27 @@ export function RunDetailPage() {
       {results.length === 0
         ? <div className="card"><p className="muted tiny" style={{ margin: 0 }}>No energy results recorded for this run yet.</p></div>
         : results.map((r) => <ResultCard key={r.public_id} result={r} />)}
+
+      <div className="card">
+        <div className="section-title">Agent activity</div>
+        {agentEvents.length === 0 ? (
+          <p className="muted tiny">No agent has reported into this run yet.</p>
+        ) : (
+          <table className="table">
+            <thead><tr><th>Time</th><th>Attempt</th><th>Operation</th><th>Outcome</th></tr></thead>
+            <tbody>
+              {agentEvents.map((e, i) => (
+                <tr key={`${e.at}-${i}`}>
+                  <td className="muted tiny">{new Date(e.at).toLocaleTimeString()}</td>
+                  <td className="muted tiny">{e.attempt_sequence ? `#${e.attempt_sequence}` : '—'}</td>
+                  <td>{e.operation}{e.operation === 'progress' && <span className="muted tiny"> (heartbeat)</span>}</td>
+                  <td><StatusPill state={e.outcome === 'allowed' ? 'succeeded' : 'failed'} label={e.outcome} /></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
 
       <div className="card">
         <div className="section-title">Raw evidence</div>
