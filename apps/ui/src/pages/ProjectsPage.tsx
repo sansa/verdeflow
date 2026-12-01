@@ -5,16 +5,10 @@ import type { Project } from '../api/types'
 import { useAuth } from '../auth'
 import { Breadcrumb } from '../components/Breadcrumb'
 import { StatusDot } from '../components/StatusDot'
-import { projectStatus } from '../components/status'
+import { activityStatus, RUN_ACTIVITY_LEGEND } from '../components/status'
+import { StatusLegend } from '../components/StatusLegend'
+import { ago } from '../format'
 import { roleLabel } from '../roles'
-
-function ago(iso: string): string {
-  const secs = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 1000))
-  if (secs < 60) return 'just now'
-  if (secs < 3600) return `${Math.round(secs / 60)}m ago`
-  if (secs < 86400) return `${Math.round(secs / 3600)}h ago`
-  return `${Math.round(secs / 86400)}d ago`
-}
 
 function plural(n: number, word: string) {
   return <><strong>{n}</strong> {word}{n === 1 ? '' : 's'}</>
@@ -22,7 +16,7 @@ function plural(n: number, word: string) {
 
 function ProjectCard({ project }: { project: Project }) {
   const a = project.activity
-  const status = projectStatus(a)
+  const status = activityStatus(a)
   return (
     <Link to={`/projects/${project.id}`} className="card link-card">
       <div className="card-head">
@@ -95,9 +89,12 @@ export function ProjectsPage() {
       ) : projects.length === 0 ? (
         <div className="card"><div className="center-note">No projects yet.</div></div>
       ) : (
-        <div className="card-grid">
-          {projects.map((p) => <ProjectCard key={p.id} project={p} />)}
-        </div>
+        <>
+          <StatusLegend items={RUN_ACTIVITY_LEGEND} />
+          <div className="card-grid">
+            {projects.map((p) => <ProjectCard key={p.id} project={p} />)}
+          </div>
+        </>
       )}
     </div>
     </>

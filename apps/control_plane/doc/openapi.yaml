@@ -1006,6 +1006,38 @@ components:
               state: { type: string, enum: [draft, accepted] }
               schema_version: { type: string }
               content_sha256: { type: string }
+              created_at: { type: string, format: date-time }
+              instruments: { type: array, items: { type: string }, description: Instrument kinds in the manifest }
+              measurement_window_s: { type: [number, 'null'] }
+              activity:
+                type: object
+                description: >
+                  Outcome counts use each run's latest result. Energy statistics use valid results only;
+                  partial and failed results are excluded. There is no plan-wide mean, because manifests may
+                  measure different things.
+                properties:
+                  runs: { type: integer }
+                  active_runs: { type: integer }
+                  finished_runs: { type: integer }
+                  failed_runs: { type: integer }
+                  last_run_state: { type: [string, 'null'] }
+                  last_run_at: { type: [string, 'null'], format: date-time }
+                  outcomes:
+                    type: object
+                    properties: { valid: { type: integer }, partial: { type: integer }, failed: { type: integer } }
+                  valid_n: { type: integer }
+                  mean_energy_j: { type: [number, 'null'] }
+                  sd_energy_j: { type: [number, 'null'], description: Sample standard deviation; needs two valid results }
+        activity:
+          type: object
+          description: On the list and on show. Drives the plan card's status dot.
+          properties:
+            manifests: { type: integer }
+            accepted_manifests: { type: integer }
+            runs: { type: integer }
+            active_runs: { type: integer, description: Runs pending or active }
+            last_run_state: { type: [string, 'null'] }
+            last_run_at: { type: [string, 'null'], format: date-time }
     Manifest:
       type: object
       properties:

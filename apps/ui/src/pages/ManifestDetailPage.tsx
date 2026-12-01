@@ -98,7 +98,7 @@ export function ManifestDetailPage() {
     <Breadcrumb trail={[
       { label: 'Projects', to: '/projects' },
       { label: projectName ?? 'Project', to: `/projects/${projectId}` },
-      { label: plan?.title ?? 'Plan', to: plan ? `/projects/${projectId}?plan=${plan.id}` : `/projects/${projectId}` },
+      { label: plan?.title ?? 'Plan', to: plan ? `/projects/${projectId}/plans/${plan.id}` : `/projects/${projectId}` },
       { label: title },
     ]} />
     <div className="page">
