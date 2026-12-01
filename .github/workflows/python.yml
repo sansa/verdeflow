@@ -1,0 +1,51 @@
+name: Python collector, analysis, orchestrator, and schemas
+
+on:
+  pull_request:
+    paths:
+      - "apps/analysis/**"
+      - "apps/collector/**"
+      - "apps/orchestrator/**"
+      - "schemas/**"
+      - ".github/workflows/python.yml"
+  push:
+    branches: [main]
+    paths:
+      - "apps/analysis/**"
+      - "apps/collector/**"
+      - "apps/orchestrator/**"
+      - "schemas/**"
+      - ".github/workflows/python.yml"
+
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install packages (editable, with test extras)
+        run: >
+          python -m pip install
+          -e 'apps/analysis[test]'
+          -e 'apps/collector[test]'
+          -e 'apps/orchestrator[test]'
+      - name: Analysis tests
+        working-directory: apps/analysis
+        run: python -m pytest -q
+      - name: Collector tests (meter adapter contract and conformance fixtures)
+        working-directory: apps/collector
+        run: python -m pytest -q
+      - name: Orchestrator tests
+        working-directory: apps/orchestrator
+        run: python -m pytest -q
+      - name: Schema contract (two-layer manifest validation)
+        run: python schemas/v0.1/validate_contract.py
+      - name: Schema examples (protocol traces)
+        run: python schemas/v0.1/validate_examples.py
+      - name: INA260 fixtures are up to date
+        working-directory: apps/collector
+        run: |
+          python conformance/ina260/make_fixtures.py
+          git diff --exit-code conformance/ina260

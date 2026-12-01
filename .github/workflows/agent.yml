@@ -1,0 +1,27 @@
+name: Rust agent
+
+on:
+  pull_request:
+    paths:
+      - "apps/agent/**"
+      - ".github/workflows/agent.yml"
+  push:
+    branches: [main]
+    paths:
+      - "apps/agent/**"
+      - ".github/workflows/agent.yml"
+
+jobs:
+  agent:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/agent
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets -- -D warnings
+      - run: cargo test

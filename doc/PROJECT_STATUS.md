@@ -400,9 +400,22 @@ The code is ready for the hardware; the qualification run on the Pi is still to 
 
 Checks: collector `pytest` 81 (20 new: transport with a fake SMBus and clock, the measure command, qualification), Rails 176 (4 new: ManifestSpec, registry connection), RuboCop and Packwerk clean; UI tsc, vitest 22, and build pass. **Remaining for #34 (needs hardware):** run the procedure on the Pi with a reference instrument, then record the calibration in the registry.
 
+## CI for every suite (issue #99) — on `chore/99-mb-ci-test-suites`
+
+`rails.yml` was the only workflow, and it triggers only on control-plane paths. PRs touching only the agent, collector, analysis, orchestrator, schemas, or UI therefore ran **no** checks; #97 and parts of #98 were verified only locally. New workflows, each triggered on its own paths and on pushes to `main`:
+
+- **`agent.yml`:** `cargo fmt --check`, `cargo clippy --all-targets -D warnings`, and `cargo test` (25).
+- **`python.yml`:** editable installs of analysis, collector, and orchestrator with their `[test]` extras, then:
+  - `pytest` for each (20 / 81 / 10);
+  - `validate_contract.py` and `validate_examples.py`;
+  - a check that `conformance/ina260/make_fixtures.py` reproduces the committed fixtures, so a fixture can't silently drift from its generator.
+- **`ui.yml`:** Node 24, then `npm ci`, `tsc --noEmit`, `vitest`, `build`, and `lint`.
+
+Checks: the Python job was reproduced locally in a fresh virtualenv (all green), and the agent and UI steps were run locally.
+
 ## Next work
 
-1. The external power meter epic #86: finish #34 by running `doc/protocol/INA260_QUALIFICATION.md` on the Pi with a reference instrument (the code is in); then #13/#36 cross-host coordination and #14, the first Pi DC measurement. It also carries the project `lab_operator` actions (`Access::Policy#operate_lab?`) moved from #91. Follow-ups: release a run's reservation on agent `complete`/`fail`; the generator participant over the same `/api/agent/...` surface; run the Rust and Python suites in CI; mTLS enrollment (#35) to bind machine identity to a certificate; an S3/MinIO evidence backend and Parquet samples (#10).
+1. The external power meter epic #86: finish #34 by running `doc/protocol/INA260_QUALIFICATION.md` on the Pi with a reference instrument (the code is in); then #13/#36 cross-host coordination and #14, the first Pi DC measurement. It also carries the project `lab_operator` actions (`Access::Policy#operate_lab?`) moved from #91. Follow-ups: release a run's reservation on agent `complete`/`fail` (#100); the generator participant over the same `/api/agent/...` surface; mTLS enrollment (#35) to bind machine identity to a certificate; an S3/MinIO evidence backend and Parquet samples (#10).
 2. Reconcile `Experiments::Manifest` JSONB validation with `manifest.schema.json` (full two-layer validation on submission, incl. the `canonicalization` casing: model column `RFC8785` vs document field `rfc8785`).
 3. Remaining: Rust load generator (#26), CLI (#31/#32), React UI (#17/#39–41), machine enrollment + mTLS (#35), and the physical-lab path (#33–38, hardware-gated).
 
