@@ -14,9 +14,14 @@ class Api::RunsController < Api::BaseController
     render json: { run: run_json(run, detailed: true) }
   end
 
+  LEASE_TTL = 1.hour
+
   # Starts a research repetition of an accepted manifest and its first attempt,
-  # returning stable run and attempt identifiers. Idempotent when a
-  # repetition_index is supplied: the same index returns the existing run.
+  # returning stable run and attempt identifiers. When the manifest declares
+  # measurement instruments, their channels are reserved atomically and a lease
+  # is acquired before the run exists; an uncommissioned or already-held channel
+  # fails the start and creates no run. Idempotent when a repetition_index is
+  # supplied: the same index returns the existing run without re-reserving.
   def create
     return unless authorize_project!("experiments:write")
 
@@ -27,16 +32,27 @@ class Api::RunsController < Api::BaseController
 
     requested_index = params[:repetition_index].presence&.to_i
     created = false
-    run, attempt = manifest.with_lock do
-      existing = manifest.runs.find_by(repetition_index: requested_index) if requested_index
-      if existing
-        [ existing, existing.attempts.order(:sequence).last ]
-      else
-        created = true
-        index = requested_index || manifest.runs.maximum(:repetition_index).to_i + 1
-        new_run = manifest.start_repetition!(index: index)
-        [ new_run, new_run.start_attempt! ]
+    run = attempt = nil
+    begin
+      manifest.with_lock do
+        existing = manifest.runs.find_by(repetition_index: requested_index) if requested_index
+        if existing
+          run = existing
+          attempt = existing.attempts.order(:sequence).last
+        else
+          created = true
+          index = requested_index || manifest.runs.maximum(:repetition_index).to_i + 1
+          run = manifest.start_repetition!(index: index)
+          attempt = run.start_attempt!
+          reserve_resources!(manifest, run)
+        end
       end
+    rescue Resources::Reservation::ResourceUnavailable => error
+      return render json: { error: "resource_unavailable", resource: error.resource_ref, detail: error.message },
+        status: :unprocessable_entity
+    rescue Resources::Reservation::Conflict => error
+      return render json: { error: "resource_conflict", resource: error.resource_ref, detail: error.message },
+        status: :conflict
     end
 
     if created
@@ -54,12 +70,37 @@ class Api::RunsController < Api::BaseController
     return render json: { error: "invalid_state" }, status: :unprocessable_entity unless params[:state] == "cancelled"
 
     run.transition_to!(:cancelled)
+    release_reservation!(run)
     AuditEvent.record!(actor: Current.user, project: current_project, action: "run:cancel",
       outcome: "allowed", resource: run, ip_address: request.remote_ip)
     render json: { run: run_json(run) }
   end
 
   private
+    # Reserves the manifest's declared instrument channels for this run and leases
+    # them. Resources::Reservation refuses uncommissioned or already-held
+    # channels, which rolls back the enclosing transaction (and the new run).
+    def reserve_resources!(manifest, run)
+      refs = manifest_instrument_refs(manifest)
+      return if refs.empty?
+
+      reservation = Resources::Reservation.reserve!(resource_refs: refs, held_by: held_by(run), project: current_project)
+      reservation.acquire_lease!(ttl: LEASE_TTL)
+    end
+
+    def release_reservation!(run)
+      Resources::Reservation.where(held_by: held_by(run), state: "active").find_each(&:release!)
+    end
+
+    def manifest_instrument_refs(manifest)
+      content = manifest.content || {}
+      Array(content.dig("measurement", "instruments")).filter_map { |instrument| instrument["resource_id"] }.uniq
+    end
+
+    def held_by(run)
+      "run:#{run.public_id}"
+    end
+
     # Nested under resources :manifests (param: :manifest_id), so Rails exposes the
     # parent id as params[:manifest_manifest_id] in these run routes.
     def nested_manifest_id
