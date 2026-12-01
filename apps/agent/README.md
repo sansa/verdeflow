@@ -35,10 +35,21 @@ decision: `2xx` authorized (`authorized()`), `409` fenced by a newer lease
 the crate stays dependency-free and builds offline; TLS/mTLS (#35), retries, and
 connection reuse are future work.
 
+## Live loop
+
+`run_attempt` drives one attempt against a running control plane: report `start`,
+run the bounded workload, report `complete` (or `fail`) — each over the transport
+to the grant-authorized endpoint (#67). The control plane is the state authority:
+a refusal (fenced, forbidden, …) at any step yields a non-success outcome and no
+`complete` is claimed. The `vf-agent` binary runs it when given
+`--attempt <id> --grant <secret> [--host --port --machine]`; otherwise it runs
+the in-process demo. `scripts/live_e2e.sh` drives a real agent against a running
+server and asserts the attempt reaches `succeeded`.
+
 ## Build, test, run
 
 ```sh
-cargo test       # 11 tests (8 agent lifecycle + 3 transport)
+cargo test       # 15 tests (8 lifecycle + 4 loop + 3 transport)
 cargo fmt --check
 cargo clippy -- -D warnings
 cargo run --bin vf-agent   # drives one simulated attempt and prints the report

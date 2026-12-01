@@ -121,9 +121,17 @@ The agent crate gained `ControlPlaneClient` (`apps/agent/src/transport.rs`): a m
 
 Checks (2026-12-01): from `apps/agent`, `cargo test` — 11 passed (8 agent lifecycle + 3 transport); `cargo fmt --check` and `cargo clippy -- -D warnings` clean. The transport tests exercise a real HTTP round-trip against an in-process `std::net::TcpListener` mock (request shape + 200/409 handling), with no external server. The agent can now call the #67 endpoint; a full live-server agent loop (enroll → accept → report each event) is the remaining integration.
 
+## Live agent loop (issue #71)
+
+`run_attempt` (`apps/agent/src/runner.rs`) drives one attempt against a running control plane: report `start`, run the bounded workload, report `complete` (or `fail`), each over the HTTP transport (#69) to the grant-authorized endpoint (#67). The control plane is the state authority — a refusal (fenced/forbidden) at any step yields `Refused { operation, status }` and no success is claimed. The `vf-agent` binary runs the live loop with `--attempt <id> --grant <secret> [--host --port --machine]`, else the in-process demo.
+
+**Verified live end to end** (Dec 2026) against a booted Rails control plane on `127.0.0.1:3000`: a real `vf-agent` process reported start + complete and the attempt advanced to `succeeded` (agent exit 0). The security guarantee was also proven live — with the grant's lease fenced by a newer lease, `vf-agent` was refused at start (`HTTP 409`), exited non-zero, and the attempt stayed `pending`. `apps/agent/scripts/live_e2e.sh` reproduces the happy path.
+
+Checks (2026-12-01): from `apps/agent`, `cargo test` — 15 passed (8 lifecycle + 4 loop + 3 transport); `cargo fmt --check` and `cargo clippy -- -D warnings` clean. The loop tests script a multi-connection `std::net::TcpListener` mock (happy path, refused-at-start, fenced-at-complete, failed-workload). Crate remains dependency-free.
+
 ## Next work
 
-1. A live agent loop: drive the Rust agent against a running control plane (start a run → fetch a grant → the agent reports start/progress/complete over `ControlPlaneClient`), end to end across the HTTP boundary. Then the same transport for the collector/generator participants.
+1. Extend the live loop to the collector and generator participants over the same `/api/agent/...` surface, and persist an agent event trail. Then mTLS enrollment (#35) to bind machine identity to a certificate.
 2. Reconcile `Experiments::Manifest` JSONB validation with `manifest.schema.json` (full two-layer validation on submission, incl. the `canonicalization` casing: model column `RFC8785` vs document field `rfc8785`).
 3. Remaining: Rust load generator (#26), CLI (#31/#32), React UI (#17/#39–41), machine enrollment + mTLS (#35), and the physical-lab path (#33–38, hardware-gated).
 

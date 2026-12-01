@@ -4,9 +4,11 @@
 pub mod agent;
 pub mod grant;
 pub mod host;
+pub mod runner;
 pub mod transport;
 
 pub use agent::{AgentError, Assignment, AttemptState, RunReport, TargetAgent, WorkloadConfig};
 pub use grant::Grant;
 pub use host::HostFacts;
+pub use runner::{run_attempt, AttemptAssignment, LoopOutcome};
 pub use transport::{ControlPlaneClient, HttpResponse};
