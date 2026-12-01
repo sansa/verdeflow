@@ -12,6 +12,9 @@ dependencies = []
 
 [project.optional-dependencies]
 test = ["pytest>=7", "jsonschema>=4.18"]
+# The utilization/TDP estimator samples live process CPU; RAPL and simulated
+# sources need no extra dependencies.
+estimators = ["psutil>=5.9"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

@@ -31,6 +31,15 @@
           "format": "date-time",
           "description": "Absolute UTC time of the stream origin. Sample t offsets are measured from here on the declared clock."
         },
+        "counter": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Reset/wrap handling for an energy_counter observable; analysis uses it for bounded deltas.",
+          "properties": {
+            "wrap_modulus": { "type": ["number", "null"], "exclusiveMinimum": 0 },
+            "reset_tolerance": { "type": "number", "minimum": 0 }
+          }
+        },
         "source": {
           "type": "object",
           "description": "Instrument and adapter provenance for this stream.",

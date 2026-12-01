@@ -39,6 +39,31 @@ bundle = run_collection(CollectorConfig(sample_rate_hz=1.0, duration_s=10.0, pow
 bundle["canonical_samples"]  # feed to the energy analysis worker (apps/analysis)
 ```
 
+## Software-estimator sources
+
+Beyond the simulated collector, `sources.py` provides pluggable **software
+estimators** (all tagged `measurement_class: software_estimated`, so they are
+never mistaken for physical measurements):
+
+- **`RaplSource`** — reads the Intel RAPL energy counter
+  (`/sys/class/powercap/intel-rapl:*/energy_uj`) as an `energy_counter`
+  (Linux/Intel; the reader is injectable, so it is fixture-tested here and runs
+  unchanged on a RAPL host).
+- **`UtilizationTdpSource`** — estimates power from live process CPU utilization
+  (psutil) and a declared package TDP: `power = cores_used x (tdp / cores)`. Runs
+  on any host; this is what `scripts/estimate_demo.py` measures.
+
+Each source separates **acquisition** (live reads) from **normalization** (raw ->
+canonical rows), and `bundle()` assembles a finalize-style bundle whose
+`canonical_samples` validate against `canonical_sample.schema.json` and feed the
+analysis worker. CodeCarbon fits the same `Source` shape and is a future adapter.
+
+```sh
+pip install -e "apps/collector[estimators]" -e apps/analysis   # psutil for live estimation
+PYTHONPATH=apps/collector/src:apps/analysis/src python apps/collector/scripts/estimate_demo.py
+# -> outcome=partial class=software_estimated gross_energy_j=3.17...
+```
+
 ## Development
 
 ```sh
