@@ -29,6 +29,7 @@ use std::sync::{Condvar, Mutex};
 use std::time::{Duration, Instant};
 
 use crate::clock::now_utc;
+use crate::load::{run_http_load, HttpLoad};
 use crate::measure::Measurer;
 use crate::transport::{ControlPlaneClient, EventMeta, HttpResponse};
 use crate::WorkloadConfig;
@@ -96,11 +97,13 @@ impl LoopOutcome {
     }
 }
 
-/// The load generator's phase: how long load is applied. The load itself is
-/// simulated until the Rust load generator (#26) drives real requests.
+/// The load generator's phase: how long load is applied, and the HTTP load to
+/// send (#26). Without `http` the phase is only timed (an idle baseline: the
+/// target runs, nothing loads it).
 #[derive(Clone, Debug)]
 pub struct LoadConfig {
     pub duration: Duration,
+    pub http: Option<HttpLoad>,
 }
 
 /// Refusals that mean "not yet": another participant has not acknowledged, the
@@ -137,10 +140,20 @@ impl<'a> Session<'a> {
     }
 
     fn report(&self, operation: &str) -> std::io::Result<HttpResponse> {
+        self.report_detail(operation, None)
+    }
+
+    /// Reports `operation` with a JSON detail object recorded on the event.
+    fn report_detail(
+        &self,
+        operation: &str,
+        detail: Option<String>,
+    ) -> std::io::Result<HttpResponse> {
         let meta = EventMeta {
             source_utc: Some(now_utc()),
             rtt_s: self.last_rtt.get(),
             command_id: Some(format!("{}:{}", self.role, operation)),
+            detail,
         };
         let sent = Instant::now();
         let response = self.client.report_with(
@@ -207,6 +220,7 @@ impl<'a> Session<'a> {
                         source_utc: Some(now_utc()),
                         rtt_s: last_rtt,
                         command_id: Some(format!("{}:heartbeat:{}", role, sequence)),
+                        detail: None,
                     };
                     let sent = Instant::now();
                     let response = client.report_with(
@@ -349,7 +363,8 @@ pub fn run_measured_attempt(
 
 /// The load generator participant: acknowledge, start once the target is
 /// running, apply load for its duration (under heartbeats), then stop and
-/// complete. Its own start and stop define the measured window.
+/// complete, reporting the load summary with `complete`. Its own start and
+/// stop define the measured window, so the window is exactly the load period.
 pub fn run_load_attempt(
     client: &ControlPlaneClient,
     assignment: &AttemptAssignment,
@@ -365,12 +380,24 @@ pub fn run_load_attempt(
     if !start.authorized() {
         return Ok(Session::refused("start", &start));
     }
-    session.with_heartbeats(|| std::thread::sleep(load.duration));
+    let detail = session.with_heartbeats(|| match &load.http {
+        Some(http) => {
+            let stats = run_http_load(http, load.duration);
+            Some(stats.to_json(http))
+        }
+        None => {
+            std::thread::sleep(load.duration);
+            Some(format!(
+                "{{\"kind\":\"idle\",\"duration_s\":{:.3}}}",
+                load.duration.as_secs_f64()
+            ))
+        }
+    });
     let stop = session.report("stop")?;
     if !stop.authorized() {
         return Ok(Session::refused("stop", &stop));
     }
-    let complete = session.report("complete")?;
+    let complete = session.report_detail("complete", detail)?;
     if !complete.authorized() {
         return Ok(Session::refused("complete", &complete));
     }

@@ -1,15 +1,17 @@
 //! vf-agent. With `--attempt` and `--grant`, it runs the live loop against a
 //! control plane — the simulated target workload, or with `--measure` a real
 //! collector measurement on this host (#85), or with `--load-seconds` the load
-//! generator's (simulated) load phase; otherwise it runs an in-process demo of
-//! the lifecycle. `--heartbeat-interval S` sets the heartbeat interval during
+//! generator's load phase: with `--load-url http://host:port/base` it sends
+//! real GET requests (`--load-paths a,b`, `--load-concurrency N`), without it
+//! the phase is only timed (an idle baseline). Otherwise it runs an in-process
+//! demo of the lifecycle. `--heartbeat-interval S` sets the heartbeat interval during
 //! long phases (default 5 s; 0 disables).
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use verdeflow_agent::{
     run_attempt, run_load_attempt, run_measured_attempt, AttemptAssignment, CommandMeasurer,
-    ControlPlaneClient, Grant, LoadConfig, LoopOutcome, TargetAgent, WorkloadConfig,
+    ControlPlaneClient, Grant, HttpLoad, LoadConfig, LoopOutcome, TargetAgent, WorkloadConfig,
 };
 
 fn now_s() -> u64 {
@@ -52,11 +54,35 @@ fn run_live(args: &[String], attempt_id: String, grant_secret: String) {
     }
     let load_seconds = arg(args, "--load-seconds").and_then(|s| s.parse::<f64>().ok());
     let outcome = if let Some(seconds) = load_seconds {
+        let http = match arg(args, "--load-url") {
+            Some(url) => {
+                let paths: Vec<String> = arg(args, "--load-paths")
+                    .map(|p| {
+                        p.split(',')
+                            .map(|s| s.trim().to_string())
+                            .filter(|s| !s.is_empty())
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                let concurrency = arg(args, "--load-concurrency")
+                    .and_then(|c| c.parse().ok())
+                    .unwrap_or(4);
+                match HttpLoad::from_url(&url, &paths, concurrency) {
+                    Ok(load) => Some(load),
+                    Err(error) => {
+                        eprintln!("{error}");
+                        std::process::exit(2);
+                    }
+                }
+            }
+            None => None,
+        };
         run_load_attempt(
             &client,
             &assignment,
             &LoadConfig {
                 duration: std::time::Duration::from_secs_f64(seconds.max(0.0)),
+                http,
             },
         )
     } else if args.iter().any(|a| a == "--measure") {

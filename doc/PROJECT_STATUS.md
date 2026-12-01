@@ -564,6 +564,29 @@ Checks: Rails 225 (4 new in `manifest_drafts_test.rb`, 1 new result-summary test
 
 There are no new dependencies. Checks: UI tsc, vitest 36 (8 new in `controls.test.tsx`), build, and lint at baseline. Checked with headless Chrome in light and dark mode: the filter bar, the open date picker mid-range, the open outcome dropdown, a filtered table, and the Disable-user dialog (cancelled).
 
+## Real HTTP load in the load generator (issue #26, first slice) — on `feature/26-mb-http-load-generator`
+
+- **Agent** (`src/load.rs`):
+  - with `--load-url http://host:port/base` (`--load-paths`, `--load-concurrency`), the load generator's phase sends real GET requests: closed-loop workers, one HTTP/1.1 keep-alive connection each, responses read exactly (Content-Length or chunked);
+  - non-2xx responses and transport errors are counted, not fatal;
+  - its `complete` reports a summary as `detail`: requests, ok, errors, req/s, and latency p50/p95/p99/max;
+  - without `--load-url`, the phase is an idle baseline.
+- **Control plane:** events accept an optional `detail` object (at most 4 KB, otherwise 422), stored in the event payload. The coordination summary exposes the load generator's `load` and each event's `detail`.
+- **UI:** the run page's Coordination card shows "Load applied": requests, throughput, latency, and gross energy per request.
+
+**First external workload: Spring PetClinic REST** (fork `sansa/spring-petclinic-rest`, built from source as `petclinic-rest:local`, H2 profile, container capped at 2 CPUs / 1 GB; Dockerfile kept outside the repo).
+- **Setup:** plan "PetClinic REST: idle vs HTTP load (RAPL)": RAPL `package-0`, a 75 s collector window, and a 60 s load phase (8 workers over `/api/owners`, `/vets`, `/pettypes`, `/specialties`). Idle and loaded runs alternated, 3 of each, after a 30 s JVM warm-up; every run was a coordinated three-agent attempt on this host.
+- **Results:** all valid, 0 request errors.
+  - Idle: 110.4 J ± 19.5 per 60 s (1.84 W).
+  - Loaded: 371.9 J ± 81.3 (6.17 W), at 1224, 2113, and 2156 req/s; the first loaded run was still warming the JIT.
+  - **Net energy per request: 2.38 mJ** (2.37 / 2.18 / 2.59).
+- **Caveats:**
+  - RAPL measures the whole CPU package, including the load generator itself (same host) and background activity;
+  - n = 3 per condition;
+  - software-estimated, not a commissioned physical measurement.
+
+Checks: Rails 227 (2 new: load detail recorded and shown; oversize detail refused), RuboCop and Packwerk clean; cargo 35 (3 new in `load_test.rs`: keep-alive reuse with both framings, errors counted, URL parsing), fmt and clippy `-D warnings` clean; UI tsc, vitest 36, and build pass.
+
 ## Next work
 
 1. The external power meter epic #86: finish #34 by running `doc/protocol/INA260_QUALIFICATION.md` on the Pi with a reference instrument (the code is in); then #13/#36 cross-host coordination and #14, the first Pi DC measurement. It also carries the project `lab_operator` actions (`Access::Policy#operate_lab?`) moved from #91. Follow-ups: the generator participant over the same `/api/agent/...` surface; mTLS enrollment (#35) to bind machine identity to a certificate; an S3/MinIO evidence backend and Parquet samples (#10).

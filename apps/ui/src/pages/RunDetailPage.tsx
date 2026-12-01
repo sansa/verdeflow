@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { api } from '../api/client'
-import type { AgentEvent, Artifact, CoordinationSummary, Result, Run } from '../api/types'
+import type { AgentEvent, Artifact, CoordinationSummary, LoadSummary, Result, Run } from '../api/types'
 import { Breadcrumb } from '../components/Breadcrumb'
 import { StatusDot } from '../components/StatusDot'
 import { StatusPill } from '../components/StatusPill'
@@ -61,6 +61,37 @@ function RunStats({ run, results }: { run: Run; results: Result[] }) {
           <div className="val" style={{ fontSize: 13 }}>{latest.quality_flags.join(', ')}</div>
         </div>
       )}
+    </div>
+  )
+}
+
+/** What the load generator applied during the measured window. */
+function LoadCard({ load, energyJ }: { load: LoadSummary; energyJ: number | null | undefined }) {
+  if (load.kind === 'idle') {
+    return (
+      <p className="muted tiny" style={{ marginTop: 10, marginBottom: 0 }}>
+        Load: <strong>idle baseline</strong>: the target ran for {load.duration_s.toFixed(1)} s with no requests sent.
+      </p>
+    )
+  }
+  const errors = load.http_errors + load.transport_errors
+  const ms = (v: number | null) => (v === null ? '—' : `${v.toFixed(1)} ms`)
+  const perRequest = typeof energyJ === 'number' && load.requests > 0 ? (energyJ / load.requests) * 1000 : null
+  return (
+    <div style={{ marginTop: 12 }}>
+      <div className="section-title" style={{ marginBottom: 8 }}>
+        Load applied · <span className="muted tiny">{load.concurrency} workers → {load.target} ({load.paths.join(', ')})</span>
+      </div>
+      <div className="metric-grid">
+        <div className="metric"><div className="key">Requests</div><div className="val">{load.requests.toLocaleString()}</div>
+          <div className="sub">{load.ok.toLocaleString()} ok{errors > 0 ? ` · ${errors} errors` : ''}</div></div>
+        <div className="metric"><div className="key">Throughput</div><div className="val">{load.rps.toFixed(0)}</div><div className="sub">requests / s</div></div>
+        <div className="metric"><div className="key">Latency p50</div><div className="val">{ms(load.latency_ms.p50)}</div>
+          <div className="sub">p95 {ms(load.latency_ms.p95)} · p99 {ms(load.latency_ms.p99)}</div></div>
+        <div className="metric" title="Gross energy over the window divided by the requests sent; it includes the idle baseline.">
+          <div className="key">Energy / request</div><div className="val">{perRequest === null ? '—' : `${perRequest.toFixed(2)} mJ`}</div>
+          <div className="sub">gross, incl. idle</div></div>
+      </div>
     </div>
   )
 }
@@ -260,6 +291,7 @@ export function RunDetailPage() {
                 : <strong>incomplete</strong>}
             </p>
           )}
+          {c.load && <LoadCard load={c.load} energyJ={results.at(-1)?.gross_energy_j} />}
         </div>
       ))}
 

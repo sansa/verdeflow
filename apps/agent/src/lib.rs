@@ -6,6 +6,7 @@ pub mod agent;
 pub mod clock;
 pub mod grant;
 pub mod host;
+pub mod load;
 pub mod measure;
 pub mod runner;
 pub mod transport;
@@ -13,6 +14,7 @@ pub mod transport;
 pub use agent::{AgentError, Assignment, AttemptState, RunReport, TargetAgent, WorkloadConfig};
 pub use grant::Grant;
 pub use host::HostFacts;
+pub use load::{run_http_load, HttpLoad, LoadStats};
 pub use measure::{CommandMeasurer, Measurer};
 pub use runner::{
     run_attempt, run_load_attempt, run_measured_attempt, AttemptAssignment, LoadConfig,
