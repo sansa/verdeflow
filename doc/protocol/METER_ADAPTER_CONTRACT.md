@@ -178,12 +178,18 @@ The INA260 has no clock, so timestamps come from the Pi's monotonic clock, taken
   - Use short, adequately rated wiring.
 - **No unverified wiring** is used for measurements (#12 out of scope), and there are no automated voltage settings.
 
-## 10. Left for #34 (qualification on hardware)
+## 10. Live transport and qualification (#34)
 
-- **Live transport:** an `smbus2` transport implementing `Transport` (`read_identity`, `configure`, `begin`, `read_sample`, `close`) that maps I2C errors onto `TransportTimeout` / `TransportDisconnected`.
-- **Reference check:** compare timestamps, units, and sample coverage against a reference (a bench meter or known load) under a documented procedure, and record the calibration.
-- **Disconnect and reattach:** produce an explicit failure, or a recovery record, on real hardware.
-- **Integration:** the measure command source (`source: "ina260"`), and the agent `--measure` path on the Pi.
+- **`SMBusTransport`** (`adapters/smbus_transport.py`, the `[ina260]` extra):
+  - byte-swaps the INA260's big-endian registers over SMBus words;
+  - verifies that the configuration took effect by reading it back (`DeviceMismatch` otherwise);
+  - waits one conversion period before `t0`, then paces reads to the schedule and times each one;
+  - maps kernel errors onto the contract: `ETIMEDOUT`/`EAGAIN`/`EBUSY` → `TransportTimeout`; remote I/O, no device, or I/O error → `TransportDisconnected`; a missing bus → disconnected; missing permission → `ConfigInvalid` ("join the i2c group").
+
+  It opens only the commissioned bus and talks only to the commissioned address.
+- **Measure command:** `source: "ina260"` runs a real acquisition. The device connection and calibration come from the commissioned instrument (`resources_instruments.connection` and `calibration`, which `ManifestSpec` merges into the spec); a manifest cannot supply them. The native recording is returned for sealing as `native_samples`. This gives the agent's `--measure` mode INA260 support on the Pi.
+- **Qualification:** follow the procedure in [`INA260_QUALIFICATION.md`](INA260_QUALIFICATION.md) with `scripts/ina260_bench.py`: `probe`, a `measure` reference check, timing, and a `disconnect-drill`, each writing a qualification record.
+- **Still needs the hardware:** running that procedure on the Pi (the reference comparison, timing, and the disconnect drill) and recording the calibration.
 
 ## Open decisions
 

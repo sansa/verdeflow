@@ -90,8 +90,15 @@ It exits 2 with a permission hint when `energy_uj` is not readable.
 Recorded INA260 fixtures live in `conformance/ina260/` (regenerate them with
 `python3 conformance/ina260/make_fixtures.py`); they cover a clean capture, a
 transient or persistent timeout, a disconnect, a gap, an overflow, a slow read,
-reverse current, a wrong device, and wrong units. The live I2C transport
-(`smbus2`) and on-hardware qualification are #34.
+reverse current, a wrong device, and wrong units.
+
+The live INA260 transport (`adapters/smbus_transport.py`) needs the `[ina260]`
+extra (`pip install -e 'apps/collector[ina260]'`, `smbus2`, MIT). The measure
+command accepts `source: "ina260"`, with the device connection taken from the
+commissioned instrument. Qualify a new INA260 on its Pi with
+`scripts/ina260_bench.py` (`probe`, `measure` against a reference,
+`disconnect-drill`) following
+[`doc/protocol/INA260_QUALIFICATION.md`](../../doc/protocol/INA260_QUALIFICATION.md).
 
 ## Development
 

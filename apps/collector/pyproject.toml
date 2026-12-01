@@ -18,6 +18,9 @@ estimators = ["psutil>=5.9"]
 # CodeCarbon is a heavy host-energy estimator, kept in its own extra so the base
 # install and the other estimators stay light.
 codecarbon = ["codecarbon>=2.4"]
+# The live INA260 transport (I2C via Linux i2c-dev) on the acquisition host, e.g.
+# a Raspberry Pi. smbus2 is MIT-licensed and pure Python.
+ina260 = ["smbus2>=0.4"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

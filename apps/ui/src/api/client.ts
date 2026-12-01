@@ -3,7 +3,7 @@
 // mutations, and include credentials so the cookie flows. No token is stored in
 // JS. A 401 means the session expired or is absent.
 import type {
-  AccountSession, AdminUser, AgentEvent, MailSettingsState, Artifact, Attempt, DeviceHost, Invitation, InvitationEmail, InvitationPreview, Manifest, Membership, Pagination, PersonalToken, Plan, Project, ProjectRole, Result, Run,
+  AccountSession, AdminUser, AgentEvent, MailSettingsState, Artifact, Attempt, DeviceHost, Invitation, InvitationEmail, InvitationPreview, InstrumentConnection, Manifest, Membership, Pagination, PersonalToken, Plan, Project, ProjectRole, Result, Run,
   RunSummary, SessionUser, TokenScope,
 } from './types'
 
@@ -170,8 +170,9 @@ export const api = {
   devices: () => request<{ hosts: DeviceHost[]; can_manage: boolean }>('GET', '/registry/devices'),
   createHost: (slug: string, role: string) =>
     request<unknown>('POST', '/registry/hosts', { slug, role }),
-  createInstrument: (hostResourceId: string, slug: string, model: string, serial?: string, driver?: string) =>
-    request<unknown>('POST', '/registry/instruments', { host_resource_id: hostResourceId, slug, model, serial, driver }),
+  createInstrument: (hostResourceId: string, slug: string, model: string, serial?: string, driver?: string,
+    connection?: InstrumentConnection) =>
+    request<unknown>('POST', '/registry/instruments', { host_resource_id: hostResourceId, slug, model, serial, driver, connection }),
   createChannel: (instrumentResourceId: string, slug: string, capability: unknown) =>
     request<unknown>('POST', '/registry/channels', { instrument_resource_id: instrumentResourceId, slug, capability }),
   transitionChannel: (resourceId: string, state: string) =>
