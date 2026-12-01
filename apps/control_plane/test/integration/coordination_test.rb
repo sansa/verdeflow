@@ -158,7 +158,8 @@ class CoordinationTest < ActionDispatch::IntegrationTest
     assert_in_delta(-0.5, clocks["collector"]["offset_s"], 1e-6)
     assert_in_delta 0.004, clocks["target"]["uncertainty_s"], 1e-9
     assert_equal({ "start_utc" => "2026-12-01T12:00:02.000000Z", "stop_utc" => "2026-12-01T12:00:07.000000Z",
-                   "duration_s" => 5.0, "uncertainty_s" => 0.004, "complete" => true }, summary["window"])
+                   "duration_s" => 5.0, "uncertainty_s" => 0.004, "defined_by" => "target", "complete" => true },
+                 summary["window"])
     assert summary["participants"].all? { |p| p["acknowledged"] && p["completed"] }
   end
 

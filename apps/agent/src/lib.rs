@@ -14,5 +14,8 @@ pub use agent::{AgentError, Assignment, AttemptState, RunReport, TargetAgent, Wo
 pub use grant::Grant;
 pub use host::HostFacts;
 pub use measure::{CommandMeasurer, Measurer};
-pub use runner::{run_attempt, run_measured_attempt, AttemptAssignment, LoopOutcome, ReadyWait};
+pub use runner::{
+    run_attempt, run_load_attempt, run_measured_attempt, AttemptAssignment, LoadConfig,
+    LoopOutcome, ReadyWait, DEFAULT_HEARTBEAT,
+};
 pub use transport::{ControlPlaneClient, EventMeta, HttpResponse};

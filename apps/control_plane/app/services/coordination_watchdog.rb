@@ -7,8 +7,13 @@
 #   revokes grants; the attempt fails with `lease_expired`.
 # - never started: a pending attempt older than the ready timeout fails with
 #   `participants_never_started`; nothing was acquiring, so the channel is freed.
+# - heartbeat missed: a participant that sends heartbeats (and has not yet
+#   completed) with no report for the heartbeat timeout fails the attempt with
+#   `heartbeat_missed`, naming only that participant. This catches silence in
+#   seconds rather than after the window plus grace.
 # - silent: a running attempt with no participant report for its measurement
-#   window plus the grace period fails with `participant_silent`.
+#   window plus the grace period fails with `participant_silent` (agents that
+#   do not send heartbeats).
 #
 # Cleanup is uncertain when a collector started acquiring but never finalized
 # (the device may still be acquiring or in an odd state): the reservation's
@@ -27,6 +32,7 @@ class CoordinationWatchdog
     @at = at
     @grace_s = Rails.configuration.x.watchdog_grace_s
     @ready_timeout_s = Rails.configuration.x.watchdog_ready_timeout_s
+    @heartbeat_timeout_s = Rails.configuration.x.watchdog_heartbeat_timeout_s
   end
 
   def run!
@@ -34,12 +40,14 @@ class CoordinationWatchdog
     lease_attempts = Resources::AttemptGrant.where(lease_id: recovered.map(&:id)).distinct.pluck(:attempt_ref)
     outcomes = []
     candidate_attempts.find_each do |attempt|
+      missed = nil
       reason =
         if lease_attempts.include?(attempt.public_id) then "lease_expired"
         elsif never_started?(attempt) then "participants_never_started"
+        elsif (missed = heartbeat_missed(attempt)).any? then "heartbeat_missed"
         elsif silent?(attempt) then "participant_silent"
         end
-      outcomes << recover!(attempt, reason) if reason
+      outcomes << recover!(attempt, reason, silent: reason == "heartbeat_missed" ? missed : nil) if reason
     end
     outcomes
   end
@@ -54,6 +62,18 @@ class CoordinationWatchdog
       attempt.state == "pending" && attempt.created_at < @at - @ready_timeout_s.seconds
     end
 
+    # Participants that have sent heartbeats, have not completed, and whose last
+    # report is older than the heartbeat timeout.
+    def heartbeat_missed(attempt)
+      return [] unless attempt.state == "running"
+
+      coordination = Coordination.new(attempt)
+      coordination.participants.keys.select do |role|
+        coordination.heartbeats(role).any? && !coordination.completed?(role) &&
+          coordination.last_report_at(role) < @at - @heartbeat_timeout_s.seconds
+      end
+    end
+
     def silent?(attempt)
       return false unless attempt.state == "running"
 
@@ -62,12 +82,12 @@ class CoordinationWatchdog
       last.nil? || last < @at - (window.to_f + @grace_s).seconds
     end
 
-    def recover!(attempt, reason)
+    def recover!(attempt, reason, silent: nil)
       attempt.with_lock do
         return nil unless ACTIVE_STATES.include?(attempt.state)
 
         coordination = Coordination.new(attempt)
-        silent = coordination.participants.keys.reject { |role| coordination.completed?(role) }
+        silent ||= coordination.participants.keys.reject { |role| coordination.completed?(role) }
         uncertain = reason == "lease_expired" ||
           coordination.participants.key?("collector") && coordination.started?("collector") && !coordination.completed?("collector")
 

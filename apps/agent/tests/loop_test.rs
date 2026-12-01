@@ -3,7 +3,8 @@ use std::net::TcpListener;
 use std::thread::{self, JoinHandle};
 
 use verdeflow_agent::{
-    run_attempt, AttemptAssignment, ControlPlaneClient, LoopOutcome, WorkloadConfig,
+    run_attempt, run_load_attempt, AttemptAssignment, ControlPlaneClient, LoadConfig, LoopOutcome,
+    WorkloadConfig,
 };
 
 /// A mock control plane: serves one scripted (status, body) per connection, in
@@ -55,6 +56,7 @@ fn spawn_mock(responses: Vec<(&'static str, &'static str)>) -> (u16, JoinHandle<
 fn assignment() -> AttemptAssignment {
     let mut a = AttemptAssignment::new("attempt-0001", "reg:host/pi-01", "vfgrant_x");
     a.ready.poll = std::time::Duration::from_millis(1);
+    a.heartbeat = None; // scripted mocks expect exactly the lifecycle reports
     a
 }
 
@@ -179,5 +181,171 @@ fn a_failed_workload_reports_stop_then_fail() {
     assert_eq!(
         server.join().unwrap(),
         vec!["prepare", "start", "stop", "fail"]
+    );
+}
+
+/// A mock control plane that answers every request by operation, until it sees
+/// `until`; returns (operation, command_id) per request in arrival order.
+fn spawn_open_mock(
+    respond: fn(&str) -> (&'static str, &'static str),
+    until: &'static str,
+) -> (u16, JoinHandle<Vec<(String, String)>>) {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let handle = thread::spawn(move || {
+        let mut seen = Vec::new();
+        loop {
+            let (stream, _) = listener.accept().unwrap();
+            let mut reader = BufReader::new(stream.try_clone().unwrap());
+            let mut content_length = 0usize;
+            loop {
+                let mut line = String::new();
+                reader.read_line(&mut line).unwrap();
+                if line.to_ascii_lowercase().starts_with("content-length:") {
+                    content_length = line.split(':').nth(1).unwrap().trim().parse().unwrap();
+                }
+                if line == "\r\n" {
+                    break;
+                }
+            }
+            let mut raw = vec![0u8; content_length];
+            reader.read_exact(&mut raw).unwrap();
+            let body = String::from_utf8_lossy(&raw).to_string();
+            let field = |name: &str| {
+                body.split(&format!("\"{name}\":\""))
+                    .nth(1)
+                    .and_then(|s| s.split('"').next())
+                    .unwrap_or("")
+                    .to_string()
+            };
+            let operation = field("operation");
+            let (status, reply) = respond(&operation);
+            let mut stream = stream;
+            let response = format!(
+                "HTTP/1.1 {}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                status,
+                reply.len(),
+                reply
+            );
+            stream.write_all(response.as_bytes()).unwrap();
+            seen.push((operation.clone(), field("command_id")));
+            if operation == until {
+                return seen;
+            }
+        }
+    });
+    (port, handle)
+}
+
+#[test]
+fn heartbeats_are_sent_during_the_workload_each_with_its_own_command_id() {
+    let (port, server) = spawn_open_mock(|_| ("200 OK", "{}"), "complete");
+    let client = ControlPlaneClient::new("127.0.0.1", port);
+    let mut a = assignment();
+    a.heartbeat = Some(std::time::Duration::from_millis(20));
+    let mut w = workload(false);
+    w.busy_s = 0.15;
+
+    let outcome = run_attempt(&client, &a, &w).unwrap();
+
+    assert_eq!(outcome, LoopOutcome::Completed);
+    let seen = server.join().unwrap();
+    let beats: Vec<&String> = seen
+        .iter()
+        .filter(|(op, _)| op == "heartbeat")
+        .map(|(_, id)| id)
+        .collect();
+    assert!(beats.len() >= 3, "expected heartbeats, saw {seen:?}");
+    assert_eq!(beats[0], "target:heartbeat:1");
+    let mut unique = beats.clone();
+    unique.dedup();
+    assert_eq!(unique.len(), beats.len(), "command ids are unique");
+    // Heartbeats happen only between start and stop.
+    let lifecycle: Vec<&str> = seen
+        .iter()
+        .map(|(op, _)| op.as_str())
+        .filter(|op| *op != "heartbeat")
+        .collect();
+    assert_eq!(lifecycle, vec!["prepare", "start", "stop", "complete"]);
+    let start = seen.iter().position(|(op, _)| op == "start").unwrap();
+    let stop = seen.iter().position(|(op, _)| op == "stop").unwrap();
+    assert!(seen
+        .iter()
+        .enumerate()
+        .all(|(i, (op, _))| op != "heartbeat" || (i > start && i < stop)));
+}
+
+#[test]
+fn a_refused_heartbeat_stops_heartbeats_without_failing_the_phase() {
+    let (port, server) = spawn_open_mock(
+        |op| {
+            if op == "heartbeat" {
+                ("409 Conflict", "{\"error\":\"attempt_concluded\"}")
+            } else {
+                ("200 OK", "{}")
+            }
+        },
+        "complete",
+    );
+    let client = ControlPlaneClient::new("127.0.0.1", port);
+    let mut a = assignment();
+    a.heartbeat = Some(std::time::Duration::from_millis(10));
+    let mut w = workload(false);
+    w.busy_s = 0.1;
+
+    assert_eq!(
+        run_attempt(&client, &a, &w).unwrap(),
+        LoopOutcome::Completed
+    );
+    let beats = server
+        .join()
+        .unwrap()
+        .iter()
+        .filter(|(op, _)| op == "heartbeat")
+        .count();
+    assert_eq!(beats, 1, "the first refusal ends the heartbeats");
+}
+
+#[test]
+fn the_target_stop_waits_while_load_is_still_applied() {
+    let (port, server) = spawn_mock(vec![
+        ("200 OK", "{}"),
+        ("200 OK", "{}"),
+        ("409 Conflict", "{\"error\":\"load_still_applied\"}"),
+        ("409 Conflict", "{\"error\":\"load_still_applied\"}"),
+        ("200 OK", "{}"),
+        ("200 OK", "{}"),
+    ]);
+    let client = ControlPlaneClient::new("127.0.0.1", port);
+
+    let outcome = run_attempt(&client, &assignment(), &workload(false)).unwrap();
+
+    assert_eq!(outcome, LoopOutcome::Completed);
+    assert_eq!(
+        server.join().unwrap(),
+        vec!["prepare", "start", "stop", "stop", "stop", "complete"]
+    );
+}
+
+#[test]
+fn the_load_generator_starts_once_the_target_runs_then_stops_and_completes() {
+    let (port, server) = spawn_mock(vec![
+        ("200 OK", "{}"),
+        ("409 Conflict", "{\"error\":\"target_not_running\"}"),
+        ("200 OK", "{}"),
+        ("200 OK", "{}"),
+        ("200 OK", "{}"),
+    ]);
+    let client = ControlPlaneClient::new("127.0.0.1", port);
+    let load = LoadConfig {
+        duration: std::time::Duration::from_millis(20),
+    };
+
+    let outcome = run_load_attempt(&client, &assignment(), &load).unwrap();
+
+    assert_eq!(outcome, LoopOutcome::Completed);
+    assert_eq!(
+        server.join().unwrap(),
+        vec!["prepare", "start", "start", "stop", "complete"]
     );
 }

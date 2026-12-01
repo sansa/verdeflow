@@ -7,15 +7,25 @@
 //! - `prepare` acknowledges the attempt; `start` waits (retries) while the
 //!   control plane says other participants are not ready or the collector is not
 //!   yet acquiring;
-//! - the target's `start` and `stop` timestamps define the measured window.
+//! - the target's `start` and `stop` timestamps define the measured window, or,
+//!   with a load generator, the load generator's own `start` and `stop`: it
+//!   starts once the target is running, and the target's `stop` waits until the
+//!   load has ended;
+//! - during long phases a participant sends `heartbeat` reports from a background
+//!   thread (each with its own command id), so the control plane's watchdog
+//!   notices a silent participant in seconds; heartbeats stop at the first
+//!   refusal or transport error, and never decide the outcome.
 //!
 //! `run_attempt` is the target: prepare, start, run the bounded workload, stop,
 //! then complete (or fail). `run_measured_attempt` is the collector (#85):
 //! prepare, fetch the spec, start, collect, measure locally, upload (finalize).
+//! `run_load_attempt` is the load generator: prepare, start (once the target is
+//! running), apply load for its duration, stop, complete.
 //! The control plane is the state authority: a refusal (fenced, forbidden, …)
 //! at any step aborts the loop without claiming success.
 
 use std::cell::Cell;
+use std::sync::{Condvar, Mutex};
 use std::time::{Duration, Instant};
 
 use crate::clock::now_utc;
@@ -45,7 +55,13 @@ pub struct AttemptAssignment {
     pub machine_identity: String,
     pub grant_secret: String,
     pub ready: ReadyWait,
+    /// Interval between heartbeats during long phases; None disables them.
+    pub heartbeat: Option<Duration>,
 }
+
+/// Default heartbeat interval: well inside the control plane's default
+/// 30 s heartbeat timeout.
+pub const DEFAULT_HEARTBEAT: Duration = Duration::from_secs(5);
 
 impl AttemptAssignment {
     pub fn new(attempt_id: &str, machine_identity: &str, grant_secret: &str) -> Self {
@@ -54,6 +70,7 @@ impl AttemptAssignment {
             machine_identity: machine_identity.to_string(),
             grant_secret: grant_secret.to_string(),
             ready: ReadyWait::default(),
+            heartbeat: Some(DEFAULT_HEARTBEAT),
         }
     }
 }
@@ -79,9 +96,22 @@ impl LoopOutcome {
     }
 }
 
-/// Refusals that mean "not yet": another participant has not acknowledged, or
-/// the collector is not acquiring. Retried until the ReadyWait timeout.
-const NOT_READY: [&str; 2] = ["participants_not_ready", "collector_not_acquiring"];
+/// The load generator's phase: how long load is applied. The load itself is
+/// simulated until the Rust load generator (#26) drives real requests.
+#[derive(Clone, Debug)]
+pub struct LoadConfig {
+    pub duration: Duration,
+}
+
+/// Refusals that mean "not yet": another participant has not acknowledged, the
+/// collector is not acquiring, the target is not running (load generator start),
+/// or load is still applied (target stop). Retried until the ReadyWait timeout.
+const NOT_READY: [&str; 4] = [
+    "participants_not_ready",
+    "collector_not_acquiring",
+    "target_not_running",
+    "load_still_applied",
+];
 
 /// One participant's reporting session: stamps reports with its clock and the
 /// previous round-trip time.
@@ -139,6 +169,67 @@ impl<'a> Session<'a> {
         }
     }
 
+    /// Runs `phase` while a background thread sends heartbeats every
+    /// `assignment.heartbeat`. The thread stops when the phase ends, or at the
+    /// first refusal or transport error (e.g. the attempt concluded).
+    fn with_heartbeats<T>(&self, phase: impl FnOnce() -> T) -> T {
+        let Some(interval) = self.assignment.heartbeat else {
+            return phase();
+        };
+        let done = (Mutex::new(false), Condvar::new());
+        // The session itself is not Sync (its rtt cell); the thread borrows only these.
+        let (client, assignment, role) = (self.client, self.assignment, self.role);
+        std::thread::scope(|scope| {
+            scope.spawn(|| {
+                let mut sequence = 0u64;
+                let mut last_rtt: Option<f64> = None;
+                let (lock, signal) = &done;
+                loop {
+                    // Wait out the interval unless the phase has already ended
+                    // (checked first, so a notify sent before waiting is not
+                    // lost). The lock is released before reporting.
+                    {
+                        let mut finished = lock.lock().unwrap();
+                        let deadline = Instant::now() + interval;
+                        while !*finished {
+                            let left = deadline.saturating_duration_since(Instant::now());
+                            if left.is_zero() {
+                                break;
+                            }
+                            finished = signal.wait_timeout(finished, left).unwrap().0;
+                        }
+                        if *finished {
+                            return;
+                        }
+                    }
+                    sequence += 1;
+                    let meta = EventMeta {
+                        source_utc: Some(now_utc()),
+                        rtt_s: last_rtt,
+                        command_id: Some(format!("{}:heartbeat:{}", role, sequence)),
+                    };
+                    let sent = Instant::now();
+                    let response = client.report_with(
+                        &assignment.attempt_id,
+                        &assignment.machine_identity,
+                        "heartbeat",
+                        &assignment.grant_secret,
+                        &meta,
+                    );
+                    match response {
+                        Ok(r) if r.authorized() => last_rtt = Some(sent.elapsed().as_secs_f64()),
+                        _ => return,
+                    }
+                }
+            });
+            let result = phase();
+            let (lock, signal) = &done;
+            *lock.lock().unwrap() = true;
+            signal.notify_all();
+            result
+        })
+    }
+
     fn refused(operation: &str, response: &HttpResponse) -> LoopOutcome {
         LoopOutcome::Refused {
             operation: operation.to_string(),
@@ -165,21 +256,23 @@ pub fn run_attempt(
         return Ok(Session::refused("start", &start));
     }
 
-    // Bounded simulated workload, optionally kept busy for busy_s seconds.
-    let began = Instant::now();
-    let mut checksum: u64 = 0;
-    loop {
-        for i in 0..workload.iterations {
-            checksum = checksum.wrapping_add(i);
+    // The workload, and the wait for any load generator to finish, under heartbeats.
+    let (succeeded, stop) = session.with_heartbeats(|| {
+        // Bounded simulated workload, optionally kept busy for busy_s seconds.
+        let began = Instant::now();
+        let mut checksum: u64 = 0;
+        loop {
+            for i in 0..workload.iterations {
+                checksum = checksum.wrapping_add(i);
+            }
+            if began.elapsed().as_secs_f64() >= workload.busy_s {
+                break;
+            }
         }
-        if began.elapsed().as_secs_f64() >= workload.busy_s {
-            break;
-        }
-    }
-    std::hint::black_box(checksum);
-    let succeeded = !workload.fail;
-
-    let stop = session.report("stop")?;
+        std::hint::black_box(checksum);
+        (!workload.fail, session.report_when_ready("stop"))
+    });
+    let stop = stop?;
     if !stop.authorized() {
         return Ok(Session::refused("stop", &stop));
     }
@@ -229,7 +322,7 @@ pub fn run_measured_attempt(
         return Ok(Session::refused("collect", &collect));
     }
 
-    let measurement = match measurer.measure(&spec.body) {
+    let measurement = match session.with_heartbeats(|| measurer.measure(&spec.body)) {
         Ok(output) => output,
         Err(error) => {
             let fail = session.report("fail")?;
@@ -252,4 +345,34 @@ pub fn run_measured_attempt(
     Ok(LoopOutcome::Measured {
         response: upload.body,
     })
+}
+
+/// The load generator participant: acknowledge, start once the target is
+/// running, apply load for its duration (under heartbeats), then stop and
+/// complete. Its own start and stop define the measured window.
+pub fn run_load_attempt(
+    client: &ControlPlaneClient,
+    assignment: &AttemptAssignment,
+    load: &LoadConfig,
+) -> std::io::Result<LoopOutcome> {
+    let session = Session::new(client, assignment, "load_generator");
+
+    let prepare = session.report("prepare")?;
+    if !prepare.authorized() {
+        return Ok(Session::refused("prepare", &prepare));
+    }
+    let start = session.report_when_ready("start")?;
+    if !start.authorized() {
+        return Ok(Session::refused("start", &start));
+    }
+    session.with_heartbeats(|| std::thread::sleep(load.duration));
+    let stop = session.report("stop")?;
+    if !stop.authorized() {
+        return Ok(Session::refused("stop", &stop));
+    }
+    let complete = session.report("complete")?;
+    if !complete.authorized() {
+        return Ok(Session::refused("complete", &complete));
+    }
+    Ok(LoopOutcome::Completed)
 }

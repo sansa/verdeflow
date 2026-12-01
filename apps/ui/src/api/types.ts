@@ -99,13 +99,16 @@ export interface CoordinationParticipant {
   completed: boolean
   failed: boolean
   clock: CoordinationClock | null
+  heartbeats?: number // liveness reports during long phases (#36)
+  last_report_at?: string | null
 }
 
 export interface CoordinationSummary {
   attempt_id: string
   attempt_state: AttemptState
   participants: CoordinationParticipant[]
-  window: { start_utc: string | null; stop_utc: string | null; duration_s: number | null; uncertainty_s: number | null; complete: boolean } | null
+  window: { start_utc: string | null; stop_utc: string | null; duration_s: number | null; uncertainty_s: number | null; complete: boolean
+    defined_by?: 'target' | 'load_generator' } | null
   events: { role: string; operation: string; source_utc: string | null; received_at: string; rtt_s: number | null; command_id: string | null }[]
 }
 
