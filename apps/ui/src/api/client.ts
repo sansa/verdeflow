@@ -109,6 +109,11 @@ export const api = {
     request<{ manifest: Manifest }>('GET', `/projects/${pid}/manifests/${manifestId}`),
   acceptManifest: (pid: string, manifestId: number) =>
     request<{ manifest: Manifest }>('POST', `/projects/${pid}/manifests/${manifestId}/accept`),
+  // Drafts only: an accepted manifest is immutable.
+  updateManifest: (pid: string, manifestId: number, content: unknown) =>
+    request<{ manifest: Manifest }>('PATCH', `/projects/${pid}/manifests/${manifestId}`, { content }),
+  discardManifest: (pid: string, manifestId: number) =>
+    request<{ discarded: boolean }>('DELETE', `/projects/${pid}/manifests/${manifestId}`),
 
   // The manifest's raw-data ZIP. Fetched (not a plain link) so an error is
   // reported instead of saving an error body as the file.

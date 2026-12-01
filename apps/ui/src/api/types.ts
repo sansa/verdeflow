@@ -256,6 +256,9 @@ export interface Result {
   analysis_version: string
   content_sha256: string
   created_at: string
+  mean_power_w?: number | null // from the result document
+  window_duration_s?: number | null
+  quality_flags?: string[]
   document?: Record<string, unknown>
 }
 

@@ -535,6 +535,22 @@ Checks: Rails 218 (1 new project-activity test), RuboCop clean; UI tsc, vitest 2
 
 Checks: Rails 220 (2 new in `plan_activity_test.rb`), RuboCop clean; UI tsc, vitest 28 (1 new), build, and lint at baseline. Checked with headless Chrome screenshots of Projects, a project, a plan, and Devices against the dev data.
 
+## Run stat cards, runs on the plan page, and draft actions (UI) — on `feature/mb-run-stats-draft-actions`
+
+- **Run page stat cards:**
+  - the run's state, the latest result's outcome, gross energy, mean power, window and coverage, and attempts with wall time;
+  - quality flags, when present;
+  - the result card below is now a compact per-analysis record, rather than repeating the figures.
+  The results list returns `mean_power_w`, `window_duration_s`, and `quality_flags` from each result document.
+- **Runs are visible again:** the plan page lists every run across its manifests, newest first (run, repetition, manifest, state, outcome dot, energy, started), and each row opens the run. Manifest cards link "View runs →" to the manifest page.
+- **Draft actions:**
+  - a draft manifest can be **edited** in place (the plan page's editor switches to "Editing draft #n"; PATCH, which already existed) or **discarded** (new `DELETE /manifests/:id`, drafts only, plan owner, audited `manifest:discard`; an accepted manifest returns 422 `manifest_not_draft`);
+  - an accepted manifest, being immutable, offers **Duplicate as draft**;
+  - the same actions are on the manifest page, which links back with `?edit=` / `?duplicate=`.
+  There is no "reject" state: the plan owner both drafts and accepts, so a draft they don't want is discarded.
+
+Checks: Rails 225 (4 new in `manifest_drafts_test.rb`, 1 new result-summary test), RuboCop and Packwerk clean; UI tsc, vitest 28, and build pass; lint gains one warning of the existing data-loading-in-effect kind. Checked with headless Chrome: the plan page with runs and draft actions, Edit switching the editor to "Editing draft manifest #2", and the run page's stat cards.
+
 ## Next work
 
 1. The external power meter epic #86: finish #34 by running `doc/protocol/INA260_QUALIFICATION.md` on the Pi with a reference instrument (the code is in); then #13/#36 cross-host coordination and #14, the first Pi DC measurement. It also carries the project `lab_operator` actions (`Access::Policy#operate_lab?`) moved from #91. Follow-ups: the generator participant over the same `/api/agent/...` surface; mTLS enrollment (#35) to bind machine identity to a certificate; an S3/MinIO evidence backend and Parquet samples (#10).

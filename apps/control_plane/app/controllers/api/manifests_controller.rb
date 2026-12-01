@@ -97,6 +97,24 @@ class Api::ManifestsController < Api::BaseController
     render json: { manifest: manifest_json(manifest) }
   end
 
+  # Discards a draft manifest. Only drafts: an accepted manifest is immutable and
+  # is the reference for its runs (a draft can have no runs). Audited.
+  def destroy
+    return unless authorize_project!("experiments:write")
+
+    manifest = project_manifests.find(params[:manifest_id])
+    return unless authorize_plan_owner!(manifest.plan)
+    unless manifest.state == "draft"
+      return render json: { error: "manifest_not_draft", detail: "accepted manifests are immutable" },
+        status: :unprocessable_entity
+    end
+
+    manifest.destroy!
+    AuditEvent.record!(actor: Current.user, project: current_project, action: "manifest:discard",
+      outcome: "allowed", resource: manifest, ip_address: request.remote_ip)
+    render json: { discarded: true, manifest: { id: manifest.id, revision: manifest.revision } }
+  end
+
   private
     # Renders 422 invalid_manifest with [{path, message}] when the document fails
     # the schema contract (ManifestValidator); returns true if it refused.

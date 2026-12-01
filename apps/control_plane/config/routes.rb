@@ -19,7 +19,7 @@ Rails.application.routes.draw do
       resources :memberships, only: %i[index create update destroy]
       resources :invitations, only: %i[index create destroy]
       resources :plans, only: %i[index show create], param: :plan_id
-      resources :manifests, only: %i[index show create update], param: :manifest_id do
+      resources :manifests, only: %i[index show create update destroy], param: :manifest_id do
         post :accept, on: :member
         get :export, on: :member
         resources :runs, only: %i[index create], param: :run_id

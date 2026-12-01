@@ -63,6 +63,12 @@ class ResultIngestTest < ActionDispatch::IntegrationTest
     assert_equal "result_version_exists", body["error"]
   end
 
+  test "the results list carries the document's power, window, and quality flags" do
+    ingest(doc.merge("mean_power_w" => 20.0, "window" => { "duration_s" => 5.0 }, "quality_flags" => [ "clipped" ]))
+    get api_project_run_results_path(@project.public_id, @run.public_id), headers: { "Authorization" => "Bearer #{@read}" }
+    assert_equal [ 20.0, 5.0, [ "clipped" ] ], body["results"].sole.values_at("mean_power_w", "window_duration_s", "quality_flags")
+  end
+
   test "a new analysis version is accepted and listed alongside the prior one" do
     ingest(doc(version: "0.1.0"))
     ingest(doc(version: "0.2.0"))

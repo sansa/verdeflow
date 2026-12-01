@@ -53,7 +53,11 @@ class Api::ResultsController < Api::BaseController
         artifact_id: result.artifact&.public_id, measurement_outcome: result.measurement_outcome,
         measurement_class: result.measurement_class, observable: result.observable, boundary: result.boundary,
         gross_energy_j: result.gross_energy_j, coverage: result.coverage, analysis_method: result.analysis_method,
-        analysis_version: result.analysis_version, content_sha256: result.content_sha256, created_at: result.created_at
+        analysis_version: result.analysis_version, content_sha256: result.content_sha256, created_at: result.created_at,
+        # Summary fields from the result document, for the run page's stat cards.
+        mean_power_w: result.document&.dig("mean_power_w"),
+        window_duration_s: result.document&.dig("window", "duration_s"),
+        quality_flags: Array(result.document&.dig("quality_flags"))
       }
       json[:document] = result.document if document
       json
