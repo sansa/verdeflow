@@ -24,10 +24,21 @@ Dependency-free (std only), so it builds offline.
   fenced by a newer lease (a higher current fencing token), the grant expired, or
   the workload exited non-zero.
 
+## Transport
+
+`ControlPlaneClient` reports an attempt operation to the control plane's
+agent endpoint (`POST /api/agent/attempts/:id/events`, #67), presenting the
+agent's grant as `Authorization: Bearer <vfgrant_…>` with a JSON
+`{machine_identity, operation}` body. The response **status** carries the
+decision: `2xx` authorized (`authorized()`), `409` fenced by a newer lease
+(`fenced()`), `401/403/422` refused. It is a minimal std-only HTTP/1.1 client, so
+the crate stays dependency-free and builds offline; TLS/mTLS (#35), retries, and
+connection reuse are future work.
+
 ## Build, test, run
 
 ```sh
-cargo test       # 8 tests
+cargo test       # 11 tests (8 agent lifecycle + 3 transport)
 cargo fmt --check
 cargo clippy -- -D warnings
 cargo run --bin vf-agent   # drives one simulated attempt and prints the report
