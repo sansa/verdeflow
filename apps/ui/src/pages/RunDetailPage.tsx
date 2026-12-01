@@ -56,6 +56,7 @@ export function RunDetailPage() {
   const [artifacts, setArtifacts] = useState<Artifact[]>([])
   const [projectName, setProjectName] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [executing, setExecuting] = useState(false)
 
   useEffect(() => {
     api.project(projectId).then((r) => setProjectName(r.project.name)).catch(() => {})
@@ -89,6 +90,23 @@ export function RunDetailPage() {
     return () => { active = false; clearTimeout(timer) }
   }, [refresh])
 
+  const latestAttempt = run?.attempts?.[run.attempts.length - 1]
+  const canExecute = run?.state === 'active' && latestAttempt?.state === 'pending'
+  const inProgress = latestAttempt?.state === 'running'
+
+  const execute = useCallback(async () => {
+    setExecuting(true)
+    setError(null)
+    try {
+      await api.executeRun(projectId, runId)
+      await refresh()
+    } catch {
+      setError('Could not start the measurement.')
+    } finally {
+      setExecuting(false)
+    }
+  }, [projectId, runId, refresh])
+
   return (
     <>
     <Breadcrumb trail={[
@@ -99,7 +117,14 @@ export function RunDetailPage() {
     <div className="page">
       <div className="spread">
         <h1 className="page-title">Run {runId.slice(0, 8)}</h1>
-        {run && <StatusPill state={run.state} />}
+        <div className="row">
+          {(canExecute || inProgress) && (
+            <button className="btn primary" onClick={execute} disabled={!canExecute || executing}>
+              {executing || inProgress ? 'Measuring…' : 'Run now'}
+            </button>
+          )}
+          {run && <StatusPill state={run.state} />}
+        </div>
       </div>
       <p className="page-sub">Repetition #{run?.repetition_index ?? '…'}. Workload and measurement outcomes are reported separately.</p>
       {error && <div className="banner">{error}</div>}

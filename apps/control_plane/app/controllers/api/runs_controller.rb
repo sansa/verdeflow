@@ -14,6 +14,25 @@ class Api::RunsController < Api::BaseController
     render json: { run: run_json(run, detailed: true) }
   end
 
+  # Executes a software-estimator measurement for this run on the control-plane
+  # host (one-click local path): enqueues the background job that runs the
+  # measurement subprocess, seals the canonical samples, and ingests the result.
+  # Only valid while the run is active with a pending attempt.
+  def execute
+    return unless authorize_project!("experiments:write")
+
+    run = project_runs.find_by!(public_id: params[:run_id])
+    attempt = run.attempts.order(:sequence).last
+    unless run.state == "active" && attempt&.state == "pending"
+      return render json: { error: "run_not_executable" }, status: :unprocessable_entity
+    end
+
+    RunExecutionJob.perform_later(run.public_id)
+    AuditEvent.record!(actor: Current.user, project: current_project, action: "run:execute",
+      outcome: "allowed", resource: run, ip_address: request.remote_ip)
+    render json: { run: run_json(run, detailed: true), status: "queued" }, status: :accepted
+  end
+
   LEASE_TTL = 1.hour
   ROLE_OPERATIONS = {
     "target" => %w[prepare start progress stop complete fail],

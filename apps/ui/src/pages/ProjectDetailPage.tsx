@@ -5,12 +5,29 @@ import type { Plan, Project } from '../api/types'
 import { Breadcrumb } from '../components/Breadcrumb'
 import { StatusPill } from '../components/StatusPill'
 
-const STARTER_CONTENT = `{
-  "schema_version": "0.1.0",
-  "source": { "repo": "https://github.com/example/app", "commit": "REPLACE_WITH_COMMIT" },
-  "workload": { "kind": "http_load", "schema_version": "1.0.0", "config": { "target_url": "http://target:8000/", "concurrency": 8 } },
-  "measurement": { "instruments": [] }
-}`
+type EstimatorKey = 'simulated' | 'utilization_tdp' | 'rapl'
+
+// Only software estimators the measure CLI actually implements today. CodeCarbon
+// is a planned adapter; offering it here would silently fall back to simulated.
+const ESTIMATORS: { key: EstimatorKey; label: string; hint: string }[] = [
+  { key: 'utilization_tdp', label: 'CPU utilization × TDP', hint: 'Estimates power from process CPU load and a declared package TDP. Runs on any host.' },
+  { key: 'rapl', label: 'Intel RAPL counter', hint: 'Reads the Intel RAPL energy_uj counter. Linux on Intel only.' },
+  { key: 'simulated', label: 'Simulated', hint: 'Synthetic constant-power trace. For wiring and demos — not a real measurement.' },
+]
+
+function buildManifest(source: EstimatorKey, windowS: number, tdpW: number, workers: number): string {
+  const instrument: Record<string, unknown> =
+    source === 'utilization_tdp' ? { kind: 'utilization_tdp', config: { tdp_w: tdpW, workers } }
+    : source === 'rapl' ? { kind: 'rapl', config: { zone_path: '/sys/class/powercap/intel-rapl:0' } }
+    : { kind: 'simulated', config: { power_w: 12 } }
+  return JSON.stringify({
+    schema_version: '0.1.0',
+    method: { measurement_window_s: windowS },
+    measurement: { instruments: [instrument] },
+  }, null, 2)
+}
+
+const STARTER_CONTENT = buildManifest('utilization_tdp', 5, 28, 2)
 
 export function ProjectDetailPage() {
   const { projectId = '' } = useParams()
@@ -22,6 +39,14 @@ export function ProjectDetailPage() {
   const [newPlanTitle, setNewPlanTitle] = useState('')
   const [content, setContent] = useState(STARTER_CONTENT)
   const [busy, setBusy] = useState(false)
+  const [source, setSource] = useState<EstimatorKey>('utilization_tdp')
+  const [windowS, setWindowS] = useState(5)
+  const [tdpW, setTdpW] = useState(28)
+  const [workers, setWorkers] = useState(2)
+
+  const applyTemplate = useCallback(() => {
+    setContent(buildManifest(source, windowS, tdpW, workers))
+  }, [source, windowS, tdpW, workers])
 
   const reportError = useCallback((err: unknown, fallback: string) => {
     setError(err instanceof ApiError ? `${fallback} (${err.message})` : fallback)
@@ -137,6 +162,40 @@ export function ProjectDetailPage() {
               </tbody>
             </table>
           )}
+          <div className="card" style={{ background: 'var(--bg-secondary)', marginBottom: 12 }}>
+            <div className="section-title">Measurement method</div>
+            <div className="row" style={{ flexWrap: 'wrap', alignItems: 'flex-end', gap: 12 }}>
+              <div className="field" style={{ margin: 0 }}>
+                <label>Estimator</label>
+                <select className="input" value={source} onChange={(e) => setSource(e.target.value as EstimatorKey)} style={{ minWidth: 220 }}>
+                  {ESTIMATORS.map((e) => <option key={e.key} value={e.key}>{e.label}</option>)}
+                </select>
+              </div>
+              <div className="field" style={{ margin: 0 }}>
+                <label>Window (s)</label>
+                <input className="input" type="number" min={1} value={windowS}
+                  onChange={(e) => setWindowS(Number(e.target.value))} style={{ maxWidth: 100 }} />
+              </div>
+              {source === 'utilization_tdp' && (
+                <>
+                  <div className="field" style={{ margin: 0 }}>
+                    <label>Package TDP (W)</label>
+                    <input className="input" type="number" min={1} value={tdpW}
+                      onChange={(e) => setTdpW(Number(e.target.value))} style={{ maxWidth: 110 }} />
+                  </div>
+                  <div className="field" style={{ margin: 0 }}>
+                    <label>Load workers</label>
+                    <input className="input" type="number" min={0} value={workers}
+                      onChange={(e) => setWorkers(Number(e.target.value))} style={{ maxWidth: 110 }} />
+                  </div>
+                </>
+              )}
+              <button type="button" className="btn" onClick={applyTemplate}>Generate manifest</button>
+            </div>
+            <p className="muted tiny" style={{ marginTop: 8, marginBottom: 0 }}>
+              {ESTIMATORS.find((e) => e.key === source)?.hint}
+            </p>
+          </div>
           <form onSubmit={submitManifest} className="stack">
             <div className="field" style={{ margin: 0 }}>
               <label>New draft manifest (JSON, schema v0.1.0)</label>
