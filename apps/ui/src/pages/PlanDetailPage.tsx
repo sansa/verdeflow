@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { api, ApiError } from '../api/client'
-import type { Plan, PlanManifestSummary } from '../api/types'
+import type { Plan, PlanManifestSummary, RunSummary } from '../api/types'
 import { Breadcrumb } from '../components/Breadcrumb'
-import { activityStatus, RUN_ACTIVITY_LEGEND } from '../components/status'
+import { activityStatus, RUN_ACTIVITY_LEGEND, sentenceCase } from '../components/status'
 import { StatusDot } from '../components/StatusDot'
 import { StatusLegend } from '../components/StatusLegend'
 import { StatusPill } from '../components/StatusPill'
@@ -20,13 +20,21 @@ function Metric({ label, value, sub }: { label: string; value: string | number; 
   )
 }
 
-function ManifestCard({ projectId, manifest, canWrite, busy, onAccept, onStartRun }: {
+interface ManifestActions {
+  onAccept: () => void
+  onStartRun: () => void
+  onEdit: () => void
+  onDiscard: () => void
+  onDuplicate: () => void
+}
+
+function ManifestCard({ projectId, manifest, canWrite, busy, editing, actions }: {
   projectId: string
   manifest: PlanManifestSummary
   canWrite: boolean
   busy: boolean
-  onAccept: () => void
-  onStartRun: () => void
+  editing: boolean
+  actions: ManifestActions
 }) {
   const a = manifest.activity
   const status = activityStatus(a)
@@ -63,10 +71,26 @@ function ManifestCard({ projectId, manifest, canWrite, busy, onAccept, onStartRu
       )}
       <div className="card-foot spread">
         <span>{status.label}{a?.last_run_at && a.active_runs === 0 ? ` · ${ago(a.last_run_at)}` : ''}</span>
-        {canWrite && (manifest.state === 'draft'
-          ? <button className="btn sm" disabled={busy} onClick={onAccept}>Accept</button>
-          : <button className="btn sm primary" disabled={busy} onClick={onStartRun}>Start run</button>)}
+        <Link to={`/projects/${projectId}/manifests/${manifest.id}`}>{a && a.runs > 0 ? 'View runs →' : 'Open →'}</Link>
       </div>
+      {canWrite && (
+        <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+          {manifest.state === 'draft' ? (
+            <>
+              <button className="btn sm primary" disabled={busy} onClick={actions.onAccept}
+                title="Freeze this manifest so it can be run. Accepted manifests are immutable.">Accept</button>
+              <button className="btn sm" disabled={busy || editing} onClick={actions.onEdit}>{editing ? 'Editing…' : 'Edit'}</button>
+              <button className="btn sm" disabled={busy} onClick={actions.onDiscard} title="Delete this draft">Discard</button>
+            </>
+          ) : (
+            <>
+              <button className="btn sm primary" disabled={busy} onClick={actions.onStartRun}>Start run</button>
+              <button className="btn sm" disabled={busy} onClick={actions.onDuplicate}
+                title="Start a new draft from this manifest's content">Duplicate as draft</button>
+            </>
+          )}
+        </div>
+      )}
     </div>
   )
 }
@@ -74,6 +98,11 @@ function ManifestCard({ projectId, manifest, canWrite, busy, onAccept, onStartRu
 export function PlanDetailPage() {
   const { projectId = '', planId = '' } = useParams()
   const navigate = useNavigate()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const editorRef = useRef<HTMLDivElement>(null)
+  // The draft being edited in place, or null when the editor drafts a new manifest.
+  const [editing, setEditing] = useState<{ id: number; revision: number } | null>(null)
+  const [runs, setRuns] = useState<(RunSummary & { revision: number })[]>([])
   const [projectName, setProjectName] = useState<string | null>(null)
   const [plan, setPlan] = useState<Plan | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -100,10 +129,35 @@ export function PlanDetailPage() {
     try {
       const r = await api.plan(projectId, planId)
       setPlan(r.plan)
+      // Every run of the plan, newest first, across its manifests.
+      const withRuns = (r.plan.manifests ?? []).filter((m) => (m.activity?.runs ?? 0) > 0)
+      const lists = await Promise.all(withRuns.map((m) =>
+        api.runs(projectId, m.id).then((x) => x.runs.map((run) => ({ ...run, revision: m.revision })))))
+      setRuns(lists.flat().sort((a, b) => b.created_at.localeCompare(a.created_at)))
     } catch (e) {
       reportError(e, 'Could not load plan.')
     }
   }, [projectId, planId, reportError])
+
+  // Load a manifest's content into the editor: to edit a draft in place, or to
+  // start a new draft from it (?edit=<id> / ?duplicate=<id> from the manifest page).
+  const openInEditor = useCallback(async (manifestId: number, mode: 'edit' | 'duplicate') => {
+    try {
+      const m = await api.manifest(projectId, manifestId)
+      setError(null)
+      setContent(JSON.stringify(m.manifest.content, null, 2))
+      setEditing(mode === 'edit' ? { id: m.manifest.id, revision: m.manifest.revision } : null)
+      editorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    } catch (e) { reportError(e, 'Could not load manifest.') }
+  }, [projectId, reportError])
+
+  useEffect(() => {
+    const editId = searchParams.get('edit')
+    const duplicateId = searchParams.get('duplicate')
+    if (!editId && !duplicateId) return
+    openInEditor(Number(editId ?? duplicateId), editId ? 'edit' : 'duplicate')
+      .then(() => setSearchParams({}, { replace: true }))
+  }, [searchParams, setSearchParams, openInEditor])
 
   useEffect(() => {
     api.project(projectId).then((r) => setProjectName(r.project.name)).catch(() => {})
@@ -128,7 +182,23 @@ export function PlanDetailPage() {
     if (!plan) return
     let parsed: unknown
     try { parsed = JSON.parse(content) } catch { setError('Manifest content is not valid JSON.'); return }
-    await act(() => api.createManifest(projectId, plan.id, '0.1.0', parsed), 'Could not submit manifest.')
+    if (editing) {
+      await act(() => api.updateManifest(projectId, editing.id, parsed), `Could not save draft #${editing.revision}.`)
+      setEditing(null)
+    } else {
+      await act(() => api.createManifest(projectId, plan.id, '0.1.0', parsed), 'Could not submit manifest.')
+    }
+  }
+
+  function cancelEdit() {
+    setEditing(null)
+    setContent(STARTER_CONTENT)
+  }
+
+  async function discard(m: PlanManifestSummary) {
+    if (!window.confirm(`Discard draft manifest #${m.revision}? This cannot be undone.`)) return
+    if (editing?.id === m.id) cancelEdit()
+    await act(() => api.discardManifest(projectId, m.id), `Could not discard draft #${m.revision}.`)
   }
 
   const manifests = [...(plan?.manifests ?? [])].sort((a, b) => b.revision - a.revision)
@@ -180,8 +250,14 @@ export function PlanDetailPage() {
         <div className="card-grid">
           {manifests.map((m) => (
             <ManifestCard key={m.id} projectId={projectId} manifest={m} canWrite={!!plan?.can_write} busy={busy}
-              onAccept={() => act(() => api.acceptManifest(projectId, m.id), 'Could not accept manifest.')}
-              onStartRun={() => startRun(m.id)} />
+              editing={editing?.id === m.id}
+              actions={{
+                onAccept: () => act(() => api.acceptManifest(projectId, m.id), 'Could not accept manifest.'),
+                onStartRun: () => startRun(m.id),
+                onEdit: () => openInEditor(m.id, 'edit'),
+                onDiscard: () => discard(m),
+                onDuplicate: () => openInEditor(m.id, 'duplicate'),
+              }} />
           ))}
         </div>
       )}
@@ -189,9 +265,40 @@ export function PlanDetailPage() {
         Mean energy uses valid results only. Compare manifests with care: each may measure a different instrument or window.
       </p>
 
+      <div className="card" style={{ padding: runs.length ? 0 : undefined }}>
+        {runs.length === 0 ? (
+          <><div className="section-title">Runs</div><p className="muted tiny" style={{ margin: 0 }}>No runs yet. Accept a manifest, then start a run.</p></>
+        ) : (
+          <>
+            <div className="section-title" style={{ padding: '14px 16px 0' }}>Runs</div>
+            <table className="table">
+              <thead><tr><th>Run</th><th>Manifest</th><th>State</th><th>Outcome</th><th>Energy</th><th>Started</th></tr></thead>
+              <tbody>
+                {runs.map((r) => (
+                  <tr key={r.public_id} className="clickable" onClick={() => navigate(`/projects/${projectId}/runs/${r.public_id}`)}>
+                    <td><Link to={`/projects/${projectId}/runs/${r.public_id}`} onClick={(e) => e.stopPropagation()}>
+                      <code>{r.public_id.slice(0, 8)}</code></Link> <span className="muted tiny">#{r.repetition_index}</span></td>
+                    <td className="muted tiny">#{r.revision}</td>
+                    <td><StatusPill state={r.state} /></td>
+                    <td>{r.latest_result
+                      ? <span className="row" style={{ gap: 6 }}><StatusDot state={r.latest_result.measurement_outcome} pulse={false} />{sentenceCase(r.latest_result.measurement_outcome)}</span>
+                      : <span className="muted tiny">—</span>}</td>
+                    <td>{energyLabel(r.latest_result?.gross_energy_j)}</td>
+                    <td className="muted tiny">{new Date(r.created_at).toLocaleString()}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </>
+        )}
+      </div>
+
       {plan && (plan.can_write ? (
-        <div className="card">
-          <div className="section-title">New draft manifest</div>
+        <div className="card" ref={editorRef}>
+          <div className="spread">
+            <div className="section-title">{editing ? `Editing draft manifest #${editing.revision}` : 'New draft manifest'}</div>
+            {editing && <button className="btn sm" type="button" onClick={cancelEdit}>Cancel editing</button>}
+          </div>
           <div className="card" style={{ background: 'var(--bg-secondary)', marginBottom: 12 }}>
             <div className="section-title">Measurement method</div>
             <div className="row" style={{ flexWrap: 'wrap', alignItems: 'flex-end', gap: 12 }}>
@@ -233,7 +340,9 @@ export function PlanDetailPage() {
               <label>Manifest (JSON, schema v0.1.0)</label>
               <textarea className="input" value={content} onChange={(e) => setContent(e.target.value)} spellCheck={false} />
             </div>
-            <button className="btn" type="submit" disabled={busy}>Submit draft manifest</button>
+            <button className="btn primary" type="submit" disabled={busy}>
+              {editing ? `Save draft #${editing.revision}` : 'Submit draft manifest'}
+            </button>
           </form>
         </div>
       ) : (

@@ -3,8 +3,67 @@ import { useParams } from 'react-router-dom'
 import { api } from '../api/client'
 import type { AgentEvent, Artifact, CoordinationSummary, Result, Run } from '../api/types'
 import { Breadcrumb } from '../components/Breadcrumb'
+import { StatusDot } from '../components/StatusDot'
 import { StatusPill } from '../components/StatusPill'
+import { sentenceCase } from '../components/status'
 import { coverageLabel, energyLabel } from '../format'
+
+function seconds(s: number | null | undefined): string {
+  if (s === null || s === undefined) return '—'
+  return s < 120 ? `${s.toLocaleString(undefined, { maximumFractionDigits: 2 })} s` : `${(s / 60).toFixed(1)} min`
+}
+
+/** The run at a glance: state, latest result, and attempt timing. */
+function RunStats({ run, results }: { run: Run; results: Result[] }) {
+  const latest = [...results].sort((a, b) => a.created_at.localeCompare(b.created_at)).at(-1)
+  const attempts = run.attempts ?? []
+  const started = attempts.map((a) => a.started_at).filter((t): t is string => !!t).sort()[0]
+  const finished = attempts.map((a) => a.finished_at).filter((t): t is string => !!t).sort().at(-1)
+  const wall = started && finished ? (new Date(finished).getTime() - new Date(started).getTime()) / 1000 : null
+  const lastAttempt = attempts.at(-1)
+  return (
+    <div className="metric-grid" style={{ marginBottom: 16 }}>
+      <div className="metric">
+        <div className="key">Run state</div>
+        <div className="val row" style={{ fontSize: 16, gap: 8 }}><StatusDot state={run.state} />{sentenceCase(run.state)}</div>
+        <div className="sub">Repetition #{run.repetition_index}</div>
+      </div>
+      <div className="metric">
+        <div className="key">Outcome</div>
+        <div className="val row" style={{ fontSize: 16, gap: 8 }}>
+          {latest ? <><StatusDot state={latest.measurement_outcome} pulse={false} />{sentenceCase(latest.measurement_outcome)}</> : '—'}
+        </div>
+        <div className="sub">{latest ? latest.measurement_class.replace(/_/g, ' ') : 'no result yet'}</div>
+      </div>
+      <div className="metric">
+        <div className="key">Gross energy</div>
+        <div className="val green">{energyLabel(latest?.gross_energy_j)}</div>
+        <div className="sub">{latest?.boundary ?? ''}</div>
+      </div>
+      <div className="metric">
+        <div className="key">Mean power</div>
+        <div className="val">{typeof latest?.mean_power_w === 'number' ? `${latest.mean_power_w.toFixed(2)} W` : '—'}</div>
+        <div className="sub">over the measured window</div>
+      </div>
+      <div className="metric">
+        <div className="key">Window</div>
+        <div className="val">{seconds(latest?.window_duration_s)}</div>
+        <div className="sub">coverage {latest ? coverageLabel(latest.coverage) : '—'}</div>
+      </div>
+      <div className="metric">
+        <div className="key">Attempts</div>
+        <div className="val">{attempts.length}</div>
+        <div className="sub">{lastAttempt ? `latest ${lastAttempt.state}` : 'none'}{wall !== null ? ` · ${seconds(wall)} wall` : ''}</div>
+      </div>
+      {latest?.quality_flags && latest.quality_flags.length > 0 && (
+        <div className="metric">
+          <div className="key">Quality flags</div>
+          <div className="val" style={{ fontSize: 13 }}>{latest.quality_flags.join(', ')}</div>
+        </div>
+      )}
+    </div>
+  )
+}
 
 function ResultCard({ result }: { result: Result }) {
   const physical = result.measurement_class === 'hardware_measured'
@@ -24,11 +83,12 @@ function ResultCard({ result }: { result: Result }) {
           Not a commissioned physical measurement ({result.measurement_class.replace(/_/g, ' ')}).
         </div>
       )}
-      <div className="metric-grid">
-        <div className="metric"><div className="key">Gross energy</div><div className="val green">{energyLabel(result.gross_energy_j)}</div></div>
-        <div className="metric"><div className="key">Outcome</div><div className="val" style={{ fontSize: 16 }}>{result.measurement_outcome}</div></div>
-        <div className="metric"><div className="key">Coverage</div><div className="val" style={{ fontSize: 16 }}>{coverageLabel(result.coverage)}</div></div>
-        <div className="metric"><div className="key">Boundary</div><div className="val" style={{ fontSize: 16 }}>{result.boundary ?? '—'}</div></div>
+      {/* The headline figures are in the stat cards above; this card is the per-analysis record. */}
+      <div className="card-stats">
+        <span>Gross energy <strong>{energyLabel(result.gross_energy_j)}</strong></span>
+        {typeof result.mean_power_w === 'number' && <span>Mean power <strong>{result.mean_power_w.toFixed(2)} W</strong></span>}
+        <span>Coverage <strong>{coverageLabel(result.coverage)}</strong></span>
+        <span>Boundary <strong>{result.boundary ?? '—'}</strong></span>
       </div>
       <p className="muted tiny" style={{ marginTop: 10 }}>
         Output digest <code>{result.content_sha256.slice(0, 16)}…</code>
@@ -140,6 +200,8 @@ export function RunDetailPage() {
       </div>
       <p className="page-sub">Repetition #{run?.repetition_index ?? '…'}. Workload and measurement outcomes are reported separately.</p>
       {error && <div className="banner">{error}</div>}
+
+      {run && <RunStats run={run} results={results} />}
 
       <div className="card">
         <div className="section-title">Attempts</div>

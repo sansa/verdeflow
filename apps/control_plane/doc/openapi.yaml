@@ -537,6 +537,31 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ManifestErrors' }
+    delete:
+      tags: [experiments]
+      summary: Discard a draft manifest (plan owner; audited as manifest:discard)
+      description: >
+        Only drafts can be discarded: an accepted manifest is immutable and is the reference for its
+        runs (a draft has no runs). Edit a draft with PATCH; to change an accepted manifest, submit a
+        new draft (the UI's "Duplicate as draft").
+      responses:
+        '200':
+          description: Discarded
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  discarded: { type: boolean }
+                  manifest: { type: object, properties: { id: { type: integer }, revision: { type: integer } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: Not the plan's owner (not_plan_owner) }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422':
+          description: The manifest is accepted (manifest_not_draft)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
   /projects/{projectId}/manifests/{manifestId}/accept:
     parameters:
       - $ref: '#/components/parameters/projectId'

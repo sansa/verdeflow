@@ -68,6 +68,16 @@ export function ManifestDetailPage() {
     catch (e) { reportError(e, 'Could not accept manifest.') } finally { setBusy(false) }
   }
 
+  async function discard() {
+    if (!manifest || !plan) return
+    if (!window.confirm(`Discard draft manifest #${manifest.revision}? This cannot be undone.`)) return
+    setBusy(true); setError(null)
+    try {
+      await api.discardManifest(projectId, id)
+      navigate(`/projects/${projectId}/plans/${plan.id}`)
+    } catch (e) { reportError(e, 'Could not discard manifest.') } finally { setBusy(false) }
+  }
+
   async function exportRawData() {
     setExporting(true); setError(null)
     try {
@@ -118,9 +128,20 @@ export function ManifestDetailPage() {
               title="ZIP: manifest.json, runs.csv, and each run's results and retained samples">
               {exporting ? 'Exporting…' : 'Export raw data'}
             </button>
-            {plan?.can_write && (manifest.state === 'draft'
-              ? <button className="btn" disabled={busy} onClick={accept}>Accept</button>
-              : <button className="btn primary" disabled={busy} onClick={startRun}>Start run</button>)}
+            {plan?.can_write && (manifest.state === 'draft' ? (
+              <>
+                <button className="btn" onClick={() => navigate(`/projects/${projectId}/plans/${plan.id}?edit=${id}`)}>Edit</button>
+                <button className="btn" disabled={busy} onClick={discard}>Discard</button>
+                <button className="btn primary" disabled={busy} onClick={accept}
+                  title="Freeze this manifest so it can be run. Accepted manifests are immutable.">Accept</button>
+              </>
+            ) : (
+              <>
+                <button className="btn" onClick={() => navigate(`/projects/${projectId}/plans/${plan.id}?duplicate=${id}`)}
+                  title="Start a new draft from this manifest's content">Duplicate as draft</button>
+                <button className="btn primary" disabled={busy} onClick={startRun}>Start run</button>
+              </>
+            ))}
           </div>
         )}
       </div>
