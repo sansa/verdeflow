@@ -7,6 +7,16 @@ export interface Project {
   name: string
   role?: ProjectRole | null // the caller's role; null for a non-member system admin
   can_manage_members?: boolean // on show / create
+  activity?: ProjectActivity // on the projects list
+}
+
+export interface ProjectActivity {
+  plans: number
+  runs: number
+  active_runs: number // pending or active
+  members: number
+  last_run_state: RunState | null
+  last_run_at: string | null
 }
 
 export interface Invitation {

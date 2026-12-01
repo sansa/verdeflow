@@ -507,6 +507,15 @@ Completes the two "not yet" items of cross-host coordination ([protocol](protoco
 
 Checks: Rails 217 (5 new in `load_generator_coordination_test.rb`, 3 new watchdog heartbeat tests); RuboCop and Packwerk clean; cargo 32 (4 new loop tests), fmt and clippy `-D warnings` clean; UI tsc, vitest 22, and build pass; `apps/agent/scripts/live_e2e.sh` still passes.
 
+## Project and device status cards (UI) — on `feature/mb-project-device-status-cards`
+
+The Projects and Devices pages are now responsive card grids, each card with a small colour-coded status dot (`StatusDot`). The dot carries a tooltip and screen-reader label, pulses only for in-progress states, and respects reduced motion.
+- **Projects:** a card per project shows its name, your role, and counts of plans, runs, and members. The dot is blue while a run is in progress, otherwise green, red, or amber for the last run finished, failed, or cancelled, and grey with no runs. `GET /api/projects` now returns `activity` for each project (`plans`, `runs`, `active_runs`, `members`, `last_run_state`, `last_run_at`), computed with a few grouped queries rather than one per project.
+- **Devices:** a card per instrument (the physical device), showing the instrument, its host, and its I2C address. The dot summarizes its channels, most urgent first: quarantined red, maintenance amber, commissioning blue, available green, otherwise grey. Each channel line has its own dot, state, last agent contact, capability, and the operator's transition buttons. Hosts are never moved out of `planned` in the UI, so a host-state dot would always be grey; that is why the dot is channel-based.
+- **Shared helpers:** the status vocabulary moved to `components/status.ts` (`variantFor`, `projectStatus`, `deviceStatus`), shared by `StatusPill` and `StatusDot`.
+
+Checks: Rails 218 (1 new project-activity test), RuboCop clean; UI tsc, vitest 27 (5 new), build, and lint at the existing baseline. Checked in light and dark mode with headless Chrome screenshots.
+
 ## Next work
 
 1. The external power meter epic #86: finish #34 by running `doc/protocol/INA260_QUALIFICATION.md` on the Pi with a reference instrument (the code is in); then #13/#36 cross-host coordination and #14, the first Pi DC measurement. It also carries the project `lab_operator` actions (`Access::Policy#operate_lab?`) moved from #91. Follow-ups: the generator participant over the same `/api/agent/...` surface; mTLS enrollment (#35) to bind machine identity to a certificate; an S3/MinIO evidence backend and Parquet samples (#10).

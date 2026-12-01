@@ -2,7 +2,8 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { api, ApiError } from '../api/client'
 import type { DeviceChannel, DeviceHost } from '../api/types'
 import { Breadcrumb } from '../components/Breadcrumb'
-import { StatusPill } from '../components/StatusPill'
+import { StatusDot } from '../components/StatusDot'
+import { deviceStatus, sentenceCase } from '../components/status'
 
 const HOST_ROLES = ['collector', 'target', 'load_generator', 'control', 'other']
 const NEXT_STATES: Record<string, string[]> = {
@@ -111,54 +112,65 @@ export function DevicesPage() {
 
       {hosts.length === 0 ? (
         <div className="card"><p className="muted tiny" style={{ margin: 0 }}>No devices commissioned yet.</p></div>
-      ) : hosts.map((host) => (
-        <div className="card" key={host.resource_id}>
-          <div className="spread" style={{ marginBottom: 8 }}>
-            <div className="row">
-              <strong>{host.resource_id}</strong>
-              <span className="pill info">{host.role}</span>
-            </div>
-            <StatusPill state={host.state} />
-          </div>
-          {host.instruments.length === 0 ? <p className="muted tiny">No instruments.</p> : host.instruments.map((inst) => (
-            <div key={inst.resource_id} style={{ borderTop: '1px solid var(--border)', paddingTop: 10, marginTop: 10 }}>
-              <div className="row" style={{ marginBottom: 6 }}>
-                <span className="muted">{inst.resource_id}</span>
-                <span className="muted tiny">· {inst.model}{inst.serial ? ` (${inst.serial})` : ''}</span>
-                {inst.connection?.address !== undefined && (
-                  <span className="pill info">i2c-{inst.connection.i2c_bus} · 0x{inst.connection.address.toString(16).padStart(2, '0')}</span>
-                )}
-              </div>
-              <table className="table">
-                <thead><tr><th>Channel</th><th>Capability</th><th>State</th><th>Last agent contact</th>{canManage && <th></th>}</tr></thead>
-                <tbody>
+      ) : (
+        <div className="card-grid wide">
+          {hosts.flatMap((host) => host.instruments.map((inst) => {
+            const status = deviceStatus(inst.channels.map((c) => c.state))
+            return (
+              <div className="card" key={inst.resource_id}>
+                <div className="card-head">
+                  <StatusDot variant={status.variant} label={status.label} pulse={false} />
+                  <span className="title" title={inst.model}>{inst.model}</span>
+                  {inst.connection?.address !== undefined && (
+                    <span className="pill info end">i2c-{inst.connection.i2c_bus} · 0x{inst.connection.address.toString(16).padStart(2, '0')}</span>
+                  )}
+                </div>
+                <div className="muted tiny">
+                  <code>{inst.resource_id.replace(/^reg:instrument\//, '')}</code>{inst.serial ? ` · ${inst.serial}` : ''}
+                  {' · on '}<span title={`Host role: ${host.role.replace(/_/g, ' ')}`}>{host.resource_id.replace(/^reg:host\//, '')}</span>
+                </div>
+                <div>
+                  {inst.channels.length === 0 && <p className="muted tiny" style={{ margin: 0 }}>No channels.</p>}
                   {inst.channels.map((ch) => (
-                    <tr key={ch.resource_id}>
-                      <td><code className="muted">{ch.resource_id}</code></td>
-                      <td className="muted tiny">{[ch.measurement_class, ch.observable, ch.boundary].filter(Boolean).join(' · ') || '—'}</td>
-                      <td><StatusPill state={ch.state} /></td>
-                      <td className="muted tiny">{lastSeen(ch)}</td>
-                      {canManage && (
-                        <td style={{ textAlign: 'right' }}>
-                          <div className="row" style={{ justifyContent: 'flex-end', gap: 6 }}>
-                            {(NEXT_STATES[ch.state] ?? []).map((s) => (
-                              <button key={s} className="btn sm" disabled={busy}
-                                onClick={() => run(() => api.transitionChannel(ch.resource_id, s), `Could not move channel to ${s}.`)}>
-                                {s === 'available' ? 'Commission' : s}
-                              </button>
-                            ))}
-                          </div>
-                        </td>
+                    <div key={ch.resource_id} className="device-line" style={{ flexWrap: 'wrap' }}>
+                      <StatusDot state={ch.state} pulse={false} />
+                      <code>{ch.resource_id.replace(/^reg:channel\//, '')}</code>
+                      <span className="muted tiny">{sentenceCase(ch.state)}</span>
+                      <span className="muted tiny" style={{ marginLeft: 'auto' }}
+                        title={ch.last_seen_by ? `Last agent contact from ${ch.last_seen_by}` : 'Last agent contact'}>
+                        {ch.last_seen_at ? `seen ${lastSeen({ ...ch, last_seen_by: null })}` : 'never seen'}
+                      </span>
+                      <div className="muted tiny" style={{ flexBasis: '100%', paddingLeft: 18 }}>
+                        {[ch.measurement_class, ch.observable, ch.boundary].filter(Boolean).join(' · ') || '—'}
+                      </div>
+                      {canManage && (NEXT_STATES[ch.state] ?? []).length > 0 && (
+                        <div className="row" style={{ flexBasis: '100%', paddingLeft: 18, gap: 6 }}>
+                          {(NEXT_STATES[ch.state] ?? []).map((st) => (
+                            <button key={st} className="btn sm" disabled={busy}
+                              onClick={() => run(() => api.transitionChannel(ch.resource_id, st), `Could not move channel to ${st}.`)}>
+                              {st === 'available' ? 'Commission' : st}
+                            </button>
+                          ))}
+                        </div>
                       )}
-                    </tr>
+                    </div>
                   ))}
-                  {inst.channels.length === 0 && <tr><td colSpan={canManage ? 5 : 4} className="muted tiny">No channels.</td></tr>}
-                </tbody>
-              </table>
+                </div>
+              </div>
+            )
+          }))}
+          {hosts.filter((h) => h.instruments.length === 0).map((host) => (
+            <div className="card" key={host.resource_id}>
+              <div className="card-head">
+                <StatusDot variant="neutral" label="No instruments" />
+                <span className="title">{host.resource_id.replace(/^reg:host\//, '')}</span>
+                <span className="pill info end">{host.role.replace(/_/g, ' ')}</span>
+              </div>
+              <p className="muted tiny" style={{ margin: 0 }}>Host with no instruments yet.</p>
             </div>
           ))}
         </div>
-      ))}
+      )}
 
       {canManage && (
         <div className="card" style={{ background: 'var(--bg-secondary)' }}>
