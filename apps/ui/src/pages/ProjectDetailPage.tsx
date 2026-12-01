@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { api, ApiError } from '../api/client'
-import type { Plan, Project, RunSummary } from '../api/types'
+import type { Plan, Project } from '../api/types'
 import { Breadcrumb } from '../components/Breadcrumb'
 import { StatusPill } from '../components/StatusPill'
-import { coverageLabel, energyLabel } from '../format'
 
 type EstimatorKey = 'simulated' | 'utilization_tdp' | 'rapl' | 'codecarbon'
 
@@ -35,11 +34,11 @@ const STARTER_CONTENT = buildManifest('utilization_tdp', 5, 28, 2)
 export function ProjectDetailPage() {
   const { projectId = '' } = useParams()
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
+  const planParam = searchParams.get('plan')
   const [project, setProject] = useState<Project | null>(null)
   const [plans, setPlans] = useState<Plan[]>([])
   const [selected, setSelected] = useState<Plan | null>(null)
-  // The selected plan's runs across its accepted manifests, newest first.
-  const [runs, setRuns] = useState<{ revision: number; run: RunSummary }[]>([])
   const [error, setError] = useState<string | null>(null)
   const [newPlanTitle, setNewPlanTitle] = useState('')
   const [content, setContent] = useState(STARTER_CONTENT)
@@ -72,16 +71,15 @@ export function ProjectDetailPage() {
     try {
       const r = await api.plan(projectId, planId)
       setSelected(r.plan)
-      const accepted = (r.plan.manifests ?? []).filter((m) => m.state === 'accepted')
-      const lists = await Promise.all(accepted.map(async (m) => {
-        const list = await api.runs(projectId, m.id)
-        return list.runs.map((run) => ({ revision: m.revision, run }))
-      }))
-      setRuns(lists.flat().sort((a, b) => b.run.created_at.localeCompare(a.run.created_at)))
     } catch (e) {
       reportError(e, 'Could not load plan.')
     }
   }, [projectId, reportError])
+
+  // Reopen a plan when navigating back to it (?plan=<id>, from a manifest page).
+  useEffect(() => {
+    if (planParam) selectPlan(planParam)
+  }, [planParam, selectPlan])
 
   async function createPlan(e: FormEvent) {
     e.preventDefault()
@@ -153,50 +151,18 @@ export function ProjectDetailPage() {
 
       {selected && (
         <div className="card">
-          <div className="section-title">Runs · {selected.title}</div>
-          {runs.length === 0 ? <p className="muted tiny">No runs yet. Accept a manifest and click Start run.</p> : (
-            <table className="table">
-              <thead>
-                <tr><th>Manifest</th><th>Run</th><th>Started</th><th>Run state</th><th>Attempt</th>
-                  <th>Outcome</th><th>Class</th><th style={{ textAlign: 'right' }}>Gross energy</th><th style={{ textAlign: 'right' }}>Coverage</th></tr>
-              </thead>
-              <tbody>
-                {runs.map(({ revision, run }) => {
-                  const result = run.latest_result
-                  return (
-                    <tr key={run.public_id} className="clickable"
-                      onClick={() => navigate(`/projects/${projectId}/runs/${run.public_id}`)}>
-                      <td>#{revision}</td>
-                      <td>#{run.repetition_index} <code className="muted tiny">{run.public_id.slice(0, 8)}</code></td>
-                      <td className="muted tiny">{new Date(run.created_at).toLocaleString()}</td>
-                      <td><StatusPill state={run.state} /></td>
-                      <td>{run.latest_attempt_state ? <StatusPill state={run.latest_attempt_state} /> : <span className="muted">—</span>}</td>
-                      <td>{result ? <StatusPill state={result.measurement_outcome} /> : <span className="muted tiny">no result</span>}</td>
-                      <td className="muted tiny">{result ? result.measurement_class.replace(/_/g, ' ') : '—'}</td>
-                      <td style={{ textAlign: 'right' }}>{energyLabel(result?.gross_energy_j)}</td>
-                      <td style={{ textAlign: 'right' }}>{result ? coverageLabel(result.coverage) : '—'}</td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
-          )}
-        </div>
-      )}
-
-      {selected && (
-        <div className="card">
           <div className="section-title">Manifests · {selected.title}</div>
           {(selected.manifests ?? []).length === 0 ? <p className="muted tiny">No manifests yet.</p> : (
             <table className="table" style={{ marginBottom: 12 }}>
               <thead><tr><th>Rev</th><th>State</th><th>Digest</th><th></th></tr></thead>
               <tbody>
                 {(selected.manifests ?? []).map((m) => (
-                  <tr key={m.id}>
+                  <tr key={m.id} className="clickable" title="Open manifest: runs and summary"
+                    onClick={() => navigate(`/projects/${projectId}/manifests/${m.id}`)}>
                     <td>#{m.revision}</td>
                     <td><StatusPill state={m.state} /></td>
                     <td><code className="muted">{m.content_sha256.slice(0, 12)}</code></td>
-                    <td style={{ textAlign: 'right' }}>
+                    <td style={{ textAlign: 'right' }} onClick={(e) => e.stopPropagation()}>
                       {m.state === 'draft'
                         ? <button className="btn sm" disabled={busy} onClick={() => accept(m.id)}>Accept</button>
                         : <button className="btn sm primary" disabled={busy} onClick={() => startRun(m.id)}>Start run</button>}

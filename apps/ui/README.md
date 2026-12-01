@@ -39,7 +39,7 @@ npm run lint       # oxlint
 
 - `src/api/` — typed client (`client.ts`) and API types (`types.ts`)
 - `src/auth.tsx` — session probe + login/logout context
-- `src/pages/` — Login, Projects, ProjectDetail (plan → run history → manifest → run), RunDetail (attempts, results, evidence)
-- `src/format.ts` — shared energy / coverage display formatting
+- `src/pages/` — Login, Projects, ProjectDetail (plans → manifests), ManifestDetail (summary stat cards + the manifest's runs), RunDetail (attempts, results, evidence)
+- `src/format.ts` — shared energy / coverage display formatting; `src/stats.ts` — manifest run statistics (energy stats over `valid` runs only)
 - `src/components/StatusPill.tsx` — the outcome/state badge
 - `src/styles.css` — the design system tokens and components

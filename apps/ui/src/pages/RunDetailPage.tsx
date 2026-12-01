@@ -52,6 +52,19 @@ export function RunDetailPage() {
     api.project(projectId).then((r) => setProjectName(r.project.name)).catch(() => {})
   }, [projectId])
 
+  // The run's manifest and plan, for the breadcrumb back to the manifest page.
+  const manifestId = run?.manifest_id
+  const [lineage, setLineage] = useState<{ revision: number; planId: string; planTitle: string } | null>(null)
+  useEffect(() => {
+    if (manifestId === undefined) return
+    api.manifest(projectId, manifestId)
+      .then(async (m) => {
+        const p = await api.plan(projectId, m.manifest.plan_id)
+        setLineage({ revision: m.manifest.revision, planId: p.plan.id, planTitle: p.plan.title })
+      })
+      .catch(() => {})
+  }, [projectId, manifestId])
+
   const refresh = useCallback(async () => {
     try {
       const [r, res, arts, evts] = await Promise.all([
@@ -104,6 +117,10 @@ export function RunDetailPage() {
     <Breadcrumb trail={[
       { label: 'Projects', to: '/projects' },
       { label: projectName ?? 'Project', to: `/projects/${projectId}` },
+      ...(lineage && manifestId !== undefined ? [
+        { label: lineage.planTitle, to: `/projects/${projectId}?plan=${lineage.planId}` },
+        { label: `Manifest #${lineage.revision}`, to: `/projects/${projectId}/manifests/${manifestId}` },
+      ] : []),
       { label: `Run ${runId.slice(0, 8)}` },
     ]} />
     <div className="page">
