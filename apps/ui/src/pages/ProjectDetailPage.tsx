@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { api, ApiError } from '../api/client'
 import type { Plan, Project } from '../api/types'
 import { Breadcrumb } from '../components/Breadcrumb'
@@ -34,6 +34,8 @@ const STARTER_CONTENT = buildManifest('utilization_tdp', 5, 28, 2)
 export function ProjectDetailPage() {
   const { projectId = '' } = useParams()
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
+  const planParam = searchParams.get('plan')
   const [project, setProject] = useState<Project | null>(null)
   const [plans, setPlans] = useState<Plan[]>([])
   const [selected, setSelected] = useState<Plan | null>(null)
@@ -73,6 +75,11 @@ export function ProjectDetailPage() {
       reportError(e, 'Could not load plan.')
     }
   }, [projectId, reportError])
+
+  // Reopen a plan when navigating back to it (?plan=<id>, from a manifest page).
+  useEffect(() => {
+    if (planParam) selectPlan(planParam)
+  }, [planParam, selectPlan])
 
   async function createPlan(e: FormEvent) {
     e.preventDefault()
@@ -150,11 +157,12 @@ export function ProjectDetailPage() {
               <thead><tr><th>Rev</th><th>State</th><th>Digest</th><th></th></tr></thead>
               <tbody>
                 {(selected.manifests ?? []).map((m) => (
-                  <tr key={m.id}>
+                  <tr key={m.id} className="clickable" title="Open manifest: runs and summary"
+                    onClick={() => navigate(`/projects/${projectId}/manifests/${m.id}`)}>
                     <td>#{m.revision}</td>
                     <td><StatusPill state={m.state} /></td>
                     <td><code className="muted">{m.content_sha256.slice(0, 12)}</code></td>
-                    <td style={{ textAlign: 'right' }}>
+                    <td style={{ textAlign: 'right' }} onClick={(e) => e.stopPropagation()}>
                       {m.state === 'draft'
                         ? <button className="btn sm" disabled={busy} onClick={() => accept(m.id)}>Accept</button>
                         : <button className="btn sm primary" disabled={busy} onClick={() => startRun(m.id)}>Start run</button>}

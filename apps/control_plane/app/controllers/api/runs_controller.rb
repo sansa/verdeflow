@@ -3,8 +3,9 @@ class Api::RunsController < Api::BaseController
     return unless authorize_project!("experiments:read")
 
     manifest = project_manifests.find(nested_manifest_id)
-    runs, pagination = paginate(manifest.runs.order(:id))
-    render json: { runs: runs.map { |run| run_json(run) }, pagination: pagination }
+    runs, pagination = paginate(manifest.runs.order(:id).includes(:attempts))
+    latest = latest_results(runs.map(&:id))
+    render json: { runs: runs.map { |run| run_summary_json(run, latest[run.id]) }, pagination: pagination }
   end
 
   def show
@@ -191,6 +192,27 @@ class Api::RunsController < Api::BaseController
         state: run.state, created_at: run.created_at, updated_at: run.updated_at }
       json[:attempts] = run.attempts.order(:sequence).map { |attempt| attempt_json(attempt) } if detailed
       json
+    end
+
+    # Each run's most recent result, in one query, keyed by run id.
+    def latest_results(run_ids)
+      Experiments::Result.where(run_id: run_ids).order(:created_at).index_by(&:run_id)
+    end
+
+    # A list row: the run, its latest attempt state, and its latest result
+    # summary (nil before a result exists), so a client can show run history
+    # without fetching each run.
+    def run_summary_json(run, result)
+      latest_attempt = run.attempts.max_by(&:sequence)
+      run_json(run).merge(
+        attempt_count: run.attempts.size,
+        latest_attempt_state: latest_attempt&.state,
+        latest_result: result && {
+          public_id: result.public_id, measurement_outcome: result.measurement_outcome,
+          measurement_class: result.measurement_class, gross_energy_j: result.gross_energy_j,
+          coverage: result.coverage, created_at: result.created_at
+        }
+      )
     end
 
     def attempt_json(attempt)

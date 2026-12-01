@@ -4,18 +4,7 @@ import { api } from '../api/client'
 import type { AgentEvent, Artifact, Result, Run } from '../api/types'
 import { Breadcrumb } from '../components/Breadcrumb'
 import { StatusPill } from '../components/StatusPill'
-
-function energyLabel(j: number | null): string {
-  if (j === null) return '—'
-  return `${j.toLocaleString(undefined, { maximumFractionDigits: 2 })} J`
-}
-
-function coverageOf(result: Result): string {
-  const cov = result.coverage
-  if (!cov) return '—'
-  if (cov.known === false || cov.fraction == null) return 'unknown'
-  return `${Math.round(cov.fraction * 100)}%`
-}
+import { coverageLabel, energyLabel } from '../format'
 
 function ResultCard({ result }: { result: Result }) {
   const physical = result.measurement_class === 'hardware_measured'
@@ -38,7 +27,7 @@ function ResultCard({ result }: { result: Result }) {
       <div className="metric-grid">
         <div className="metric"><div className="key">Gross energy</div><div className="val green">{energyLabel(result.gross_energy_j)}</div></div>
         <div className="metric"><div className="key">Outcome</div><div className="val" style={{ fontSize: 16 }}>{result.measurement_outcome}</div></div>
-        <div className="metric"><div className="key">Coverage</div><div className="val" style={{ fontSize: 16 }}>{coverageOf(result)}</div></div>
+        <div className="metric"><div className="key">Coverage</div><div className="val" style={{ fontSize: 16 }}>{coverageLabel(result.coverage)}</div></div>
         <div className="metric"><div className="key">Boundary</div><div className="val" style={{ fontSize: 16 }}>{result.boundary ?? '—'}</div></div>
       </div>
       <p className="muted tiny" style={{ marginTop: 10 }}>
@@ -62,6 +51,19 @@ export function RunDetailPage() {
   useEffect(() => {
     api.project(projectId).then((r) => setProjectName(r.project.name)).catch(() => {})
   }, [projectId])
+
+  // The run's manifest and plan, for the breadcrumb back to the manifest page.
+  const manifestId = run?.manifest_id
+  const [lineage, setLineage] = useState<{ revision: number; planId: string; planTitle: string } | null>(null)
+  useEffect(() => {
+    if (manifestId === undefined) return
+    api.manifest(projectId, manifestId)
+      .then(async (m) => {
+        const p = await api.plan(projectId, m.manifest.plan_id)
+        setLineage({ revision: m.manifest.revision, planId: p.plan.id, planTitle: p.plan.title })
+      })
+      .catch(() => {})
+  }, [projectId, manifestId])
 
   const refresh = useCallback(async () => {
     try {
@@ -115,6 +117,10 @@ export function RunDetailPage() {
     <Breadcrumb trail={[
       { label: 'Projects', to: '/projects' },
       { label: projectName ?? 'Project', to: `/projects/${projectId}` },
+      ...(lineage && manifestId !== undefined ? [
+        { label: lineage.planTitle, to: `/projects/${projectId}?plan=${lineage.planId}` },
+        { label: `Manifest #${lineage.revision}`, to: `/projects/${projectId}/manifests/${manifestId}` },
+      ] : []),
       { label: `Run ${runId.slice(0, 8)}` },
     ]} />
     <div className="page">

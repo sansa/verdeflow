@@ -3,7 +3,7 @@
 // mutations, and include credentials so the cookie flows. No token is stored in
 // JS. A 401 means the session expired or is absent.
 import type {
-  AgentEvent, Artifact, Attempt, DeviceHost, Manifest, Pagination, Plan, Project, Result, Run, SessionUser,
+  AgentEvent, Artifact, Attempt, DeviceHost, Manifest, Pagination, Plan, Project, Result, Run, RunSummary, SessionUser,
 } from './types'
 
 const BASE = import.meta.env.VITE_API_BASE ?? '/api'
@@ -86,6 +86,8 @@ export const api = {
   acceptManifest: (pid: string, manifestId: number) =>
     request<{ manifest: Manifest }>('POST', `/projects/${pid}/manifests/${manifestId}/accept`),
 
+  runs: (pid: string, manifestId: number) =>
+    request<{ runs: RunSummary[]; pagination: Pagination }>('GET', `/projects/${pid}/manifests/${manifestId}/runs?per_page=100`),
   startRun: (pid: string, manifestId: number) =>
     request<{ run: Run; attempt: Attempt }>('POST', `/projects/${pid}/manifests/${manifestId}/runs`),
   run: (pid: string, runId: string) => request<{ run: Run }>('GET', `/projects/${pid}/runs/${runId}`),

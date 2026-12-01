@@ -54,6 +54,23 @@ export interface Run {
   attempts?: Attempt[]
 }
 
+// A runs-list row: the run, its latest attempt state, and its latest result
+// summary (null before a result exists).
+export interface RunResultSummary {
+  public_id: string
+  measurement_outcome: MeasurementOutcome
+  measurement_class: MeasurementClass
+  gross_energy_j: number | null
+  coverage: { known: boolean; fraction: number | null } | null
+  created_at: string
+}
+
+export interface RunSummary extends Run {
+  attempt_count: number
+  latest_attempt_state: AttemptState | null
+  latest_result: RunResultSummary | null
+}
+
 export interface GrantSecret {
   role: string
   machine_identity: string
