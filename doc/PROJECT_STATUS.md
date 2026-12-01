@@ -102,13 +102,17 @@ When a run with instruments starts, the control plane now issues an opaque `Atte
 
 Checks (2026-12-01): `RAILS_ENV=test bin/rails test` — 76 runs, 266 assertions, 0 failures (5 added in `test/integration/attempt_grant_issuance_test.rb`). Packwerk validate + check, boundary fixture, Zeitwerk, and RuboCop all pass. No migration.
 
+## Rust target agent (issue #25)
+
+New Rust component `apps/agent` (`verdeflow-agent`, dependency-free/std-only, builds offline) is the first of the agent side. It enrolls under an attempt grant (#62), accepts an assignment only when it is the grant's attempt and every target resource is within the grant (else `WrongAttempt`/`ResourceNotGranted`), and drives a bounded simulated workload through idempotent lifecycle events (`start`/`progress`/`stop`/`fail` keyed by command id; replays are no-ops, out-of-order commands are invalid transitions). A simulated run captures the workload version, timing boundaries, host facts (arch/os/family), and exit status. `report_completion` refuses to report success — and marks the attempt failed — when the attempt was cancelled, the grant is fenced by a newer lease (a higher current fencing token), the grant expired, or the workload exited non-zero. This consumes the grant/lease/fencing the control plane issues (#24/#62).
+
+Checks (2026-12-01): from `apps/agent`, `cargo test` — 8 passed; `cargo fmt --check` clean; `cargo clippy -- -D warnings` clean; `cargo run --bin vf-agent` drives one simulated attempt and prints the report. First Rust component; its checks are cargo, not the Rails suite or pytest. Machine identity is the host resource id until mTLS enrollment (#35).
+
 ## Next work
 
-1. Add target/generator/outlet reservation (beyond the instrument channel) and an agent-facing operation-authorization surface that checks a presented grant + machine identity before a state mutation (the fencing check from #24 wired to an endpoint).
+1. Connect the agent to the control plane over a real transport (register, receive assignment + grant, report events) and add the agent-facing operation-authorization endpoint (present grant + machine identity → authorize, with the #24 fencing check) so the Rust agent's events are checked server-side.
 2. Reconcile `Experiments::Manifest` JSONB validation with `manifest.schema.json` (full two-layer validation on submission, incl. the `canonicalization` casing: model column `RFC8785` vs document field `rfc8785`).
-3. Remaining cross-language slices: Rust target agent (#25) and load generator (#26), CLI (#31/#32), React UI (#17/#39–41), and the physical-lab path (#33–38, hardware-gated).
-2. Reconcile `Experiments::Manifest` JSONB validation with `manifest.schema.json` (full two-layer validation on submission, incl. the `canonicalization` casing: model column `RFC8785` vs document field `rfc8785`), resolving manifest instrument `resource_id`s through `Resources::Registry` and reserving them via `Resources::Reservation`, then issuing leases/grants, so a run/attempt is bound to reserved, fenced resources end to end.
-2. Machine enrollment + mTLS (#35) to bind grant `machine_identity` to a real certificate identity; then agent communication (#25/#26), collectors (#27/#33), and React UI in issue-sized slices. Agents and collectors capture the observed environment fingerprint per the schema. Keep development and production deployment instructions aligned with each component.
+3. Remaining: Rust load generator (#26), CLI (#31/#32), React UI (#17/#39–41), machine enrollment + mTLS (#35), and the physical-lab path (#33–38, hardware-gated).
 
 ## How to resume safely
 
