@@ -97,6 +97,10 @@ def analyze(
             "capability_descriptor": _capability_descriptor(stream),
         },
     }
+    source = stream.get("source") or {}
+    for key in ("adapter", "adapter_version"):
+        if source.get(key):
+            result["provenance"][key] = source[key]
     if outcome != "failed":
         method = "counter_delta" if stream["observable"] == "energy_counter" else "trapezoid_over_timestamps"
         result["derivation"] = {"method": method, "method_version": ANALYSIS_VERSION}

@@ -93,3 +93,15 @@ def test_recomputation_does_not_overwrite_a_prior_version():
     v2["provenance"] = dict(v2["provenance"], analysis_version="0.2.0")
     assert output_digest(v1) != output_digest(v2)
     assert v1["provenance"]["analysis_version"] == "0.1.0"
+
+
+def test_stream_adapter_provenance_is_carried_into_the_result(result_validator):
+    doc = _power_doc([(t, 10.0, "ok") for t in range(3)])
+    doc["stream"]["source"] = {"adapter": "RaplSource", "adapter_version": "0.1.0",
+                               "channel_ref": "reg:channel/package-0"}
+    result = analyze(doc, run_id="r", attempt_id="a", window_s=2,
+                     canonical_artifact_digest="sha256:" + "0" * 64)
+    assert result["provenance"]["adapter"] == "RaplSource"
+    assert result["provenance"]["adapter_version"] == "0.1.0"
+    assert result["provenance"]["canonical_artifact_digest"] == "sha256:" + "0" * 64
+    assert not list(result_validator.iter_errors(result))

@@ -29,6 +29,8 @@ def main(argv=None) -> int:
     parser.add_argument("--run-id", required=True)
     parser.add_argument("--attempt-id", required=True)
     parser.add_argument("--window-s", type=float, default=None, help="intended measurement window in seconds")
+    parser.add_argument("--canonical-artifact-digest", default=None,
+                        help="digest of the sealed canonical-samples artifact, recorded in provenance")
     args = parser.parse_args(argv)
 
     raw = _read_readonly(args.samples)
@@ -41,6 +43,7 @@ def main(argv=None) -> int:
         attempt_id=args.attempt_id,
         window_s=args.window_s,
         raw_artifact_digests=[input_digest],
+        canonical_artifact_digest=args.canonical_artifact_digest,
     )
     json.dump({"result": result, "output_digest": output_digest(result)}, sys.stdout, indent=2)
     sys.stdout.write("\n")
