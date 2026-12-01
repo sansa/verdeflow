@@ -380,6 +380,83 @@ paths:
               schema: { $ref: '#/components/schemas/Error' }
               examples:
                 illegal: { value: { error: invalid_transition } }
+  /agent/attempts/{attemptId}/measurement_spec:
+    parameters:
+      - { name: attemptId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: machine_identity, in: query, required: true, schema: { type: string } }
+    get:
+      tags: [agent]
+      summary: Fetch the collector's measurement spec (agent-facing; collector grant, operation prepare)
+      description: >
+        Returns the stdin document for `verdeflow_collector.measure` on the acquisition host:
+        source, window, sample rate, run/attempt ids, the commissioned `channel_ref`, and the
+        instrument config. Requires the attempt's collector grant over the manifest's channel.
+      security: [ { grantAuth: [] } ]
+      responses:
+        '200':
+          description: Measurement spec
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  source: { type: string, enum: [rapl, utilization_tdp, codecarbon, simulated] }
+                  window_s: { type: number }
+                  sample_rate_hz: { type: number }
+                  run_id: { type: string, format: uuid }
+                  attempt_id: { type: string, format: uuid }
+                  channel_ref: { type: string }
+                  config: { type: object }
+        '401': { description: Missing or unknown grant }
+        '403': { description: Wrong machine, non-collector grant, revoked/expired grant, or grant for another attempt }
+        '409': { description: The grant's lease was fenced by a newer lease }
+        '422': { description: The manifest declares no commissioned channel (no_commissioned_channel) }
+  /agent/attempts/{attemptId}/measurements:
+    parameters:
+      - { name: attemptId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [agent]
+      summary: Upload a measurement and finalize the attempt (agent-facing; collector grant, operation finalize)
+      description: >
+        The control plane seals the canonical samples (and native readings, if given) as artifacts
+        and recomputes the result from the sealed bytes with the analysis worker; a result computed
+        on the agent's host is ignored. The stream must name the manifest's channel and declare the
+        commissioned channel's measurement_class, observable, and boundary. On success the attempt
+        succeeds, the run finishes, and its reservation is released. Re-uploading after finalize
+        returns the existing result.
+      security: [ { grantAuth: [] } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [machine_identity, measurement]
+              properties:
+                machine_identity: { type: string }
+                measurement:
+                  type: object
+                  required: [canonical_samples]
+                  properties:
+                    canonical_samples: { type: object, description: canonical_sample.schema.json document }
+                    raw: { type: array, items: { type: object } }
+                    acquisition: { type: object }
+      responses:
+        '201': { description: Sealed, analyzed, attempt finalized; returns attempt + result summary }
+        '200': { description: Already finalized; returns the existing result }
+        '401': { description: Missing or unknown grant }
+        '403': { description: Wrong machine, non-collector grant, revoked/expired grant, or grant for another attempt }
+        '409': { description: The grant's lease was fenced by a newer lease; no result is recorded }
+        '422':
+          description: Attempt not running, or samples missing, too large, for another channel, or not matching the channel capability
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              examples:
+                capability: { value: { error: capability_mismatch } }
+                channel: { value: { error: channel_mismatch } }
+                state: { value: { error: attempt_not_running } }
+        '503': { description: Server-side analysis failed; nothing is sealed and the attempt stays running }
 components:
   securitySchemes:
     bearerAuth:

@@ -39,6 +39,8 @@ Rails.application.routes.draw do
     # Agent-facing surface, authenticated by an attempt grant (not a human token).
     namespace :agent do
       post "attempts/:attempt_id/events", to: "events#create", as: :attempt_events
+      get "attempts/:attempt_id/measurement_spec", to: "measurements#spec", as: :attempt_measurement_spec
+      post "attempts/:attempt_id/measurements", to: "measurements#create", as: :attempt_measurements
     end
   end
 end

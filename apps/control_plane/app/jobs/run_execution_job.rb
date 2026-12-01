@@ -14,7 +14,7 @@ class RunExecutionJob < ApplicationJob
     spec = ManifestSpec.for(run.manifest, run: run, attempt: attempt)
     output = MeasureRunner.run(spec)
 
-    artifact = seal_canonical_artifact(run, attempt, output.fetch("canonical_samples"))
+    artifact, = MeasurementEvidence.seal_canonical!(run: run, attempt: attempt, canonical: output.fetch("canonical_samples"))
     Experiments::Result.ingest!(attempt: attempt, document: output.fetch("result"), artifact: artifact)
 
     attempt.transition_to!(:succeeded)
@@ -25,19 +25,6 @@ class RunExecutionJob < ApplicationJob
   end
 
   private
-    def seal_canonical_artifact(run, attempt, canonical)
-      bytes = JSON.generate(canonical)
-      digest = Digest::SHA256.hexdigest(bytes)
-      artifact = run.artifacts.create!(
-        kind: "canonical_samples", attempt: attempt,
-        measurement_boundary: canonical.dig("stream", "boundary"),
-        expected_bytes: bytes.bytesize, expected_sha256: digest,
-        storage_key: "artifacts/#{SecureRandom.uuid}"
-      )
-      artifact.seal!(byte_size: bytes.bytesize, sha256: digest)
-      artifact
-    end
-
     def fail_attempt(attempt)
       return if attempt.nil?
 

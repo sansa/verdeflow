@@ -14,7 +14,8 @@ module ManifestSpec
       sample_rate_hz: 5,
       run_id: run.public_id,
       attempt_id: attempt.public_id,
+      channel_ref: instrument["resource_id"],
       config: instrument["config"] || {}
-    }
+    }.compact
   end
 end
