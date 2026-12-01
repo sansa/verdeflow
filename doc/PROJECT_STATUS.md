@@ -68,9 +68,15 @@ New Python component `apps/analysis` (`verdeflow-analysis`) turns a canonical sa
 
 Checks (2026-12-01): `pytest` — 13 passed. The tests reproduce the protocol's four worked traces from `schemas/v0.1/examples/` (30 J / 20 J / 40 J at 0.5 coverage / no energy) and validate every output against `result.schema.json`, plus constant-power, irregular-spacing, missing-coverage, invalid-clock, and counter-reset fixtures. Run from `apps/analysis` with `pip install -e ".[test]"` then `pytest`. This is the first non-Rails component; its check is pytest, not the Rails suite.
 
+## Simulated meter collector (issue #27)
+
+New Python component `apps/collector` (`verdeflow-collector`) exercises the collector lifecycle (`discover → validate → prepare → start → collect → stop → finalize`, state-machine enforced) and emits canonical sample streams without hardware. The stream is always `measurement_class: simulated` so it can never pose as physical evidence. Faults — `missing_samples`, `clock_drift`, `disconnect`, `malformed` — are reported honestly via `acquisition.outcome` (`success`/`partial`/`failed`), flags, coverage, and failure metadata; raw output and failure metadata survive even when the measurement is invalid (a disconnect keeps partial raw; a malformed reading stays in `raw` but is excluded from canonical).
+
+Checks (2026-12-01): `pytest` — 9 passed. Canonical output validates against `canonical_sample.schema.json` for the clean run and every fault; lifecycle misuse raises `CollectorError`. Verified the collector → analyzer pipeline composes: a clean 10 W × 10 s run analyzes to 100 J (`simulated`, valid); a disconnect analyzes to `partial` coverage 0.5 — never a clean measurement. Run from `apps/collector` with `pip install -e ".[test]"` then `pytest`.
+
 ## Next work
 
-1. Wire the analysis worker to sealed canonical-sample artifacts and persist its results in the control plane (an `Experiments::Result`-style store that never overwrites a prior analysis version), closing the sealed-samples → energy-result loop end to end.
+1. Orchestrate a complete simulated experiment (#28): drive the collector → analysis pipeline bound to a run/attempt with reserved, fenced resources, persisting the result in the control plane (an `Experiments::Result`-style store that never overwrites a prior analysis version), closing the sealed-samples → energy-result loop end to end.
 2. Reconcile `Experiments::Manifest` JSONB validation with `manifest.schema.json` (full two-layer validation on submission, incl. the `canonicalization` casing: model column `RFC8785` vs document field `rfc8785`), resolving manifest instrument `resource_id`s through `Resources::Registry` and reserving them via `Resources::Reservation`, then issuing leases/grants, so a run/attempt is bound to reserved, fenced resources end to end.
 2. Machine enrollment + mTLS (#35) to bind grant `machine_identity` to a real certificate identity; then agent communication (#25/#26), collectors (#27/#33), and React UI in issue-sized slices. Agents and collectors capture the observed environment fingerprint per the schema. Keep development and production deployment instructions aligned with each component.
 

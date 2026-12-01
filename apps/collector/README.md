@@ -1,0 +1,54 @@
+# VerdeFlow simulated meter collector
+
+Exercises the collector contract without physical hardware, producing controlled
+canonical sample streams for development and tests. It is the reference
+implementation of the collector lifecycle and a fault generator for the rest of
+the pipeline.
+
+## Lifecycle
+
+`discover → validate → prepare → start → collect → stop → finalize`
+(lab spec LAB-COL-02), enforced by a state machine — calling a step out of order
+raises `CollectorError`. `discover()` returns a capability descriptor; `finalize()`
+returns the raw readings, the normalized canonical sample stream
+([`canonical_sample.schema.json`](../../schemas/v0.1/canonical_sample.schema.json)),
+its digest, and the acquisition status.
+
+## Honesty guarantees
+
+- The stream is always `measurement_class: simulated`, so simulated data can
+  never be mistaken for a commissioned physical measurement.
+- Faults are reported, not hidden. `acquisition.outcome` is `success` / `partial`
+  / `failed`, with `flags`, coverage, and `failure` metadata.
+- **Raw output and failure metadata remain available even when the measurement
+  is invalid** — a disconnect keeps the partial raw readings; a malformed reading
+  is kept in `raw` but excluded from the canonical stream.
+
+## Faults
+
+`missing_samples` (coverage gap), `clock_drift` (monotonic but unreliable timing;
+marks the stream unalignable), `disconnect` (aborts mid-acquisition, `failed`),
+`malformed` (a garbage reading, flagged and excluded from canonical).
+
+## Usage
+
+```python
+from verdeflow_collector import CollectorConfig, run_collection
+
+bundle = run_collection(CollectorConfig(sample_rate_hz=1.0, duration_s=10.0, power_w=10.0))
+bundle["canonical_samples"]  # feed to the energy analysis worker (apps/analysis)
+```
+
+## Development
+
+```sh
+python3 -m venv .venv && . .venv/bin/activate
+pip install -e ".[test]"
+pytest
+```
+
+Tests validate the canonical output against the schema for the clean run and
+every fault, and assert honest outcomes with raw/failure retention. The
+collector's canonical output feeds the [energy analysis worker](../analysis/README.md);
+a clean 10 W × 10 s run analyzes to 100 J (`simulated`), and a disconnect
+analyzes to a `partial`, never a clean measurement.
