@@ -21,4 +21,10 @@ describe('roles', () => {
     expect(membershipError(new ApiError(404, { error: 'invitation_invalid' }), 'x')).toMatch(/no longer valid/)
     expect(INVITABLE_ROLES).not.toContain('lab_operator')
   })
+
+  it('explains account administration refusals', () => {
+    expect(membershipError(new ApiError(422, { error: 'lab_operator_memberships', projects: ['Pi lab'] }), 'x')).toMatch(/Pi lab/)
+    expect(membershipError(new ApiError(422, { error: 'last_system_admin' }), 'x')).toMatch(/at least one active/)
+    expect(membershipError(new ApiError(422, { error: 'cannot_change_self' }), 'x')).toMatch(/your own/)
+  })
 })

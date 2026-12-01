@@ -13,6 +13,7 @@ class Access::Policy
 
   def permits_scope?(scope)
     return false unless @user && @project
+    return false if @user.disabled?
     return true if @user.system_admin? && PersonalAccessToken::SCOPES.include?(scope)
 
     ROLE_SCOPES.fetch(membership&.role, []).include?(scope)
@@ -23,12 +24,21 @@ class Access::Policy
   end
 
   def manage_members?
-    @user&.system_admin? || membership&.role == "project_maintainer"
+    return false if @user.nil? || @user.disabled?
+
+    @user.system_admin? || membership&.role == "project_maintainer"
   end
 
   # The user's role in this project, or nil when not a member.
   def role
     membership&.role
+  end
+
+  # Changes any plan in the project, not only the user's own.
+  def manage_experiments?
+    return false if @user.nil? || @user.disabled?
+
+    @user.system_admin? || membership&.role == "project_maintainer"
   end
 
   def operate_lab?

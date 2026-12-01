@@ -47,7 +47,7 @@ class Api::BaseController < ActionController::API
     def find_session_by_cookie
       session_id = cookies.encrypted[:session_id]
       record = Session.find_by(id: session_id) if session_id
-      record if record&.active?
+      record if record&.active? && !record.user.disabled?
     end
 
     def start_new_session_for(user)
@@ -108,6 +108,28 @@ class Api::BaseController < ActionController::API
 
       render json: { error: "not_found" }, status: :not_found
       false
+    end
+
+    # Researchers change only plans they created (and their manifests, runs,
+    # artifacts, and results); project maintainers and system admins change any.
+    # Plans created before ownership was recorded have no creator and are
+    # maintainer-only. Call after authorize_project!("experiments:write").
+    def authorize_plan_owner!(plan)
+      permitted = plan_writable?(plan)
+      AuditEvent.record!(actor: Current.user, project: current_project, action: "experiments:own",
+        outcome: permitted ? "allowed" : "denied", resource: plan, ip_address: request.remote_ip)
+      return true if permitted
+
+      render json: { error: "not_plan_owner" }, status: :forbidden
+      false
+    end
+
+    def plan_writable?(plan)
+      policy = Access::Policy.new(Current.user, current_project)
+      return false unless policy.permits_scope?("experiments:write")
+      return false if Current.personal_access_token && !Current.personal_access_token.permits?("experiments:write")
+
+      policy.manage_experiments? || (plan.created_by_id.present? && plan.created_by_id == Current.user.id)
     end
 
     def authorize_member_management!(project: current_project)

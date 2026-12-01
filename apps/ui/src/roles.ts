@@ -32,6 +32,22 @@ export function membershipError(err: unknown, fallback: string): string {
       return 'This invitation is no longer valid. It may have expired, been revoked, or already been used. Ask for a new one.'
     case 'rate_limited':
       return 'Too many attempts. Wait a few minutes and try again.'
+    case 'cannot_change_self':
+      return "You can't remove your own administrator rights or disable your own account."
+    case 'last_system_admin':
+      return 'The installation needs at least one active system administrator.'
+    case 'lab_operator_memberships': {
+      const projects = (body as { projects?: string[] }).projects ?? []
+      return `Still a lab operator in ${projects.join(', ') || 'a project'}; change that role first.`
+    }
+    case 'account_disabled':
+      return 'This account is disabled. Contact an administrator.'
+    case 'invalid_reset_token':
+      return 'This reset link is no longer valid. It may have expired or already been used. Request a new one.'
+    case 'invalid_current_password':
+      return 'Your current password is not correct.'
+    case 'invalid_expiry':
+      return 'Choose a valid expiry date.'
     case 'missing_parameter':
       return 'Fill in all fields.'
     default:

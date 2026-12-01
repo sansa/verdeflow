@@ -88,7 +88,7 @@ class RegistryAdminTest < ActionDispatch::IntegrationTest
         "resource_id" => "reg:channel/pi-01-dc", "config" => {} } ] },
       "resources" => { "collector_host" => "reg:host/pi-01" }
     }
-    manifest = Experiments::Plan.create!(project: @project, title: "Plan")
+    manifest = Experiments::Plan.create!(project: @project, title: "Plan", created_by_id: @researcher.id)
       .manifests.create!(revision: 1, schema_version: "0.1.0", content: content)
     manifest.accept!
 

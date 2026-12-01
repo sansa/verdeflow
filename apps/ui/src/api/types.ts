@@ -31,6 +31,37 @@ export interface InvitationPreview {
   expires_at: string
 }
 
+export interface AdminUser {
+  id: number
+  email_address: string
+  lab_operator: boolean
+  system_admin: boolean
+  disabled: boolean
+  disabled_at: string | null
+  you: boolean
+  created_at: string
+  memberships: { project_id: string; project_name: string; role: ProjectRole }[]
+}
+
+export interface AccountSession {
+  id: number
+  created_at: string
+  user_agent: string | null
+  ip_address: string | null
+  current: boolean
+}
+
+export type TokenScope = 'experiments:read' | 'experiments:write' | 'artifacts:read'
+
+export interface PersonalToken {
+  id: string
+  name: string
+  scopes: TokenScope[]
+  expires_at: string
+  revoked_at: string | null
+  last_used_at: string | null
+}
+
 export interface Membership {
   id: number
   user_id: number
@@ -53,6 +84,8 @@ export interface Plan {
   id: string // public_id
   title: string
   created_at: string
+  created_by?: string | null // creator's email; null for plans from before ownership was recorded
+  can_write?: boolean // the caller may change this plan (its creator, a maintainer, or a system admin)
   manifests?: PlanManifestSummary[]
 }
 
@@ -155,6 +188,7 @@ export interface SessionUser {
   id: number
   email_address: string
   lab_admin: boolean
+  system_admin?: boolean
 }
 
 export type CommissionState = 'planned' | 'commissioning' | 'available' | 'maintenance' | 'quarantined' | 'retired'

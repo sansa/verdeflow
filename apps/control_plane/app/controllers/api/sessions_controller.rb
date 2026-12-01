@@ -13,6 +13,11 @@ class Api::SessionsController < Api::BaseController
       return render json: { error: "invalid_credentials" }, status: :unauthorized
     end
 
+    if user.disabled?
+      AuditEvent.record!(actor: user, project: nil, action: "session:create", outcome: "denied", ip_address: request.remote_ip)
+      return render json: { error: "account_disabled" }, status: :forbidden
+    end
+
     start_new_session_for(user)
     AuditEvent.record!(actor: user, project: nil, action: "session:create", outcome: "allowed", ip_address: request.remote_ip)
     render json: { user: user_json(user) }, status: :created
@@ -30,6 +35,6 @@ class Api::SessionsController < Api::BaseController
   private
     def user_json(user)
       { id: user.id, email_address: user.email_address,
-        lab_admin: user.system_admin? || user.lab_operator? }
+        lab_admin: user.system_admin? || user.lab_operator?, system_admin: user.system_admin? }
     end
 end

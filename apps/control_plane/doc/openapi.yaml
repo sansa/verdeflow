@@ -18,6 +18,8 @@ tags:
   - name: projects
   - name: memberships
   - name: invitations
+  - name: account
+  - name: admin
   - name: plans
   - name: manifests
   - name: runs
@@ -222,6 +224,103 @@ paths:
         '409': { description: An account with this email now exists (account_exists); sign in and ask to be added }
         '422': { description: Password too short or confirmation mismatch (invalid_record) }
         '429': { description: Rate limited }
+  /admin/users:
+    get:
+      tags: [admin]
+      summary: List every account with its flags and project memberships (system admin; browser session)
+      security: [ { cookieAuth: [] } ]
+      responses:
+        '200': { description: 'Accounts: id, email_address, lab_operator, system_admin, disabled, disabled_at, you, created_at, memberships[]' }
+        '404': { description: Not a system admin }
+  /admin/users/{userId}:
+    parameters:
+      - { name: userId, in: path, required: true, schema: { type: integer } }
+    patch:
+      tags: [admin]
+      summary: Set lab_operator / system_admin, or disable / re-enable an account
+      description: >
+        Disabling ends the account's sessions and revokes its personal tokens; a disabled account is
+        refused at sign-in (403 account_disabled), by sessions and tokens, and by password reset.
+      security: [ { cookieAuth: [] } ]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                lab_operator: { type: boolean }
+                system_admin: { type: boolean }
+                disabled: { type: boolean }
+      responses:
+        '200': { description: Updated account }
+        '404': { description: Not a system admin, or unknown account }
+        '422': { description: 'cannot_change_self, last_system_admin, or lab_operator_memberships (with projects[])' }
+  /password_resets:
+    post:
+      tags: [account]
+      summary: Request a password reset email (always 202; no account enumeration)
+      security: []
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, required: [email_address], properties: { email_address: { type: string } } }
+      responses:
+        '202': { description: Accepted. If the account exists and is enabled, a link to /reset-password#<token> is emailed. }
+        '429': { description: Rate limited }
+  /password_reset/complete:
+    post:
+      tags: [account]
+      summary: Set a new password with a reset token (token in the body, never the URL)
+      security: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token, password, password_confirmation]
+              properties:
+                token: { type: string }
+                password: { type: string, minLength: 12 }
+                password_confirmation: { type: string }
+      responses:
+        '204': { description: Password changed; every session ended and every personal token revoked }
+        '422': { description: invalid_reset_token (expired, used, unknown, or disabled account), or invalid_record (password) }
+  /account/password:
+    patch:
+      tags: [account]
+      summary: Change your password (current password required; ends your other sessions)
+      security: [ { cookieAuth: [] } ]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [current_password, password, password_confirmation]
+              properties:
+                current_password: { type: string }
+                password: { type: string, minLength: 12 }
+                password_confirmation: { type: string }
+      responses:
+        '204': { description: Changed }
+        '422': { description: invalid_current_password, or invalid_record }
+        '429': { description: Rate limited }
+  /account/sessions:
+    get:
+      tags: [account]
+      summary: Your active browser sessions
+      security: [ { cookieAuth: [] } ]
+      responses:
+        '200': { description: 'sessions[]: id, created_at, user_agent, ip_address, current' }
+  /account/sessions/{sessionId}:
+    parameters:
+      - { name: sessionId, in: path, required: true, schema: { type: integer } }
+    delete:
+      tags: [account]
+      summary: End one of your sessions (ending the current one signs you out)
+      security: [ { cookieAuth: [] } ]
+      responses:
+        '204': { description: Ended }
+        '404': { description: Not one of your sessions }
   /projects/{projectId}/plans:
     parameters:
       - $ref: '#/components/parameters/projectId'
@@ -776,10 +875,15 @@ components:
         total: { type: integer }
     Plan:
       type: object
+      description: >
+        Researchers may change (manifests, runs, artifacts, results) only plans they created; project
+        maintainers and system admins may change any. A refused write is 403 not_plan_owner.
       properties:
         id: { type: string, format: uuid, description: public_id }
         title: { type: string }
         created_at: { type: string, format: date-time }
+        created_by: { type: [string, 'null'], description: "Creator's email; null for plans from before ownership was recorded (maintainer-only)" }
+        can_write: { type: boolean, description: The caller may change this plan }
         manifests:
           type: array
           description: Present on show/create

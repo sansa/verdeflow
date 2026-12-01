@@ -269,9 +269,53 @@ Checks: Rails 134 tests (10 new in `test/integration/invitations_test.rb`), Rubo
 
 Remaining in #91: setting the `lab_operator`/`system_admin` flags from the UI, personal-token / password-reset / account pages, researcher ownership, project `lab_operator` actions, and production SMTP (plus a real mail `from` address; `ApplicationMailer` still uses `from@example.com`).
 
+## Completing user administration (issue #91) — on `feature/91-mb-complete-user-admin`
+
+**Admin user management:**
+- **Disabled accounts:** `users.disabled_at`. `User#disable!` ends the account's sessions and revokes its tokens. A disabled account is refused at sign-in (403 `account_disabled`, only after a correct password), by session cookies, by personal tokens, by password reset, and by `Access::Policy`.
+- **API:** `GET /api/admin/users` and `PATCH /api/admin/users/:id`, for system admins from a browser session. They list accounts with their flags and memberships, set `lab_operator` / `system_admin`, and disable or enable accounts. Changes are audited as `user:update`.
+- **Refusals:**
+  - your own admin removal or disabling yourself: `cannot_change_self`;
+  - leaving no active system admin: `last_system_admin`, checked under a lock on the admin rows;
+  - withdrawing lab-operator approval while the account holds a project `lab_operator` role: `lab_operator_memberships`, listing the projects.
+- **UI:** `/api/session` returns `system_admin`. System admins get a **Users** sidebar page (filter by email, flag checkboxes, Disable / Enable with confirmation).
+- **Verified live:** disabling ends an existing session (401) and refuses sign-in, and enabling restores access. This needed a server restart after the migration: a server started before it still writes without the new column.
+
+**Self-service:**
+- **Password reset:**
+  - The email now links to the UI's `/reset-password#<token>`; the token is generated when the mail job renders, so it is never a job argument.
+  - The new `POST /api/password_reset/complete {token, password, password_confirmation}` replaces `PUT /api/password_resets/:token`, which carried the token in the logged request path.
+  - A completed reset ends every session and revokes every token, and the link works once. Requests for unknown emails are accepted silently.
+- **Account API** (browser session):
+  - `PATCH /api/account/password` needs the current password (rate-limited, audited) and ends your other sessions.
+  - `GET /api/account/sessions` lists your active sessions; `DELETE /api/account/sessions/:id` ends one, including the current one.
+- **UI:**
+  - **Signed-out pages:** `/forgot-password`, always the same message, so it never reveals whether an email has an account; and `/reset-password`, which drops the token from the address bar after use.
+  - **Login page:** a "Forgot password?" link.
+  - **Account page** (topbar): change password; signed-in sessions with End or Sign out; personal access tokens per project, with scopes, a 7/30/90-day expiry, the secret shown once with Copy, and Revoke.
+- **Verified live through the UI proxy:** reset 202 → complete 204 → reuse refused (422); sign in with the new password; sessions listed; password change refused with a wrong current password and accepted with the right one; token created.
+- **Restarts:** the dev `bin/jobs` worker was restarted so the reset email picks up `config.x.ui_url`. A worker started before that setting renders `{}` as the link base.
+
+**Researcher ownership:**
+- **Recording:** `experiments_plans.created_by_id` is set when a plan is created.
+- **Backfill:** a data migration recovers the creator of existing plans from their audited `plan:create` event. All 3 dev plans got their creator back; plans with no such event stay maintainer-only.
+- **Check:** `Api::BaseController#authorize_plan_owner!` guards every experiment write: manifest create / update / accept, run start / cancel / execute, artifact declare / seal, and result ingest. Researchers may change only plans they created. Project maintainers and system admins may change any (new `Access::Policy#manage_experiments?`). A refusal is 403 `not_plan_owner`, audited as `experiments:own`.
+- **Plan JSON:** gains `created_by` and `can_write`.
+- **UI:** the plan list gets an Owner column. The authoring and Accept / Start run / Run now actions are hidden where you can't write, with a note saying who can.
+- **Test fixtures** now set the writing researcher as the plan creator.
+
+**Production email:** `config/initializers/mail_delivery.rb` reads `VERDEFLOW_SMTP_ADDRESS` / `_PORT` (587) / `_USERNAME` / `_PASSWORD` / `_AUTHENTICATION` / `_DOMAIN` and `VERDEFLOW_MAIL_FROM` (the sender; it was `from@example.com`). Mail link hosts follow `VERDEFLOW_UI_URL`.
+- **With SMTP:** SMTP delivery with STARTTLS, and delivery errors are raised, so invitations report `sent` or `failed`.
+- **Without SMTP:** production does not attempt delivery (invitations report `unconfirmed`); development keeps its own settings.
+- **Checks:** `test/initializers/mail_delivery_test.rb` (6), plus a production-mode runner check of both cases.
+
+**Lab-operator actions:** moved to the meter epic #86. There are no lab actions (commissioning paths, power control) for `Access::Policy#operate_lab?` to guard yet.
+
+Checks for this branch: Rails 162 tests (admin 10, account 6, ownership 6, mail 6 new), RuboCop + Packwerk clean; UI tsc, vitest 22, and build pass (lint at 11 warnings, all the existing `set-state-in-effect` load pattern). Projects, memberships, invitations, admin, account, and reset endpoints are documented in `doc/openapi.yaml`. Dev data: `newperson@verdeflow.local` had its password reset and changed during live checks.
+
 ## Next work
 
-1. Open the #85 PR; then the external power meter epic #86 starting with #33 (physical meter adapter contract). Follow-ups: release a run's reservation on agent `complete`/`fail`; the generator participant over the same `/api/agent/...` surface; run the Rust and Python suites in CI. Then mTLS enrollment (#35) to bind machine identity to a certificate.
+1. The external power meter epic #86, starting with #33 (physical meter adapter contract + conformance fixtures). It also carries the project `lab_operator` actions (`Access::Policy#operate_lab?`) moved from #91. Follow-ups: release a run's reservation on agent `complete`/`fail`; the generator participant over the same `/api/agent/...` surface; run the Rust and Python suites in CI; mTLS enrollment (#35) to bind machine identity to a certificate; an S3/MinIO evidence backend and Parquet samples (#10).
 2. Reconcile `Experiments::Manifest` JSONB validation with `manifest.schema.json` (full two-layer validation on submission, incl. the `canonicalization` casing: model column `RFC8785` vs document field `rfc8785`).
 3. Remaining: Rust load generator (#26), CLI (#31/#32), React UI (#17/#39–41), machine enrollment + mTLS (#35), and the physical-lab path (#33–38, hardware-gated).
 

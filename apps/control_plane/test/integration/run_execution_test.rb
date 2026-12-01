@@ -16,7 +16,7 @@ class RunExecutionTest < ActionDispatch::IntegrationTest
     Membership.create!(user: @researcher, project: @project, role: "researcher")
     Membership.create!(user: @viewer, project: @project, role: "viewer")
 
-    @manifest = Experiments::Plan.create!(project: @project, title: "Plan")
+    @manifest = Experiments::Plan.create!(project: @project, title: "Plan", created_by_id: @researcher.id)
       .manifests.create!(revision: 1, schema_version: "0.1.0",
         content: { "method" => { "measurement_window_s" => 2 },
                    "measurement" => { "instruments" => [ { "kind" => "utilization_tdp", "config" => { "tdp_w" => 28 } } ] } })

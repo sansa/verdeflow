@@ -6,6 +6,7 @@ type SessionState = 'unknown' | 'authenticated' | 'anonymous'
 interface AuthValue {
   state: SessionState
   labAdmin: boolean
+  systemAdmin: boolean
   login: (email: string, password: string) => Promise<void>
   logout: () => Promise<void>
   onUnauthorized: () => void
@@ -17,20 +18,21 @@ const AuthContext = createContext<AuthValue | null>(null)
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<SessionState>('unknown')
   const [labAdmin, setLabAdmin] = useState(false)
+  const [systemAdmin, setSystemAdmin] = useState(false)
 
   // Probe the session on load: GET /api/session succeeds only when authenticated
   // and tells us whether this user may manage the lab registry.
   useEffect(() => {
     api
       .session()
-      .then((r) => { setLabAdmin(r.user.lab_admin); setState('authenticated') })
+      .then((r) => { setLabAdmin(r.user.lab_admin); setSystemAdmin(Boolean(r.user.system_admin)); setState('authenticated') })
       .catch(() => setState('anonymous'))
   }, [])
 
   const login = useCallback(async (email: string, password: string) => {
     await api.login(email, password)
     const r = await api.session()
-    setLabAdmin(r.user.lab_admin)
+    setLabAdmin(r.user.lab_admin); setSystemAdmin(Boolean(r.user.system_admin))
     setState('authenticated')
   }, [])
 
@@ -39,6 +41,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       await api.logout()
     } finally {
       setLabAdmin(false)
+      setSystemAdmin(false)
       setState('anonymous')
     }
   }, [])
@@ -48,7 +51,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const refresh = useCallback(async () => {
     try {
       const r = await api.session()
-      setLabAdmin(r.user.lab_admin)
+      setLabAdmin(r.user.lab_admin); setSystemAdmin(Boolean(r.user.system_admin))
       setState('authenticated')
     } catch {
       setState('anonymous')
@@ -56,7 +59,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [])
 
   return (
-    <AuthContext.Provider value={{ state, labAdmin, login, logout, onUnauthorized, refresh }}>
+    <AuthContext.Provider value={{ state, labAdmin, systemAdmin, login, logout, onUnauthorized, refresh }}>
       {children}
     </AuthContext.Provider>
   )

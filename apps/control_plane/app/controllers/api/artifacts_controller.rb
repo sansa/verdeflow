@@ -21,6 +21,7 @@ class Api::ArtifactsController < Api::BaseController
     return unless authorize_project!("experiments:write")
 
     run = project_runs.find_by!(public_id: params[:run_run_id])
+    return unless authorize_plan_owner!(run.manifest.plan)
     attempt = run.attempts.find_by!(public_id: params[:attempt_id]) if params[:attempt_id].present?
     artifact = run.artifacts.create!(
       kind: params.require(:kind),
@@ -41,6 +42,7 @@ class Api::ArtifactsController < Api::BaseController
     return unless authorize_project!("experiments:write")
 
     artifact = project_artifacts.find_by!(public_id: params[:artifact_id])
+    return unless authorize_plan_owner!(artifact.run.manifest.plan)
     artifact.seal!(byte_size: params.require(:byte_size), sha256: params.require(:sha256))
     AuditEvent.record!(actor: Current.user, project: current_project, action: "artifact:seal",
       outcome: artifact.sealed? ? "allowed" : "denied", resource: artifact, ip_address: request.remote_ip)

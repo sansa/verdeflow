@@ -32,7 +32,7 @@ class AttemptGrantIssuanceTest < ActionDispatch::IntegrationTest
       "measurement" => { "instruments" => [ { "kind" => "otii_arc", "schema_version" => "1.0.0", "resource_id" => CHANNEL, "config" => {} } ] },
       "resources" => resources
     }
-    manifest = Experiments::Plan.create!(project: @project, title: "Plan")
+    manifest = Experiments::Plan.create!(project: @project, title: "Plan", created_by_id: @researcher.id)
       .manifests.create!(revision: 1, schema_version: "0.1.0", content: content)
     manifest.accept!
     manifest
@@ -81,7 +81,7 @@ class AttemptGrantIssuanceTest < ActionDispatch::IntegrationTest
 
   test "a run without participant resources issues no grants" do
     content = { "measurement" => { "instruments" => [ { "kind" => "otii_arc", "schema_version" => "1.0.0", "resource_id" => CHANNEL, "config" => {} } ] } }
-    manifest = Experiments::Plan.create!(project: @project, title: "No participants")
+    manifest = Experiments::Plan.create!(project: @project, title: "No participants", created_by_id: @researcher.id)
       .manifests.create!(revision: 1, schema_version: "0.1.0", content: content)
     manifest.accept!
 
@@ -92,7 +92,7 @@ class AttemptGrantIssuanceTest < ActionDispatch::IntegrationTest
   end
 
   test "a bare manifest with no instruments issues no grants and makes no reservation" do
-    manifest = Experiments::Plan.create!(project: @project, title: "Bare")
+    manifest = Experiments::Plan.create!(project: @project, title: "Bare", created_by_id: @researcher.id)
       .manifests.create!(revision: 1, schema_version: "0.1.0", content: { "x" => 1 })
     manifest.accept!
 

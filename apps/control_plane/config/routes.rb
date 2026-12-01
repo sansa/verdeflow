@@ -4,7 +4,13 @@ Rails.application.routes.draw do
   namespace :api do
     get :csrf, to: "csrf#show"
     resource :session, only: %i[show create destroy]
-    resources :password_resets, only: %i[create update], param: :token
+    resources :password_resets, only: %i[create]
+    # The reset token travels in the body, never the URL path.
+    post "password_reset/complete", to: "password_resets#complete", as: :password_reset_complete
+    # The signed-in user's own account.
+    get "account/sessions", to: "account#sessions", as: :account_sessions
+    delete "account/sessions/:id", to: "account#end_session", as: :account_session
+    patch "account/password", to: "account#update_password", as: :account_password
     # An invitee accepts before having an account; the secret travels in the body.
     post "invitation/lookup", to: "invitation_acceptances#show", as: :invitation_lookup
     post "invitation/accept", to: "invitation_acceptances#create", as: :invitation_accept
@@ -28,6 +34,11 @@ Rails.application.routes.draw do
         post :seal, on: :member
       end
       resources :results, only: %i[show], param: :result_id
+    end
+
+    # Installation administration (system admins).
+    namespace :admin do
+      resources :users, only: %i[index update]
     end
 
     # Lab-global instrument registry: read the commissioned device catalog; manage
