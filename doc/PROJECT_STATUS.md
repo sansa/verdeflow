@@ -159,6 +159,10 @@ The control plane can now execute a software-estimator measurement for a run on 
 
 The project page's manifest form now has a **Measurement method** picker that generates the manifest JSON for the software estimators the measure CLI actually implements: CPU utilization × TDP (with package TDP and load-worker fields), Intel RAPL, and Simulated — plus a measurement-window field and a one-line honesty hint per estimator. "Generate manifest" writes the JSON into the (still editable) textarea, so the guided path and raw-JSON path coexist. CodeCarbon is intentionally omitted until its collector adapter exists (it would otherwise fall back to simulated). Verified live: the picker generated a valid `utilization_tdp` manifest, which was submitted, accepted, run, and executed to a real `partial`/`software_estimated` result (17.18 J, 98% coverage). Checks: `npm run build` (tsc -b + vite) and `tsc --noEmit` pass.
 
+## Running experiments on your own hardware
+
+[doc/RUNNING_EXPERIMENTS.md](RUNNING_EXPERIMENTS.md) is the clone-and-run guide for measuring with a software estimator on a self-hosted Linux machine (RAPL or utilization, one click) or a Raspberry Pi (utilization via the one-click stack; the Rust agent for the distributed attempt-lifecycle path with a simulated workload). It covers prerequisites, the three processes (server, `bin/jobs`, UI), the RAPL sysfs permission, and the macOS worker caveat.
+
 ## Next work
 
 1. Extend the live loop to the collector and generator participants over the same `/api/agent/...` surface, and persist an agent event trail. Then mTLS enrollment (#35) to bind machine identity to a certificate.
