@@ -129,6 +129,12 @@ Checks (2026-12-01): from `apps/agent`, `cargo test` — 11 passed (8 agent life
 
 Checks (2026-12-01): from `apps/agent`, `cargo test` — 15 passed (8 lifecycle + 4 loop + 3 transport); `cargo fmt --check` and `cargo clippy -- -D warnings` clean. The loop tests script a multi-connection `std::net::TcpListener` mock (happy path, refused-at-start, fenced-at-complete, failed-workload). Crate remains dependency-free.
 
+## Software-estimator collector (issue #77)
+
+`apps/collector/src/verdeflow_collector/sources.py` adds pluggable software-estimator sources, all tagged `measurement_class: software_estimated`: `RaplSource` (reads the Intel RAPL `energy_uj` counter as an `energy_counter`; Linux/Intel, reader injectable so it is fixture-tested here and runs unchanged on a RAPL host) and `UtilizationTdpSource` (estimates power from live process CPU utilization via psutil and a declared package TDP: `power = cores_used x tdp/cores`; runs anywhere). Each separates acquisition (live) from normalization (raw -> canonical); `bundle()` assembles a finalize-style bundle whose `canonical_samples` validate and feed the analysis worker. The `canonical_sample` stream schema gained an optional `counter` (wrap/reset) block for `energy_counter` sources (additive; all prior examples/contract validators still pass). CodeCarbon fits the same `Source` shape (future adapter).
+
+**Verified live**: measured a real CPU-bound workload with `UtilizationTdpSource` via psutil -> power ~1.75 W (= 28 W TDP / 16 cores for one busy core, so the model validates empirically) -> analyzer -> ~3.2 J, class `software_estimated`, coverage-flagged `partial`. `apps/collector/scripts/estimate_demo.py` reproduces it. Checks: `pytest` on `apps/collector` (15, incl. new source tests) and `apps/analysis` (13) pass; schema `validate_examples`/`validate_contract` still pass. psutil is an optional `[estimators]` extra; RAPL/simulated need no extra.
+
 ## UI navigation (issue #75)
 
 Every UI page renders a breadcrumb (`Breadcrumb` component) whose ancestor levels are links to those pages, plus a back-arrow button that goes up one level (to the parent crumb, else browser history). Trails: Projects → Project → Run, with project/run names resolved. Verified live in the browser (clickable mid-levels and the back button). Checks: `npm run build` + vitest (8, incl. a Breadcrumb test) pass.
