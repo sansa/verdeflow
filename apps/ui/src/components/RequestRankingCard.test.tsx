@@ -1,37 +1,66 @@
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
-import type { RequestEnergy } from '../stats'
+import { summarize, type RequestEnergy } from '../stats'
 import { RequestRankingCard } from './RequestRankingCard'
 
-const row = (index: number, name: string, energy: number, p95: number, rps: number, errors = 0): RequestEnergy => ({
+// A request with per-run values: energy (mJ), p95 (ms), throughput (req/s).
+const row = (index: number, name: string, energy: number[], p95: number[], rps: number[], errors = 0): RequestEnergy => ({
   index, name, method: 'GET', path: `/api/${name}`,
-  energy: { n: 3, mean: energy, sd: 0.1, ci95: 0.2 }, values: [energy],
-  rps, p50: p95 / 3, p95, p99: p95 * 2, errors, requests: 1000, late: 0,
+  energy: summarize(energy), values: energy,
+  rps: rps.reduce((a, b) => a + b, 0) / rps.length, p50: p95[0] / 3, p95: p95.reduce((a, b) => a + b, 0) / p95.length, p99: p95[0] * 2,
+  errors, requests: 1000, late: 0,
+  perRun: { p50: p95.map((x) => x / 3), p95, p99: p95.map((x) => x * 2), rps, errorPct: [errors / 10, errors / 10], latePct: [0, 0] },
 })
 
-const rows = [row(0, 'owners', 2.0, 9, 500), row(1, 'vets', 5.0, 4, 480), row(2, 'pets', 3.0, 20, 300, 5)]
-const order = () => within(screen.getByRole('table')).getAllByRole('row').slice(1).map((tr) => tr.querySelector('td:nth-child(2) div')!.textContent!.replace(/(Worst|Best)$/, ''))
+// vets is clearly the most expensive; owners clearly the cheapest; pets in between.
+const clear = [
+  row(0, 'owners', [2.0, 2.1, 1.9], [9, 9.2, 8.8], [500, 500, 500]),
+  row(1, 'vets', [5.0, 5.1, 4.9], [4, 4.1, 3.9], [480, 482, 478]),
+  row(2, 'pets', [3.0, 3.1, 2.9], [20, 21, 19], [300, 302, 298], 5),
+]
+const order = () => within(screen.getByRole('table')).getAllByRole('row').slice(1)
+  .map((tr) => tr.querySelector('td:nth-child(2) div')!.firstChild!.textContent!)
+const badge = (kind: 'danger' | 'success') => document.querySelector(`tbody .pill.${kind}`)?.textContent ?? null
 const bars = () => [...document.querySelectorAll<HTMLElement>('.heat-bar span')].map((s) => s.style.background)
 
 describe('RequestRankingCard', () => {
-  it('ranks by energy per request by default, worst first, with a heat scale', () => {
-    render(<RequestRankingCard rows={rows} />)
+  it('ranks by energy per request, worst first, with a heat scale', () => {
+    render(<RequestRankingCard rows={clear} />)
     expect(order()).toEqual(['vets', 'pets', 'owners'])
     const [worst, , best] = bars()
     expect(worst).toBe('rgb(194, 41, 41)') // hsl(0, 65%, 46%): red
     expect(best).toBe('rgb(41, 194, 66)') // hsl(130, 65%, 46%): green
-    expect(screen.getByText('Worst')).toBeTruthy()
     expect(screen.getByText('×2.5')).toBeTruthy() // vets vs owners
   })
 
+  it('marks Worst and Best only when clearly separated from every other request', () => {
+    render(<RequestRankingCard rows={clear} />)
+    expect(badge('danger')).toBe('Worst')
+    expect(badge('success')).toBe('Best')
+  })
+
+  it('does not call a request Worst when its interval overlaps another', () => {
+    const noisy = [
+      row(0, 'owners', [3.6, 3.7, 3.8], [3, 3, 3], [500, 500, 500]),
+      row(1, 'vets', [3.9, 4.2, 6.9], [3, 3, 3], [500, 500, 500]), // highest mean, one outlier
+      row(2, 'pets', [3.1, 3.2, 3.2], [3, 3, 3], [500, 500, 500]),
+    ]
+    render(<RequestRankingCard rows={noisy} />)
+    expect(order()[0]).toBe('vets')
+    expect(badge('danger')).toBeNull()
+    expect(screen.getByText('highest mean · overlaps others')).toBeTruthy()
+    expect(badge('success')).toBeNull() // pets is lowest, but vets' wide interval overlaps it too
+  })
+
   it('re-ranks by the chosen view: p95, throughput (lower is worse), errors', () => {
-    render(<RequestRankingCard rows={rows} />)
+    render(<RequestRankingCard rows={clear} />)
     fireEvent.click(screen.getByRole('button', { name: 'Latency p95' }))
     expect(screen.getByRole('button', { name: 'Latency p95' }).getAttribute('aria-pressed')).toBe('true')
     expect(order()).toEqual(['pets', 'owners', 'vets'])
 
     fireEvent.click(screen.getByRole('button', { name: 'Throughput' }))
-    expect(order()).toEqual(['pets', 'vets', 'owners']) // the slowest throughput is worst
+    expect(order()).toEqual(['pets', 'vets', 'owners']) // the lowest throughput is worst
+    expect(badge('danger')).toBe('Worst')
 
     fireEvent.click(screen.getByRole('button', { name: 'Error rate' }))
     expect(order()[0]).toBe('pets')

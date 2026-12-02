@@ -694,9 +694,18 @@ Checks:
 
   **add owner and get owner cost measurably more** than list pet types or specialties: +0.5 mJ per request, with the 95% CI excluding zero.
 - **G1 vs SerialGC, n = 5** (1000 req/s, 40 s): 6.091 vs 6.032 mJ per request, B − A −0.059 mJ (−1.0%), 95% CI −0.296 to +0.177, so **no difference**; latency and power are equal too. With the cold runs gone, the spread fell from about 1 mJ to about 0.15 mJ.
-- **Follow-up:** the ranking marks "Worst" by mean even when its CI overlaps the others (list vets); it could mark only significant leaders.
+- **Follow-up (done in the next change):** the ranking marked "Worst" by mean even when its CI overlapped the others (list vets).
 
 Checks: Rails 240 (1 new: prime plan, acquisition, load spec), RuboCop and Packwerk clean; cargo 43; UI tsc, vitest 57 (prime excluded from comparison; series warm-up round-trip), build, lint at baseline; schemas 12/12.
+
+## Request ranking: Worst and Best only when significant (issue #26) — on `feature/26-mb-ranking-significance`
+
+- The request ranking marks **Worst** or **Best** only when that request is clearly separated from **every** other one: the 95% CI of each difference excludes zero (Welch's t-test on per-run values, in the view's bad direction).
+- Otherwise the top row says "highest mean · overlaps others". The heat colours still follow the means, and a footnote explains the rule.
+- `requestEnergy` now keeps per-run values for every view (p50/p95/p99, throughput, error %, late %), so the rule applies in all views, not only energy.
+- **On the PetClinic n = 5 profile:** list vets (4.59 ± 1.66 mJ, one outlier) is no longer called Worst; no request is called Best, because list pet types and list specialties overlap.
+
+Checks: UI tsc, vitest 59 (clear separation gives badges; overlapping intervals give none; badges also in the throughput view), build, lint at baseline. Checked in headless Chrome on the real profile.
 
 ## Next work
 

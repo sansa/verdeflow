@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { RequestEnergy } from '../stats'
+import { welch, type RequestEnergy } from '../stats'
 
 type ViewKey = 'energy' | 'p95' | 'p50' | 'p99' | 'rps' | 'errors' | 'late'
 
@@ -11,6 +11,8 @@ interface View {
   /** Higher is worse (cost) or better (throughput): the heat scale follows it. */
   worse: 'higher' | 'lower'
   value: (r: RequestEnergy) => number | null
+  /** Per-run values, for telling requests apart (Welch's t-test). */
+  runs: (r: RequestEnergy) => number[]
   format: (v: number) => string
   detail?: (r: RequestEnergy) => string
   hint: string
@@ -21,41 +23,52 @@ const pct = (part: number, whole: number) => (whole > 0 ? (part / whole) * 100 :
 const VIEWS: View[] = [
   {
     key: 'energy', label: 'Energy / request', heading: 'Net energy / request', worse: 'higher',
-    value: (r) => r.energy.mean, format: (v) => `${v.toFixed(2)} mJ`,
+    value: (r) => r.energy.mean, runs: (r) => r.values, format: (v) => `${v.toFixed(2)} mJ`,
     detail: (r) => (r.energy.n === 0 ? 'no valid pair yet' : r.energy.ci95 !== null ? `± ${r.energy.ci95.toFixed(2)} (95% CI) · n=${r.energy.n}` : `n=${r.energy.n} (needs 2 for a CI)`),
     hint: 'Measured net energy of one request: (loaded − idle-baseline power) × window ÷ requests. Optimize from the top.',
   },
   {
     key: 'p95', label: 'Latency p95', heading: 'Latency p95', worse: 'higher',
-    value: (r) => r.p95, format: (v) => `${v.toFixed(1)} ms`, detail: (r) => (r.p50 !== null ? `p50 ${r.p50.toFixed(1)} ms` : ''),
+    value: (r) => r.p95, runs: (r) => r.perRun.p95, format: (v) => `${v.toFixed(1)} ms`, detail: (r) => (r.p50 !== null ? `p50 ${r.p50.toFixed(1)} ms` : ''),
     hint: '95th-percentile latency at the same load: the slow tail users notice. At a fixed rate it counts from the scheduled send time.',
   },
   {
     key: 'p50', label: 'Latency p50', heading: 'Latency p50', worse: 'higher',
-    value: (r) => r.p50, format: (v) => `${v.toFixed(1)} ms`, detail: (r) => (r.p95 !== null ? `p95 ${r.p95.toFixed(1)} ms` : ''),
+    value: (r) => r.p50, runs: (r) => r.perRun.p50, format: (v) => `${v.toFixed(1)} ms`, detail: (r) => (r.p95 !== null ? `p95 ${r.p95.toFixed(1)} ms` : ''),
     hint: 'Median latency at the same load.',
   },
   {
     key: 'p99', label: 'Latency p99', heading: 'Latency p99', worse: 'higher',
-    value: (r) => r.p99, format: (v) => `${v.toFixed(1)} ms`, detail: (r) => (r.p95 !== null ? `p95 ${r.p95.toFixed(1)} ms` : ''),
+    value: (r) => r.p99, runs: (r) => r.perRun.p99, format: (v) => `${v.toFixed(1)} ms`, detail: (r) => (r.p95 !== null ? `p95 ${r.p95.toFixed(1)} ms` : ''),
     hint: '99th-percentile latency: the worst 1% of requests.',
   },
   {
     key: 'rps', label: 'Throughput', heading: 'Throughput', worse: 'lower',
-    value: (r) => r.rps, format: (v) => `${v.toFixed(0)} req/s`,
+    value: (r) => r.rps, runs: (r) => r.perRun.rps, format: (v) => `${v.toFixed(0)} req/s`,
     hint: 'Achieved requests per second. At a fixed rate every request should reach the target; one that falls short could not keep up.',
   },
   {
     key: 'errors', label: 'Error rate', heading: 'Error rate', worse: 'higher',
-    value: (r) => pct(r.errors, r.requests), format: (v) => `${v.toFixed(2)}%`, detail: (r) => `${r.errors.toLocaleString()} of ${r.requests.toLocaleString()}`,
+    value: (r) => pct(r.errors, r.requests), runs: (r) => r.perRun.errorPct, format: (v) => `${v.toFixed(2)}%`, detail: (r) => `${r.errors.toLocaleString()} of ${r.requests.toLocaleString()}`,
     hint: 'Non-2xx responses and transport errors, as a share of requests sent.',
   },
   {
     key: 'late', label: 'Late requests', heading: 'Sent late', worse: 'higher',
-    value: (r) => pct(r.late, r.requests), format: (v) => `${v.toFixed(2)}%`, detail: (r) => `${r.late.toLocaleString()} of ${r.requests.toLocaleString()}`,
+    value: (r) => pct(r.late, r.requests), runs: (r) => r.perRun.latePct, format: (v) => `${v.toFixed(2)}%`, detail: (r) => `${r.late.toLocaleString()} of ${r.requests.toLocaleString()}`,
     hint: 'Fixed rate only: requests sent more than 10 ms behind schedule, because the service or the in-flight limit could not keep up.',
   },
 ]
+
+/**
+ * Whether `a` is clearly worse than `b` in this view: the 95% CI of the
+ * difference (Welch) excludes zero in the bad direction. False when either
+ * side has fewer than two runs.
+ */
+function clearlyWorse(view: View, a: RequestEnergy, b: RequestEnergy): boolean {
+  const d = welch(view.runs(b), view.runs(a)) // a − b
+  if (!d) return false
+  return view.worse === 'higher' ? d.lo > 0 : d.hi < 0
+}
 
 /** Heat colour for a position from best (0) to worst (1): green → amber → red. */
 function heat(t: number): string {
@@ -82,6 +95,13 @@ export function RequestRankingCard({ rows }: { rows: RequestEnergy[] }) {
     .concat(valued.filter((x) => x.v === null || !Number.isFinite(x.v)) as { r: RequestEnergy; v: number }[])
   const badness = (v: number) => (hi === lo ? 0.5 : view.worse === 'higher' ? (v - lo) / (hi - lo) : (hi - v) / (hi - lo))
   const best = view.worse === 'higher' ? lo : hi
+  // Worst / Best only when clearly separated from every other request; with
+  // overlapping intervals the ranking by mean is not conclusive.
+  const top = ranked[0]?.r
+  const bottom = known.length > 1 ? ranked[known.length - 1].r : undefined
+  const others = (r: RequestEnergy) => known.map((x) => x.r).filter((o) => o !== r)
+  const worstIsClear = !!top && known.length > 1 && others(top).every((o) => clearlyWorse(view, top, o))
+  const bestIsClear = !!bottom && others(bottom).every((o) => clearlyWorse(view, o, bottom))
   const energyMin = Math.min(...rows.map((r) => r.energy.mean).filter((m): m is number => m !== null && m > 0))
 
   return (
@@ -125,8 +145,10 @@ export function RequestRankingCard({ rows }: { rows: RequestEnergy[] }) {
                 <td>
                   <div>
                     {r.name}
-                    {i === 0 && has && known.length > 1 && v !== best && <span className="pill danger" style={{ marginLeft: 8 }}>Worst</span>}
-                    {has && known.length > 1 && v === best && <span className="pill success" style={{ marginLeft: 8 }}>Best</span>}
+                    {i === 0 && has && known.length > 1 && (worstIsClear
+                      ? <span className="pill danger" style={{ marginLeft: 8 }} title="Clearly worse than every other request (95% CI)">Worst</span>
+                      : v !== best && <span className="muted tiny" style={{ marginLeft: 8 }} title="Its interval overlaps another request's: not conclusively the worst">highest mean · overlaps others</span>)}
+                    {r === bottom && bestIsClear && <span className="pill success" style={{ marginLeft: 8 }} title="Clearly better than every other request (95% CI)">Best</span>}
                   </div>
                   <div className="muted tiny">{r.method && <span className="pill" style={{ marginRight: 6 }}>{r.method}</span>}<code>{r.path}</code></div>
                 </td>
@@ -153,6 +175,8 @@ export function RequestRankingCard({ rows }: { rows: RequestEnergy[] }) {
       </table>
       <p className="muted tiny" style={{ marginTop: 10, marginBottom: 0 }}>
         The colour runs from the best request (green) to the worst (red) in this view; the bar length is the value relative to the largest.
+        <strong> Worst</strong> and <strong>Best</strong> are shown only when that request is clearly separated from every other one
+        (the 95% CI of each difference excludes zero); otherwise the order by mean is not conclusive.
         {viewKey === 'energy' && ' A near-zero or negative energy is within measurement noise; overlapping intervals cannot be told apart.'}
       </p>
     </div>
