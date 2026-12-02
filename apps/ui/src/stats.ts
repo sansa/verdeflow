@@ -257,6 +257,8 @@ export interface RequestEnergy {
   path: string | null
   energy: Summary // net mJ per request over the request's runs
   values: number[] // per-run net mJ per request
+  // Per-run values of the other metrics, for significance tests in the ranking.
+  perRun: { p50: number[]; p95: number[]; p99: number[]; rps: number[]; errorPct: number[]; latePct: number[] }
   rps: number | null
   p50: number | null
   p95: number | null
@@ -289,6 +291,14 @@ export function requestEnergy(runs: RunSummary[]): RequestEnergy[] {
       path: one?.path ?? null,
       energy: summarize(values),
       values,
+      perRun: {
+        p50: nums(loads.map((l) => l.latency_ms.p50)),
+        p95: nums(loads.map((l) => l.latency_ms.p95)),
+        p99: nums(loads.map((l) => l.latency_ms.p99)),
+        rps: loads.map((l) => l.rps),
+        errorPct: loads.filter((l) => l.requests > 0).map((l) => ((l.http_errors + l.transport_errors) / l.requests) * 100),
+        latePct: loads.filter((l) => l.requests > 0).map((l) => ((l.late ?? 0) / l.requests) * 100),
+      },
       rps: mean(loads.map((l) => l.rps)),
       p50: mean(nums(loads.map((l) => l.latency_ms.p50))),
       p95: mean(nums(loads.map((l) => l.latency_ms.p95))),
