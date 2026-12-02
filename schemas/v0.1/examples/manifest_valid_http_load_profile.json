@@ -9,7 +9,8 @@
     "warmup_s": 30,
     "measurement_window_s": 60,
     "baseline": "idle",
-    "profile": "per_request"
+    "profile": "per_request",
+    "series_warmup_s": 60
   },
   "workload": {
     "kind": "http_load",

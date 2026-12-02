@@ -8,6 +8,8 @@
 # - Request bodies are serialized here (JSON), so the agent sends bytes as-is.
 # - rate_rps (1.2.0): a fixed total rate (open loop); nil for a closed loop.
 # - A per-request profile run (run.request_index) sends only that request.
+# - A prime run sends the whole mix for method.series_warmup_s, without its own
+#   warm-up: it is the series' warm-up.
 module LoadSpec
   VERSIONS = %w[1.1.0 1.2.0].freeze
   class NotApplicable < StandardError; end
@@ -27,8 +29,8 @@ module LoadSpec
     base = url.path.to_s.chomp("/")
     {
       mode: run.condition == "baseline" ? "idle" : "load",
-      warmup_s: content.dig("method", "warmup_s").to_f,
-      duration_s: content.dig("method", "measurement_window_s").to_f,
+      warmup_s: run.condition == "prime" ? 0.0 : content.dig("method", "warmup_s").to_f,
+      duration_s: run.condition == "prime" ? content.dig("method", "series_warmup_s").to_f : content.dig("method", "measurement_window_s").to_f,
       concurrency: config.fetch("concurrency"),
       timeout_s: (config["timeout_s"] || DEFAULT_TIMEOUT_S).to_f,
       rate_rps: config["rate_rps"]&.to_f,

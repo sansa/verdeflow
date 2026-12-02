@@ -673,6 +673,31 @@ Checks:
 - UI: vitest 56 (t-table values, Welch, ranking views and heat, compare verdicts, valid-only samples), build, lint at baseline.
 - Schemas: contract 12/12.
 
+## Series warm-up (prime run) and 5-repetition reruns (issue #26) — on `feature/26-mb-series-prime-run`
+
+- **`method.series_warmup_s`:**
+  - a series starts with a **prime run** (condition `prime`, repetition 0) that applies the whole mix at the same load for that long, so a freshly started service is warm (JIT, caches) before anything is measured;
+  - the run is recorded with its evidence but **excluded from every statistic and comparison**, and shown as P in the series card and as a "Prime" pill;
+  - its load spec has no extra warm-up and lasts `series_warmup_s`;
+  - collector acquisition, the agent launcher deadline, and the watchdog are run-aware (`ManifestSpec.acquisition_s(manifest, run:)`);
+  - the migration allows the `prime` condition, and the form has a "Series warm-up (s)" field (default 60).
+- **Verified live:** every series started from a freshly restarted PetClinic container. Each prime run absorbed the cold JVM (all requests late, p50 15–43 s), and **every measured run after it was valid** (0 of 61 partial), at the exact fixed rate with almost no late requests.
+- **Per-request profile, n = 5** (500 req/s, 30 s; 31 runs):
+
+  | Request | Net energy / request (95% CI) |
+  | --- | --- |
+  | list vets | 4.59 ± 1.66 mJ (one outlier run at 6.95) |
+  | add owner | 3.74 ± 0.19 |
+  | get owner | 3.66 ± 0.19 |
+  | list specialties | 3.25 ± 0.23 |
+  | list pet types | 3.18 ± 0.20 |
+
+  **add owner and get owner cost measurably more** than list pet types or specialties: +0.5 mJ per request, with the 95% CI excluding zero.
+- **G1 vs SerialGC, n = 5** (1000 req/s, 40 s): 6.091 vs 6.032 mJ per request, B − A −0.059 mJ (−1.0%), 95% CI −0.296 to +0.177, so **no difference**; latency and power are equal too. With the cold runs gone, the spread fell from about 1 mJ to about 0.15 mJ.
+- **Follow-up:** the ranking marks "Worst" by mean even when its CI overlaps the others (list vets); it could mark only significant leaders.
+
+Checks: Rails 240 (1 new: prime plan, acquisition, load spec), RuboCop and Packwerk clean; cargo 43; UI tsc, vitest 57 (prime excluded from comparison; series warm-up round-trip), build, lint at baseline; schemas 12/12.
+
 ## Next work
 
 1. The external power meter epic #86: finish #34 by running `doc/protocol/INA260_QUALIFICATION.md` on the Pi with a reference instrument (the code is in); then #13/#36 cross-host coordination and #14, the first Pi DC measurement. It also carries the project `lab_operator` actions (`Access::Policy#operate_lab?`) moved from #91. Follow-ups: the generator participant over the same `/api/agent/...` surface; mTLS enrollment (#35) to bind machine identity to a certificate; an S3/MinIO evidence backend and Parquet samples (#10).

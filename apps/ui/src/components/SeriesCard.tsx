@@ -16,7 +16,7 @@ function duration(s: number): string {
 export function SeriesCard({ projectId, series, plannedRuns, perRunS, canRun, busy, onStart, onCancel }: {
   projectId: string
   series: Series[]
-  plannedRuns: { repetitions: number; baseline: boolean; loadsPerRepetition: number }
+  plannedRuns: { repetitions: number; baseline: boolean; loadsPerRepetition: number; primeS: number }
   perRunS: number // collector acquisition + cooldown, for an estimate
   canRun: boolean
   busy: boolean
@@ -25,7 +25,7 @@ export function SeriesCard({ projectId, series, plannedRuns, perRunS, canRun, bu
 }) {
   const latest = series[0]
   const active = latest && (latest.state === 'pending' || latest.state === 'running')
-  const total = plannedRuns.repetitions * (plannedRuns.loadsPerRepetition + (plannedRuns.baseline ? 1 : 0))
+  const total = plannedRuns.repetitions * (plannedRuns.loadsPerRepetition + (plannedRuns.baseline ? 1 : 0)) + (plannedRuns.primeS > 0 ? 1 : 0)
 
   return (
     <div className="card">
@@ -41,7 +41,8 @@ export function SeriesCard({ projectId, series, plannedRuns, perRunS, canRun, bu
       <p className="muted tiny" style={{ marginTop: 0 }}>
         {plannedRuns.repetitions} repetition{plannedRuns.repetitions === 1 ? '' : 's'}
         {plannedRuns.loadsPerRepetition > 1 ? `, each running ${plannedRuns.loadsPerRepetition} requests separately` : ''}
-        {plannedRuns.baseline ? ', each with an idle baseline' : ''}: {total} run{total === 1 ? '' : 's'}, about {duration(total * perRunS)}.
+        {plannedRuns.baseline ? ', each with an idle baseline' : ''}
+        {plannedRuns.primeS > 0 ? `, after a ${plannedRuns.primeS} s warm-up run` : ''}: {total} run{total === 1 ? '' : 's'}, about {duration(total * perRunS + plannedRuns.primeS)}.
       </p>
       {!latest ? <p className="muted tiny" style={{ margin: 0 }}>No series yet.</p> : (
         <>
@@ -61,11 +62,12 @@ export function SeriesCard({ projectId, series, plannedRuns, perRunS, canRun, bu
           <div className="series-steps" role="list" aria-label="Series progress">
             {latest.plan.map((step) => {
               const run = latest.runs.find((r) => r.position === step.position)
-              const what = step.condition === 'baseline' ? 'idle baseline' : step.request_index !== undefined ? `request ${step.request_index + 1}` : 'load'
+              const what = step.condition === 'prime' ? 'warm-up (prime) run, not measured for comparison'
+                : step.condition === 'baseline' ? 'idle baseline' : step.request_index !== undefined ? `request ${step.request_index + 1}` : 'load'
               const label = `#${step.position} ${what} (repetition ${step.repetition})${run ? `: ${run.state}` : ': not started'}`
               const cell = (
                 <>
-                  <span className="series-step-kind">{step.condition === 'baseline' ? 'B' : step.request_index !== undefined ? `R${step.request_index + 1}` : 'L'}</span>
+                  <span className="series-step-kind">{step.condition === 'prime' ? 'P' : step.condition === 'baseline' ? 'B' : step.request_index !== undefined ? `R${step.request_index + 1}` : 'L'}</span>
                   {run ? <StatusDot state={run.state} pulse={run.state === 'active'} label={label} /> : <StatusDot variant="neutral" label={label} />}
                 </>
               )
@@ -74,7 +76,7 @@ export function SeriesCard({ projectId, series, plannedRuns, perRunS, canRun, bu
                 : <span key={step.position} role="listitem" className="series-step pending" title={label}>{cell}</span>
             })}
           </div>
-          <p className="muted tiny" style={{ marginBottom: 0 }}>L = loaded run, R<i>n</i> = request <i>n</i> on its own, B = idle baseline. Each cell opens its run.</p>
+          <p className="muted tiny" style={{ marginBottom: 0 }}>P = warm-up (prime) run, L = loaded run, R<i>n</i> = request <i>n</i> on its own, B = idle baseline. Each cell opens its run.</p>
         </>
       )}
     </div>

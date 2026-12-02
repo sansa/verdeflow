@@ -9,7 +9,7 @@ export function WorkloadCard({ content }: { content: unknown }) {
   const d = manifestToDraft(content)
   if (!d) return null
   const total = d.requests.reduce((a, r) => a + r.weight, 0) || 1
-  const runs = d.repetitions * ((d.profile === 'per_request' ? d.requests.length : 1) + (d.baseline ? 1 : 0))
+  const runs = d.repetitions * ((d.profile === 'per_request' ? d.requests.length : 1) + (d.baseline ? 1 : 0)) + (d.seriesWarmupS > 0 ? 1 : 0)
   return (
     <div className="card">
       <div className="section-title">Workload · HTTP load test</div>
@@ -17,7 +17,7 @@ export function WorkloadCard({ content }: { content: unknown }) {
         <span><span className="muted">Service</span> <code>{d.targetUrl}</code></span>
         <span><span className="muted">Load</span> {d.loadModel === 'fixed' ? `fixed ${d.rateRps} req/s, up to ${d.concurrency} in flight` : `closed loop, ${d.concurrency} workers`}</span>
         <span><span className="muted">Measures</span> {d.profile === 'per_request' ? 'each request separately' : 'the whole mix'}</span>
-        <span><span className="muted">Warm-up</span> {d.warmupS} s</span>
+        <span><span className="muted">Warm-up</span> {d.warmupS} s per run{d.seriesWarmupS > 0 ? `, ${d.seriesWarmupS} s before the series` : ''}</span>
         <span><span className="muted">Measured window</span> {d.windowS} s</span>
         <span><span className="muted">Series</span> {runs} runs</span>
         <span><span className="muted">Measured by</span> <code>{d.channel.replace(/^reg:channel\//, '')}</code></span>

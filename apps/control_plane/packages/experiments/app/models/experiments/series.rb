@@ -23,10 +23,14 @@ class Experiments::Series < Experiments::Record
   # (`requests:` the mix size) runs one loaded run per request of the mix per
   # repetition, all sharing that repetition's idle baseline; the request order
   # rotates between repetitions so no request always runs first or last.
-  def self.plan_for(repetitions:, baseline:, randomize: false, seed: nil, requests: nil)
+  #
+  # With `prime: true` the plan starts with a prime run (repetition 0) that warms
+  # a freshly started service before anything is measured.
+  def self.plan_for(repetitions:, baseline:, randomize: false, seed: nil, requests: nil, prime: false)
     rng = Random.new(seed || 0)
     position = 0
-    (1..repetitions).flat_map do |repetition|
+    primer = prime ? [ { "position" => (position += 1), "condition" => "prime", "repetition" => 0 } ] : []
+    primer + (1..repetitions).flat_map do |repetition|
       loads = requests ? (0...requests).map { |i| [ "load", i ] } : [ [ "load", nil ] ]
       loads = loads.rotate(repetition - 1) if requests
       loads = loads.shuffle(random: rng) if requests && randomize
@@ -48,7 +52,7 @@ class Experiments::Series < Experiments::Record
     profile = content.dig("method", "profile") == "per_request" ? Array(content.dig("workload", "config", "requests")).size : nil
     create!(manifest: manifest, repetitions: count, baseline: baseline, created_by_id: created_by_id,
       plan: plan_for(repetitions: count, baseline: baseline, randomize: ordering["randomize"] == true, seed: ordering["seed"],
-        requests: profile))
+        requests: profile, prime: content.dig("method", "series_warmup_s").to_f.positive?))
   end
 
   def total = plan.size

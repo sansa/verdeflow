@@ -124,9 +124,9 @@ export function LoadTestForm({ draft, onChange, channels, errors }: {
   const set = <K extends keyof LoadTestDraft>(key: K, value: LoadTestDraft[K]) => onChange({ ...draft, [key]: value })
   const totalWeight = draft.requests.reduce((a, r) => a + (r.weight > 0 ? r.weight : 0), 0) || 1
   const loadsPerRep = draft.profile === 'per_request' ? draft.requests.length : 1
-  const runs = draft.repetitions * (loadsPerRep + (draft.baseline ? 1 : 0))
+  const runs = draft.repetitions * (loadsPerRep + (draft.baseline ? 1 : 0)) + (draft.seriesWarmupS > 0 ? 1 : 0)
   const perRunS = draft.warmupS + draft.windowS + 15 + draft.cooldownS
-  const minutes = Math.max(1, Math.round((runs * perRunS) / 60))
+  const minutes = Math.max(1, Math.round((runs * perRunS + draft.seriesWarmupS) / 60))
 
   function updateRequest(i: number, r: RequestDraft) {
     set('requests', draft.requests.map((x, j) => (j === i ? r : x)))
@@ -203,6 +203,9 @@ export function LoadTestForm({ draft, onChange, channels, errors }: {
           <NumberField label="Measured window (s)" value={draft.windowS} onChange={(v) => set('windowS', v)} min={1} error={errors.windowS} width={130}
             hint="The load period that is measured" />
           <NumberField label="Cooldown (s)" value={draft.cooldownS} onChange={(v) => set('cooldownS', v)} min={0} hint="Pause between runs" />
+          <NumberField label="Series warm-up (s)" value={draft.seriesWarmupS} onChange={(v) => set('seriesWarmupS', v)} min={0} max={3600} width={130}
+            error={errors.seriesWarmupS}
+            hint="A prime run before the first measured run, so a freshly started service is warm (JIT, caches). Recorded, excluded from statistics. 0 = none" />
           <NumberField label="Repetitions" value={draft.repetitions} onChange={(v) => set('repetitions', v)} min={1} max={50} error={errors.repetitions} />
           <div className="field" style={{ margin: 0 }}>
             <label>What to measure</label>
@@ -243,7 +246,8 @@ export function LoadTestForm({ draft, onChange, channels, errors }: {
         <p className="muted tiny" style={{ marginBottom: 0 }}>
           Each run: {draft.warmupS} s warm-up, then {draft.windowS} s measured
           {draft.loadModel === 'fixed' ? ` at ${draft.rateRps} requests/s` : ''}. A series is {draft.repetitions} repetition{draft.repetitions === 1 ? '' : 's'} ×
-          ({draft.profile === 'per_request' ? `${draft.requests.length} request runs` : 'a loaded run'}{draft.baseline ? ' + an idle baseline' : ''}) = {runs} run{runs === 1 ? '' : 's'}, about {minutes} min.
+          ({draft.profile === 'per_request' ? `${draft.requests.length} request runs` : 'a loaded run'}{draft.baseline ? ' + an idle baseline' : ''})
+          {draft.seriesWarmupS > 0 ? ` after a ${draft.seriesWarmupS} s warm-up run` : ''} = {runs} run{runs === 1 ? '' : 's'}, about {minutes} min.
         </p>
       </section>
     </div>

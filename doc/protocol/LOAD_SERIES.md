@@ -26,6 +26,7 @@ The manifest JSON is generated from the form (shown read-only), and Submit stays
 | Baseline | `method.baseline: "idle"` | Each repetition is paired with an idle run: the target running, nothing sent, the same warm-up and window. |
 | Order | `ordering.randomize`, `ordering.seed` | Pairs alternate (baseline then load, then load then baseline, and so on), or are shuffled reproducibly from the seed. |
 | Pause between runs | `method.cooldown_s` | |
+| Series warm-up | `method.series_warmup_s` | Before the first measured run, a **prime run** applies the whole mix at the same load for this long, so a freshly started service is warm (JIT, caches, connection pools). It is a real, recorded run (condition `prime`, shown as P), but it is **excluded from every statistic and comparison**. Without it, a run against a cold JVM can fall far behind a fixed rate and come out `partial`. |
 | Who takes part | `resources.target`, `resources.load_generator`, `resources.collector_host` | `http_load` requires a target and a load generator; an idle baseline requires a load generator. |
 | What measures | `measurement.instruments[0]` (for example `rapl` on `reg:channel/package-0`) | The collector acquires for `warmup_s + measurement_window_s + 15 s`, which covers the coordination around the window. |
 

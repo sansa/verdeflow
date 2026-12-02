@@ -19,10 +19,12 @@ module ManifestSpec
   # How long the collector acquires. Normally the measurement window; with an
   # http_load workload the window is the load period, so the collector also
   # covers the warm-up and the coordination slack around it.
-  def self.acquisition_s(manifest)
+  # A series' prime run acquires for its own length (series_warmup_s).
+  def self.acquisition_s(manifest, run: nil)
     content = manifest.content || {}
     window = (content.dig("method", "measurement_window_s") || DEFAULT_WINDOW_S).to_f
     return window unless LoadSpec.workload(manifest) && content.dig("resources", "load_generator").present?
+    return content.dig("method", "series_warmup_s").to_f + ACQUISITION_SLACK_S if run&.condition == "prime"
 
     content.dig("method", "warmup_s").to_f + window + ACQUISITION_SLACK_S
   end
@@ -33,7 +35,7 @@ module ManifestSpec
     config = (instrument["config"] || {}).except(*COMMISSIONED_KEYS)
     {
       source: SOURCES.fetch(instrument["kind"], "simulated"),
-      window_s: acquisition_s(manifest),
+      window_s: acquisition_s(manifest, run: run),
       sample_rate_hz: config["sample_rate_hz"] || DEFAULT_SAMPLE_RATE_HZ,
       run_id: run.public_id,
       attempt_id: attempt.public_id,

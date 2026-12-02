@@ -13,7 +13,9 @@ class Experiments::Run < Experiments::Record
   # idle baseline, and for a loaded run the baseline it is compared with.
   belongs_to :series, class_name: "Experiments::Series", optional: true, inverse_of: :runs
   belongs_to :baseline_run, class_name: "Experiments::Run", optional: true
-  CONDITIONS = %w[load baseline].freeze
+  # prime: a series' warm-up run before the first measured run; recorded, but
+  # excluded from every statistic and comparison.
+  CONDITIONS = %w[load baseline prime].freeze
 
   validates :repetition_index, numericality: { only_integer: true, greater_than: 0 }, uniqueness: { scope: :manifest_id }
   validates :state, inclusion: { in: STATES }

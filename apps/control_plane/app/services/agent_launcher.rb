@@ -33,7 +33,7 @@ class AgentLauncher
     raise Unavailable, "vf-agent not found at #{self.class.binary} (build apps/agent or set VERDEFLOW_AGENT_BIN)" unless self.class.available?
 
     FileUtils.mkdir_p(@log_dir)
-    acquisition = ManifestSpec.acquisition_s(@started.run.manifest)
+    acquisition = ManifestSpec.acquisition_s(@started.run.manifest, run: @started.run)
     pids = ordered_grants.to_h do |grant, secret|
       pid = Process.spawn({ "VF_AGENT_GRANT" => secret, "VERDEFLOW_PYTHON" => MeasureRunner.python },
         *command(grant, acquisition), out: log(grant.role), err: [ :child, :out ], pgroup: true)
