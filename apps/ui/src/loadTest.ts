@@ -32,6 +32,7 @@ export interface LoadTestDraft {
   warmupS: number
   windowS: number
   cooldownS: number
+  seriesWarmupS: number // a prime run before the series' first run (0 = none)
   repetitions: number
   baseline: boolean
   randomize: boolean
@@ -55,7 +56,7 @@ export function defaultDraft(channel?: { channel: string; host: string; kind: st
   return {
     targetUrl: 'http://127.0.0.1:9966/petclinic',
     loadModel: 'fixed', rateRps: 500, profile: 'mix',
-    concurrency: 8, timeoutS: 10, warmupS: 30, windowS: 60, cooldownS: 5,
+    concurrency: 8, timeoutS: 10, warmupS: 30, windowS: 60, cooldownS: 5, seriesWarmupS: 60,
     repetitions: 3, baseline: true, randomize: true, seed: 42,
     channel: channel?.channel ?? '', collectorHost: channel?.host ?? '', instrumentKind: channel?.kind ?? 'rapl',
     target: 'reg:host/service-under-test', loadGenerator: 'reg:host/loadgen-local',
@@ -78,6 +79,7 @@ export function validateDraft(d: LoadTestDraft): Record<string, string> {
   if (d.loadModel === 'fixed' && !(d.rateRps > 0 && d.rateRps <= 100000)) errors.rateRps = 'Greater than 0, at most 100000'
   if (!(d.windowS > 0)) errors.windowS = 'Must be greater than 0'
   if (!(d.warmupS >= 0)) errors.warmupS = 'Must be 0 or more'
+  if (!(d.seriesWarmupS >= 0 && d.seriesWarmupS <= 3600)) errors.seriesWarmupS = '0–3600'
   if (!(d.repetitions >= 1 && d.repetitions <= 50)) errors.repetitions = '1–50'
   if (!d.channel) errors.channel = 'Pick a commissioned channel (Devices page)'
   if (!d.target.trim()) errors.target = 'Required'
@@ -106,6 +108,7 @@ export function draftToManifest(d: LoadTestDraft): Record<string, unknown> {
     method: {
       warmup_s: d.warmupS, measurement_window_s: d.windowS, cooldown_s: d.cooldownS, baseline: d.baseline ? 'idle' : 'none',
       profile: d.profile,
+      ...(d.seriesWarmupS > 0 ? { series_warmup_s: d.seriesWarmupS } : {}),
     },
     workload: {
       kind: 'http_load', schema_version: '1.2.0',
@@ -155,6 +158,7 @@ export function manifestToDraft(content: unknown): LoadTestDraft | null {
     warmupS: num(method.warmup_s, 0),
     windowS: num(method.measurement_window_s, 60),
     cooldownS: num(method.cooldown_s, 0),
+    seriesWarmupS: num(method.series_warmup_s, 0),
     repetitions: num(c?.repetitions, 1),
     baseline: method.baseline === 'idle',
     randomize: ordering.randomize === true,

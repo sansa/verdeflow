@@ -246,7 +246,8 @@ export function ManifestDetailPage() {
       {manifest?.state === 'accepted' && (
         <SeriesCard projectId={projectId} series={series} perRunS={perRunS} canRun={!!plan?.can_write} busy={busy}
           plannedRuns={{ repetitions: content?.repetitions ?? 1, baseline: content?.method?.baseline === 'idle',
-            loadsPerRepetition: perRequestProfile ? requestCount : 1 }}
+            loadsPerRepetition: perRequestProfile ? requestCount : 1,
+            primeS: (content?.method as { series_warmup_s?: number } | undefined)?.series_warmup_s ?? 0 }}
           onStart={startSeries} onCancel={cancelSeries} />
       )}
 

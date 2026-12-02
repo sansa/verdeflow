@@ -2,7 +2,9 @@
 # A coordinated run (the manifest declares participants) is driven by local
 # vf-agent processes (AgentLauncher); a one-click estimator run is executed in
 # place (RunExecutionJob). Between runs it waits method.cooldown_s. Once both
-# runs of a repetition exist, the loaded run is linked to its baseline.
+# runs of a repetition exist, the loaded run is linked to its baseline. A
+# prime run (repetition 0, method.series_warmup_s) goes first and warms the
+# service; it is linked to nothing and excluded from statistics.
 # Cancellation is checked between runs; a failed run does not stop the series.
 # If a run's agents exit without concluding its attempt (a crash, or killed at
 # the deadline), the attempt is failed and the run concluded here, which frees
@@ -29,7 +31,7 @@ class SeriesExecutionJob < ApplicationJob
       series.update!(position: series.position + 1)
       execute(started, series)
       conclude_if_open(started)
-      link_baseline(series, step["repetition"])
+      link_baseline(series, step["repetition"]) if step["repetition"].to_i.positive?
       sleep cooldown if cooldown.positive? && series.next_step
     end
     series.update!(state: series.cancel_requested ? "cancelled" : "finished", finished_at: Time.current)

@@ -223,7 +223,8 @@ export interface Attempt {
 
 export type RunState = 'pending' | 'active' | 'finished' | 'failed' | 'cancelled'
 
-export type RunCondition = 'load' | 'baseline'
+// prime: a series' warm-up run, excluded from statistics.
+export type RunCondition = 'load' | 'baseline' | 'prime'
 
 // Series, load, and net figures for a run (#26). Net figures need a valid
 // loaded result and a valid idle-baseline result: net power = loaded - baseline.

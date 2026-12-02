@@ -78,7 +78,7 @@ class CoordinationWatchdog
       return false unless attempt.state == "running"
 
       last = Experiments::ParticipantEvent.where(attempt_id: attempt.id).maximum(:received_at) || attempt.started_at
-      window = ManifestSpec.acquisition_s(attempt.run.manifest)
+      window = ManifestSpec.acquisition_s(attempt.run.manifest, run: attempt.run)
       last.nil? || last < @at - (window.to_f + @grace_s).seconds
     end
 

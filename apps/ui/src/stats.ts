@@ -27,7 +27,7 @@ export interface ManifestStats {
 export function manifestStats(allRuns: RunSummary[], windowS?: number | null): ManifestStats {
   // Idle-baseline runs are a reference, not a measurement of the workload: they
   // are summarized separately (loadStats), never averaged in here.
-  const runs = allRuns.filter((r) => r.condition !== 'baseline')
+  const runs = allRuns.filter((r) => (r.condition ?? 'load') === 'load') // not baselines or prime runs
   const results = runs.map((r) => r.latest_result).filter((r) => r !== null)
   // Per-request profile runs each measure a different request: averaging their
   // energy together would mean nothing (requestEnergy ranks them instead).
@@ -112,7 +112,7 @@ export function loadStats(runs: RunSummary[]): LoadStats {
   // Mix runs only: per-request profile runs are summarized by requestEnergy.
   // Valid runs only, like the energy figures, so a run that went wrong (e.g. a
   // cold service falling behind) does not skew throughput and latency.
-  const loaded = runs.filter((r) => r.condition !== 'baseline' && r.load?.kind === 'http_load' && typeof r.request_index !== 'number'
+  const loaded = runs.filter((r) => (r.condition ?? 'load') === 'load' && r.load?.kind === 'http_load' && typeof r.request_index !== 'number'
     && r.latest_result?.measurement_outcome === 'valid')
   const httpLoads = loaded.map((r) => r.load).filter((l): l is Extract<NonNullable<RunSummary['load']>, { kind: 'http_load' }> => l?.kind === 'http_load')
   const validPower = (cond: 'load' | 'baseline') => nums(runs
@@ -274,7 +274,7 @@ export interface RequestEnergy {
 export function requestEnergy(runs: RunSummary[]): RequestEnergy[] {
   const groups = new Map<number, RunSummary[]>()
   for (const r of runs) {
-    if (r.condition !== 'baseline' && typeof r.request_index === 'number' && r.latest_result?.measurement_outcome === 'valid') {
+    if ((r.condition ?? 'load') === 'load' && typeof r.request_index === 'number' && r.latest_result?.measurement_outcome === 'valid') {
       groups.set(r.request_index, [...(groups.get(r.request_index) ?? []), r])
     }
   }

@@ -24,6 +24,7 @@ const CONDITION_OPTIONS: SelectOption[] = [
   { value: '', label: 'Load & baseline' },
   { value: 'load', label: 'Loaded runs' },
   { value: 'baseline', label: 'Idle baselines' },
+  { value: 'prime', label: 'Warm-up (prime) runs' },
 ]
 const CLASS_OPTIONS: SelectOption[] = [
   { value: '', label: 'Any class' },
@@ -101,7 +102,10 @@ export function RunsTable({ projectId, runs, showManifest = false, emptyText = '
                   {showManifest && <td className="muted tiny">{run.revision !== undefined ? `#${run.revision}` : '—'}</td>}
                   {hasBaselines && (
                     <td>
-                      <span className={`pill${run.condition === 'baseline' ? '' : ' info'}`}>{run.condition === 'baseline' ? 'Baseline' : 'Load'}</span>
+                      <span className={`pill${run.condition === 'load' || !run.condition ? ' info' : run.condition === 'prime' ? ' warning' : ''}`}
+                        title={run.condition === 'prime' ? "The series' warm-up run: excluded from statistics" : undefined}>
+                        {run.condition === 'baseline' ? 'Baseline' : run.condition === 'prime' ? 'Prime' : 'Load'}
+                      </span>
                       {run.request_name && <div className="muted tiny" style={{ marginTop: 3 }}>{run.request_name}</div>}
                     </td>
                   )}

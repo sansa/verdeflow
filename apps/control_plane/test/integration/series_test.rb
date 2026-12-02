@@ -84,6 +84,24 @@ class SeriesTest < ActionDispatch::IntegrationTest
     assert_equal shuffled.call(5), shuffled.call(5)
   end
 
+  test "a series warm-up adds a prime run first that sends the whole mix for series_warmup_s" do
+    plan = Experiments::Series.plan_for(repetitions: 2, baseline: true, prime: true)
+    assert_equal [ [ 1, "prime", 0 ], [ 2, "baseline", 1 ], [ 3, "load", 1 ] ], plan.first(3).map { |s| s.values_at("position", "condition", "repetition") }
+    assert_equal 5, plan.size
+
+    doc = content(method: { "warmup_s" => 5, "measurement_window_s" => 20, "baseline" => "idle", "profile" => "per_request", "series_warmup_s" => 45 })
+    manifest = accepted_manifest(doc)
+    series = Experiments::Series.for_manifest!(manifest, created_by_id: @owner.id)
+    assert_equal "prime", series.plan.first["condition"]
+    started = RunStarter.new(manifest, actor: @owner, project: @project).start!(series: series, series_position: 1, condition: "prime")
+    assert_equal 45 + ManifestSpec::ACQUISITION_SLACK_S, ManifestSpec.acquisition_s(manifest, run: started.run)
+    secret = started.grants.find { |g, _| g.role == "load_generator" }.last
+    get api_agent_attempt_load_spec_path(started.attempt.public_id),
+      params: { machine_identity: RESOURCES["load_generator"] }, headers: { "Authorization" => "Bearer #{secret}" }
+    assert_equal [ "load", 0.0, 45.0, nil ], body.values_at("mode", "warmup_s", "duration_s", "request_index")
+    assert_equal 2, body["requests"].size, "the whole mix, not one request"
+  end
+
   test "a profile run's load spec sends only its own request, at the fixed rate" do
     doc = content(method: { "warmup_s" => 5, "measurement_window_s" => 20, "baseline" => "idle", "profile" => "per_request" },
       workload: workload.merge("schema_version" => "1.2.0").deep_merge("config" => { "rate_rps" => 250 }))

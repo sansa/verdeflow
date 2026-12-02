@@ -397,6 +397,13 @@
           ],
           "default": "mix",
           "description": "For an http_load workload: 'mix' sends the whole request mix in each loaded run; 'per_request' runs each request of the mix on its own (one loaded run per request per repetition, sharing the repetition's idle baseline), so net energy per request is measured for each request type."
+        },
+        "series_warmup_s": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 3600,
+          "default": 0,
+          "description": "Before a series' first run, a prime run applies the workload for this long so a freshly started service is warm (JIT, caches, connection pools). The prime run is recorded but excluded from every statistic and comparison."
         }
       }
     },

@@ -10,7 +10,8 @@ describe('load test draft', () => {
     const manifest = draftToManifest(draft) as Record<string, any>
     expect(manifest.workload.kind).toBe('http_load')
     expect(manifest.workload.schema_version).toBe('1.2.0')
-    expect(manifest.method).toEqual({ warmup_s: 30, measurement_window_s: 60, cooldown_s: 5, baseline: 'idle', profile: 'mix' })
+    expect(manifest.method).toEqual({ warmup_s: 30, measurement_window_s: 60, cooldown_s: 5, baseline: 'idle', profile: 'mix', series_warmup_s: 60 })
+    expect(manifestToDraft(manifest)!.seriesWarmupS).toBe(60)
     const add = manifest.workload.config.requests[2]
     expect(add).toMatchObject({ name: 'add owner', method: 'POST', path: 'api/owners', weight: 1 })
     expect(add.body.firstName).toBe('Load') // parsed JSON, not a string

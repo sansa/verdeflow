@@ -17,7 +17,7 @@ export interface MetricDef {
 // Every metric uses the same runs: loaded mix runs with a valid result. A
 // partial or failed run (e.g. a cold service that fell behind) would otherwise
 // skew throughput and latency while being excluded from energy.
-const loadedMix = (runs: RunSummary[]) => runs.filter((r) => r.condition !== 'baseline' && typeof r.request_index !== 'number'
+const loadedMix = (runs: RunSummary[]) => runs.filter((r) => (r.condition ?? 'load') === 'load' && typeof r.request_index !== 'number'
   && r.latest_result?.measurement_outcome === 'valid')
 const validLoaded = loadedMix
 const httpLoad = (r: RunSummary): HttpLoad | null => (r.load?.kind === 'http_load' ? r.load : null)

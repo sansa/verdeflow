@@ -62,3 +62,10 @@ describe('compare: consistent samples', () => {
     expect(p50.values([...valid, cold])).toEqual([2, 3])
   })
 })
+
+describe('compare: prime runs', () => {
+  it('leaves the series warm-up run out', () => {
+    const net = METRICS.find((m) => m.key === 'net_mj')!
+    expect(net.values([runWith({ net_mj_per_request: 2 }), runWith({ condition: 'prime', net_mj_per_request: 50 })])).toEqual([2])
+  })
+})
