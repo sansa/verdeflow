@@ -707,6 +707,18 @@ Checks: Rails 240 (1 new: prime plan, acquisition, load spec), RuboCop and Packw
 
 Checks: UI tsc, vitest 59 (clear separation gives badges; overlapping intervals give none; badges also in the throughput view), build, lint at baseline. Checked in headless Chrome on the real profile.
 
+## Ranking: median view and outlier runs; 120 s series warm-up default (issue #26) — on `feature/26-mb-ranking-median-outliers`
+
+- **Mean / Median switch** on the request ranking. The median ranks without letting one spiked run pull the order. The other statistic is shown under the ranked one; Worst and Best (a test of means) appear in the mean view only; the Relative column follows the selected statistic.
+- **Outlier runs** are flagged per request: a run more than 3 robust SDs (1.4826 × MAD) from that request's median, given at least 4 runs and MAD > 0. A "1 outlier run" pill gives the value in its tooltip (`median`, `outlierIndices` in `stats.ts`).
+- **Series warm-up default 120 s** in the load-test form (was 60 s): on TeaStore and Shopizer, the first repetition after a 60 s prime still ran high.
+- **Quiet reruns (other Java apps, Green Arch project; see the series plans there).** Gated on package power < 2.0 W for 2 minutes, with browsers closed (the QEMU VM is Docker Desktop's and stays). Idle baselines were ±0.03–0.05 W, against ±0.3–1.0 W with browsers open; all 73 runs valid, 0 errors.
+  - **TeaStore** (30 req/s, n = 5): about 53.7 ± 6.9 mJ > product 33.9 ± 11.0 > home 12.0 / login 10.9 (significant). Category listing has a median of 21.4 with one 140 mJ outlier.
+  - **Shopizer reads** (100 req/s): products in category 13.8 ± 1.1 > product detail 9.0 ± 1.0 > store info 7.5 ± 1.5 (significant).
+  - **Shopizer cart creation** (10 req/s): 48 ± 32 mJ, median 36.
+
+Checks: UI tsc, vitest 63 (median and MAD outliers on the TeaStore case; ranking median view; 120 s default), build, lint at baseline. Checked in headless Chrome on the TeaStore quiet-rerun profile (mean and median views).
+
 ## Next work
 
 1. The external power meter epic #86: finish #34 by running `doc/protocol/INA260_QUALIFICATION.md` on the Pi with a reference instrument (the code is in); then #13/#36 cross-host coordination and #14, the first Pi DC measurement. It also carries the project `lab_operator` actions (`Access::Policy#operate_lab?`) moved from #91. Follow-ups: the generator participant over the same `/api/agent/...` surface; mTLS enrollment (#35) to bind machine identity to a certificate; an S3/MinIO evidence backend and Parquet samples (#10).

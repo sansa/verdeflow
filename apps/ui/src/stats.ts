@@ -309,3 +309,26 @@ export function requestEnergy(runs: RunSummary[]): RequestEnergy[] {
     }
   }).sort((x, y) => (y.energy.mean ?? -Infinity) - (x.energy.mean ?? -Infinity))
 }
+
+/** The median, or null for an empty list. */
+export function median(xs: number[]): number | null {
+  if (xs.length === 0) return null
+  const s = [...xs].sort((a, b) => a - b)
+  const mid = Math.floor(s.length / 2)
+  return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2
+}
+
+/**
+ * Indices of outlier runs: more than `k` robust standard deviations from the
+ * median, where the robust SD is 1.4826 × the median absolute deviation (MAD).
+ * Unlike mean ± SD, this is not pulled by the outlier itself, so it works at
+ * small n. With fewer than 4 runs, or MAD = 0, nothing is flagged.
+ */
+export function outlierIndices(xs: number[], k = 3): number[] {
+  if (xs.length < 4) return []
+  const m = median(xs)!
+  const mad = median(xs.map((x) => Math.abs(x - m)))!
+  if (mad === 0) return []
+  const scale = 1.4826 * mad
+  return xs.flatMap((x, i) => (Math.abs(x - m) > k * scale ? [i] : []))
+}

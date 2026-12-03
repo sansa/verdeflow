@@ -56,7 +56,9 @@ export function defaultDraft(channel?: { channel: string; host: string; kind: st
   return {
     targetUrl: 'http://127.0.0.1:9966/petclinic',
     loadModel: 'fixed', rateRps: 500, profile: 'mix',
-    concurrency: 8, timeoutS: 10, warmupS: 30, windowS: 60, cooldownS: 5, seriesWarmupS: 60,
+    concurrency: 8, timeoutS: 10, warmupS: 30, windowS: 60, cooldownS: 5,
+    // 60 s did not fully warm heavier services (TeaStore, Shopizer): their first repetition still ran high.
+    seriesWarmupS: 120,
     repetitions: 3, baseline: true, randomize: true, seed: 42,
     channel: channel?.channel ?? '', collectorHost: channel?.host ?? '', instrumentKind: channel?.kind ?? 'rapl',
     target: 'reg:host/service-under-test', loadGenerator: 'reg:host/loadgen-local',

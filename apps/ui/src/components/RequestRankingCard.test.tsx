@@ -67,3 +67,29 @@ describe('RequestRankingCard', () => {
     expect(screen.getByText('0.50%')).toBeTruthy()
   })
 })
+
+describe('RequestRankingCard: median and outliers', () => {
+  // A request whose mean is inflated by one outlier run ranks first by mean, not by median.
+  const spiky = [
+    row(0, 'category', [140, 19, 23, 21, 18], [3, 3, 3, 3, 3], [30, 30, 30, 30, 30]),
+    row(1, 'product', [34, 30, 35, 28, 27], [3, 3, 3, 3, 3], [30, 30, 30, 30, 30]),
+    row(2, 'home', [12, 14, 11, 9, 8], [3, 3, 3, 3, 3], [30, 30, 30, 30, 30]),
+  ]
+
+  it('flags the outlier run and shows the median under the mean', () => {
+    render(<RequestRankingCard rows={spiky} />)
+    expect(order()[0]).toBe('category')
+    const pill = screen.getByText('1 outlier run')
+    expect(pill.getAttribute('title')).toMatch(/140\.00 mJ/)
+    expect(screen.getByText('median 21.00 mJ')).toBeTruthy()
+  })
+
+  it('ranks by the median on request, without significance badges', () => {
+    render(<RequestRankingCard rows={spiky} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Median' }))
+    expect(order()).toEqual(['product', 'category', 'home'])
+    expect(badge('danger')).toBeNull()
+    expect(badge('success')).toBeNull()
+    expect(screen.getByText('mean 44.20 mJ')).toBeTruthy()
+  })
+})

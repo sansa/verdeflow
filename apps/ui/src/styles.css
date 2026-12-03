@@ -427,3 +427,4 @@ a.series-step:hover { border-color: var(--border-secondary); background: var(--b
 .compare-pick { display: flex; align-items: flex-end; gap: 16px; flex-wrap: wrap; }
 .compare-headline { font-size: 14px; font-weight: 500; border-left: 3px solid var(--brand); }
 .table tr.differs td { background: var(--bg-warning); }
+.outlier-pill { margin-left: 6px; font-size: 10px; padding: 1px 6px; }
