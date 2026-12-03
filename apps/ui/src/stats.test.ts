@@ -133,3 +133,21 @@ describe('requestEnergy', () => {
     expect(rows[0].late).toBe(6)
   })
 })
+
+describe('median and outliers', () => {
+  it('computes medians', async () => {
+    const { median } = await import('./stats')
+    expect(median([3, 1, 2])).toBe(2)
+    expect(median([4, 1, 3, 2])).toBe(2.5)
+    expect(median([])).toBeNull()
+  })
+
+  it('flags a run far from the median, robustly (MAD), but not ordinary spread', async () => {
+    const { outlierIndices } = await import('./stats')
+    // TeaStore category listing, quiet rerun: one run at 140 mJ among ~20.
+    expect(outlierIndices([140.2, 19.1, 23.0, 21.4, 18.3])).toEqual([0])
+    expect(outlierIndices([3.92, 3.62, 3.77, 3.84, 3.54])).toEqual([]) // PetClinic add owner: no outlier
+    expect(outlierIndices([1, 2, 99])).toEqual([]) // fewer than 4 runs: not judged
+    expect(outlierIndices([5, 5, 5, 5, 9])).toEqual([]) // MAD 0: not judged
+  })
+})

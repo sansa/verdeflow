@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { welch, type RequestEnergy } from '../stats'
+import { median, outlierIndices, welch, type RequestEnergy } from '../stats'
 
 type ViewKey = 'energy' | 'p95' | 'p50' | 'p99' | 'rps' | 'errors' | 'late'
 
@@ -70,6 +70,29 @@ function clearlyWorse(view: View, a: RequestEnergy, b: RequestEnergy): boolean {
   return view.worse === 'higher' ? d.lo > 0 : d.hi < 0
 }
 
+/**
+ * The other statistic (median under the mean, mean under the median) and any
+ * outlier runs, flagged robustly (> 3 MAD-scaled SDs from the median).
+ */
+function Spread({ view, r, stat }: { view: View; r: RequestEnergy; stat: 'mean' | 'median' }) {
+  const runs = view.runs(r)
+  const m = median(runs)
+  const outliers = outlierIndices(runs).map((i) => runs[i])
+  const mean = view.value(r)
+  const other = stat === 'mean' ? (m !== null ? `median ${view.format(m)}` : '') : (mean !== null ? `mean ${view.format(mean)}` : '')
+  return (
+    <div className="muted tiny">
+      {other}
+      {outliers.length > 0 && (
+        <span className="pill warning outlier-pill"
+          title={`Outlier run${outliers.length > 1 ? 's' : ''}: ${outliers.map((x) => view.format(x)).join(', ')} (more than 3 robust SDs from the median of ${runs.length} runs)`}>
+          {outliers.length} outlier run{outliers.length > 1 ? 's' : ''}
+        </span>
+      )}
+    </div>
+  )
+}
+
 /** Heat colour for a position from best (0) to worst (1): green → amber → red. */
 function heat(t: number): string {
   const clamp = Math.min(1, Math.max(0, t))
@@ -84,8 +107,11 @@ function heat(t: number): string {
  */
 export function RequestRankingCard({ rows }: { rows: RequestEnergy[] }) {
   const [viewKey, setViewKey] = useState<ViewKey>('energy')
+  // Mean (with significance badges) or median (robust to a single outlier run).
+  const [stat, setStat] = useState<'mean' | 'median'>('mean')
   const view = VIEWS.find((v) => v.key === viewKey)!
-  const valued = rows.map((r) => ({ r, v: view.value(r) }))
+  const valueOf = (r: RequestEnergy) => (stat === 'median' ? median(view.runs(r)) ?? view.value(r) : view.value(r))
+  const valued = rows.map((r) => ({ r, v: valueOf(r) }))
   const known = valued.filter((x): x is { r: RequestEnergy; v: number } => x.v !== null && Number.isFinite(x.v))
   const values = known.map((x) => x.v)
   const lo = Math.min(...values)
@@ -100,14 +126,25 @@ export function RequestRankingCard({ rows }: { rows: RequestEnergy[] }) {
   const top = ranked[0]?.r
   const bottom = known.length > 1 ? ranked[known.length - 1].r : undefined
   const others = (r: RequestEnergy) => known.map((x) => x.r).filter((o) => o !== r)
-  const worstIsClear = !!top && known.length > 1 && others(top).every((o) => clearlyWorse(view, top, o))
-  const bestIsClear = !!bottom && others(bottom).every((o) => clearlyWorse(view, o, bottom))
-  const energyMin = Math.min(...rows.map((r) => r.energy.mean).filter((m): m is number => m !== null && m > 0))
+  // The significance test compares means, so the badges are shown in the mean view only.
+  const worstIsClear = stat === 'mean' && !!top && known.length > 1 && others(top).every((o) => clearlyWorse(view, top, o))
+  const bestIsClear = stat === 'mean' && !!bottom && others(bottom).every((o) => clearlyWorse(view, o, bottom))
+  // Relative cost follows the selected statistic (mean or median).
+  const energyMin = Math.min(...rows.map((r) => valueOf(r)).filter((m): m is number => m !== null && m > 0))
 
   return (
     <div className="card">
       <div className="spread" style={{ flexWrap: 'wrap', gap: 10, marginBottom: 8 }}>
         <div className="section-title" style={{ margin: 0 }}>Request ranking</div>
+        <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+        <div className="segmented" role="group" aria-label="Statistic">
+          {(['mean', 'median'] as const).map((k) => (
+            <button key={k} type="button" aria-pressed={stat === k} className={stat === k ? 'on' : ''} onClick={() => setStat(k)}
+              title={k === 'mean' ? 'Mean over runs, with 95% CI and significance badges' : 'Median over runs: robust to a single outlier run'}>
+              {k === 'mean' ? 'Mean' : 'Median'}
+            </button>
+          ))}
+        </div>
         <div className="segmented" role="group" aria-label="Rank requests by">
           {VIEWS.map((v) => (
             <button key={v.key} type="button" aria-pressed={v.key === viewKey} className={v.key === viewKey ? 'on' : ''}
@@ -116,9 +153,10 @@ export function RequestRankingCard({ rows }: { rows: RequestEnergy[] }) {
             </button>
           ))}
         </div>
+        </div>
       </div>
       <p className="muted tiny" style={{ marginTop: 0 }}>
-        Each request ran on its own at the same load, against an idle baseline. Ranked by <strong>{view.heading.toLowerCase()}</strong>, worst first. {view.hint}
+        Each request ran on its own at the same load, against an idle baseline. Ranked by the <strong>{stat}</strong> {view.heading.toLowerCase()}, worst first. {view.hint}
       </p>
       <table className="table ranking">
         <thead>
@@ -145,7 +183,7 @@ export function RequestRankingCard({ rows }: { rows: RequestEnergy[] }) {
                 <td>
                   <div>
                     {r.name}
-                    {i === 0 && has && known.length > 1 && (worstIsClear
+                    {i === 0 && has && known.length > 1 && stat === 'mean' && (worstIsClear
                       ? <span className="pill danger" style={{ marginLeft: 8 }} title="Clearly worse than every other request (95% CI)">Worst</span>
                       : v !== best && <span className="muted tiny" style={{ marginLeft: 8 }} title="Its interval overlaps another request's: not conclusively the worst">highest mean · overlaps others</span>)}
                     {r === bottom && bestIsClear && <span className="pill success" style={{ marginLeft: 8 }} title="Clearly better than every other request (95% CI)">Best</span>}
@@ -154,7 +192,8 @@ export function RequestRankingCard({ rows }: { rows: RequestEnergy[] }) {
                 </td>
                 <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }} className="ranked">
                   <strong>{has ? view.format(v) : '—'}</strong>
-                  {view.detail && <div className="muted tiny">{view.detail(r)}</div>}
+                  {view.detail && stat === 'mean' && <div className="muted tiny">{view.detail(r)}</div>}
+                  <Spread view={view} r={r} stat={stat} />
                 </td>
                 <td>
                   <div className="heat-bar" aria-label={has ? `${Math.round(t * 100)}% of the way from best to worst` : 'no value'}>
@@ -166,7 +205,7 @@ export function RequestRankingCard({ rows }: { rows: RequestEnergy[] }) {
                   return <td key={o.key} style={{ textAlign: 'right' }} className="muted">{ov === null ? '—' : o.format(ov)}</td>
                 })}
                 {viewKey === 'energy' && (
-                  <td style={{ textAlign: 'right' }}>{r.energy.mean !== null && Number.isFinite(energyMin) ? `×${(r.energy.mean / energyMin).toFixed(1)}` : '—'}</td>
+                  <td style={{ textAlign: 'right' }}>{has && Number.isFinite(energyMin) ? `×${(v / energyMin).toFixed(1)}` : '—'}</td>
                 )}
               </tr>
             )
@@ -175,8 +214,9 @@ export function RequestRankingCard({ rows }: { rows: RequestEnergy[] }) {
       </table>
       <p className="muted tiny" style={{ marginTop: 10, marginBottom: 0 }}>
         The colour runs from the best request (green) to the worst (red) in this view; the bar length is the value relative to the largest.
-        <strong> Worst</strong> and <strong>Best</strong> are shown only when that request is clearly separated from every other one
-        (the 95% CI of each difference excludes zero); otherwise the order by mean is not conclusive.
+        <strong> Worst</strong> and <strong>Best</strong> (mean view) are shown only when that request is clearly separated from every other one
+        (the 95% CI of each difference excludes zero); otherwise the order by mean is not conclusive. Runs more than 3 robust standard deviations
+        from a request's median are flagged as outliers; the median view ranks without letting them pull the order.
         {viewKey === 'energy' && ' A near-zero or negative energy is within measurement noise; overlapping intervals cannot be told apart.'}
       </p>
     </div>
