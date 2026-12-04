@@ -321,6 +321,7 @@ export interface Result {
   mean_power_w?: number | null // from the result document
   window_duration_s?: number | null
   quality_flags?: string[]
+  acquisition_flags?: string[] // the collector's verdict: throttled, not_quiet, clipped, …
   document?: Record<string, unknown>
 }
 
@@ -419,7 +420,11 @@ export interface DeviceInventory {
   arch?: string
   os?: { pretty_name: string | null; id: string | null; version_id: string | null; kernel: string | null }
   board?: { model: string | null; revision: string | null }
-  cpu?: { model: string | null; vendor: string | null; logical_cores: number | null; max_mhz: number | null; min_mhz: number | null; governor: string | null }
+  cpu?: {
+    model: string | null; vendor: string | null; logical_cores: number | null; max_mhz: number | null; min_mhz: number | null; governor: string | null
+    scaling_max_mhz?: number | null; scaling_min_mhz?: number | null; arm_freq_mhz?: number | null
+  }
+  storage?: { root_device: string; filesystem: string; kind: 'nvme' | 'sd_or_emmc' | 'usb_or_sata' | 'other'; model: string | null; size_bytes: number | null } | null
   memory?: { total_bytes: number | null; swap_total_bytes: number | null }
   firmware?: { version: string | null; throttled: string | null }
   runtimes?: { python: string | null; java: string | null; docker: string | null }

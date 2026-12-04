@@ -327,6 +327,13 @@ pub fn run_measured_attempt(
     if !spec.authorized() {
         return Ok(Session::refused("prepare", &spec));
     }
+    // Let the host settle before acquisition starts (the other participants
+    // wait for the collector's `start`); the wait's record goes with the spec
+    // into the measurement, which marks a run on an unsettled host partial.
+    let spec_body = match measurer.wait_quiet(&spec.body) {
+        Ok(record) if !record.trim().is_empty() => with_quiet_wait(&spec.body, &record),
+        _ => spec.body.clone(),
+    };
     let start = session.report_when_ready("start")?;
     if !start.authorized() {
         return Ok(Session::refused("start", &start));
@@ -336,7 +343,7 @@ pub fn run_measured_attempt(
         return Ok(Session::refused("collect", &collect));
     }
 
-    let measurement = match session.with_heartbeats(|| measurer.measure(&spec.body)) {
+    let measurement = match session.with_heartbeats(|| measurer.measure(&spec_body)) {
         Ok(output) => output,
         Err(error) => {
             // The reason goes with `fail`, so it shows on the run page rather
@@ -478,6 +485,20 @@ pub fn run_spec_load_attempt(
     Ok(LoopOutcome::Completed)
 }
 
+/// The spec with the quiet-start record added as `quiet_wait`; unchanged if
+/// either document is not a JSON object.
+pub fn with_quiet_wait(spec: &str, record: &str) -> String {
+    use crate::json::Json;
+    match (Json::parse(spec), Json::parse(record)) {
+        (Ok(Json::Obj(mut pairs)), Ok(record @ Json::Obj(_))) => {
+            pairs.retain(|(k, _)| k != "quiet_wait");
+            pairs.push(("quiet_wait".to_string(), record));
+            Json::Obj(pairs).dump()
+        }
+        _ => spec.to_string(),
+    }
+}
+
 /// A `fail` detail: `{"error": "..."}`, bounded so it fits the event's detail
 /// limit.
 pub fn error_detail(error: &str) -> String {
@@ -490,6 +511,25 @@ pub fn error_detail(error: &str) -> String {
 
 #[cfg(test)]
 mod error_detail_tests {
+    #[test]
+    fn the_quiet_record_is_added_to_the_spec() {
+        let spec = super::with_quiet_wait(
+            r#"{"source":"pi5_pmic","window_s":60}"#,
+            r#"{"quiet":true,"waited_s":4.1}"#,
+        );
+        let doc = crate::json::Json::parse(&spec).unwrap();
+        assert_eq!(doc.get("source").unwrap().as_str(), Some("pi5_pmic"));
+        assert_eq!(
+            doc.get("quiet_wait")
+                .unwrap()
+                .get("waited_s")
+                .unwrap()
+                .as_f64(),
+            Some(4.1)
+        );
+        assert_eq!(super::with_quiet_wait("not json", "{}"), "not json");
+    }
+
     #[test]
     fn a_failure_reason_is_bounded_json() {
         let detail = super::error_detail("powerjoular: version `GLIBC_2.38' not found \"x\"");

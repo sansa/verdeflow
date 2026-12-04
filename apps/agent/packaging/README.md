@@ -92,6 +92,21 @@ timeout 4 powerjoular -f /tmp/pj.csv; cat /tmp/pj.csv   # rows of power readings
 
 Then click **Refresh details** on the machine's page. The instrument becomes available again.
 
+## Checks on every Pi run
+
+- **Quiet start.** Before the collector starts, it waits until the board's power has settled: two
+  consecutive 2 s means within 3%, for at most 45 s. You can set this in the PMIC instrument's config
+  (`"quiet": {"max_wait_s": 60, "settle_pct": 3, "max_w": 3.2}`), or turn it off with `"quiet": false`. A run
+  that starts on an unsettled board is **partial** (flag `not_quiet`).
+- **Throttling.** `vcgencmd get_throttled` is read just before and just after the measurement.
+  Under-voltage, frequency capping, throttling, or the soft temperature limit at either end, or one that
+  occurred during the run, makes the run **partial** (flag `throttled`).
+
+  Partial runs are shown, with the reason on the run page, but are not averaged into energy statistics.
+  The readings are kept in the run's native evidence.
+- **Device details.** The machine's page also reports its storage (NVMe, SD card, or USB/SATA, with model
+  and size) and the CPU frequency cap in force. Press **Refresh details** after changing either.
+
 ## Updating, stopping, revoking
 
 - **Update.** Run `sync_to_device.sh` again. Then, on the device, rebuild and restart:
