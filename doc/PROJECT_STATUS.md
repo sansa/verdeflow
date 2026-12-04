@@ -807,6 +807,34 @@ Checks:
 
 Checks: Rails 256 (1 new: the failure reason in the summary), RuboCop clean; agent 52 (2 new: a bounded error detail, an unrunnable PowerJoular), clippy and fmt clean; UI tsc, vitest 77, build, lint at baseline.
 
+## Pi run checks: throttling, quiet start, storage and frequency cap (issue #35) — on `feature/35-mb-pi-run-checks`
+
+The three VerdeFlow additions the GreenArch experiment doc lists before the pilot:
+
+- **Throttling per run.** `measure.py` reads `vcgencmd get_throttled` just before and just after acquisition on any host that has `vcgencmd` (`host_checks.py`). Any of these makes the acquisition partial (flag `throttled`):
+  - under-voltage, frequency capping, throttling, or the soft temperature limit at either end;
+  - one that newly occurred between the two readings.
+
+  The analysis then caps the result at partial, so it is not averaged into energy statistics. The readings and reasons are kept in the native evidence.
+- **Quiet start.**
+  - **Agent side:** before the collector reports `start`, it runs `python -m verdeflow_collector.quiet`. This waits until the host's power has settled: two consecutive 2 s means within 3%, and at most `max_w` if set. It reads the Pi 5 PMIC, or power derived from RAPL. The limit is 45 s.
+  - **Recording:** the wait's record goes into the measurement spec as `quiet_wait`. A run on a host that never settled is partial (flag `not_quiet`). The other participants already wait for the collector's start.
+  - **Configuration:** on by default for `pi5_pmic` and `rapl`. The `pi5_pmic` 1.0.0 config gains an optional `quiet` setting (boolean or `{max_wait_s, settle_pct, max_w}`).
+  - **Run page:** shows a **Disturbed** card (Throttled, Host not quiet), and the result JSON carries `acquisition_flags`.
+- **Device details.**
+  - **Storage:** the inventory reports the root device and filesystem, the kind (NVMe, SD card or eMMC, USB or SATA), the disk model, and the size.
+  - **CPU:** it adds `scaling_max_mhz` and `scaling_min_mhz` (the cap in force) and the Pi firmware's `arm_freq`.
+  - **Machine page:** shows the storage, and "capped at N MHz" when a cap is set.
+
+Checks:
+- **Collector:** 96 tests pass (9 new in `test_host_checks.py`: throttle bits, a settled or unsettled wait with a fake clock, the power ceiling, a throttled run partial with its readings kept, a run on an unsettled host partial).
+- **Agent:** 55 tests pass (quiet record merged into the spec; storage and cap; partition to disk); clippy and fmt are clean.
+- **Rails:** 256 tests pass; RuboCop is clean.
+- **UI:** tsc, vitest 77, build, and lint at baseline pass.
+- **Schema contract:** 12/12.
+- **Live on this laptop:** the quiet wait on RAPL settled after 14 s at 2.68 W.
+- **Not yet run on the Pi:** sync the agent and collector to it.
+
 ## Next work
 
 1. The external power meter epic #86: finish #34 by running `doc/protocol/INA260_QUALIFICATION.md` on the Pi with a reference instrument (the code is in); then #13/#36 cross-host coordination and #14, the first Pi DC measurement. It also carries the project `lab_operator` actions (`Access::Policy#operate_lab?`) moved from #91. Follow-ups: the generator participant over the same `/api/agent/...` surface; mTLS enrollment (#35) to bind machine identity to a certificate; an S3/MinIO evidence backend and Parquet samples (#10).

@@ -76,6 +76,15 @@ function RunStats({ run, results }: { run: Run; results: Result[] }) {
         <div className="val">{attempts.length}</div>
         <div className="sub">{lastAttempt ? `latest ${lastAttempt.state}` : 'none'}{wall !== null ? ` · ${seconds(wall)} wall` : ''}</div>
       </div>
+      {latest?.acquisition_flags && latest.acquisition_flags.some((f) => DISTURBED[f]) && (
+        <div className="metric">
+          <div className="key">Disturbed</div>
+          <div className="val" style={{ fontSize: 13, color: 'var(--text-warning)' }}>
+            {latest.acquisition_flags.filter((f) => DISTURBED[f]).map((f) => DISTURBED[f].label).join(', ')}
+          </div>
+          <div className="sub">{latest.acquisition_flags.filter((f) => DISTURBED[f]).map((f) => DISTURBED[f].why).join(' ')} Partial: not averaged into energy statistics.</div>
+        </div>
+      )}
       {latest?.quality_flags && latest.quality_flags.length > 0 && (
         <div className="metric">
           <div className="key">Quality flags</div>
@@ -84,6 +93,12 @@ function RunStats({ run, results }: { run: Run; results: Result[] }) {
       )}
     </div>
   )
+}
+
+/** Collector flags that mean the host disturbed the run. */
+const DISTURBED: Record<string, { label: string; why: string }> = {
+  throttled: { label: 'Throttled', why: 'The Pi reported under-voltage, frequency capping, throttling, or its temperature limit around the run.' },
+  not_quiet: { label: 'Host not quiet', why: 'The host’s power had not settled when the run started.' },
 }
 
 /** What the load generator applied during the measured window. */

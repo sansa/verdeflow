@@ -38,6 +38,15 @@ export function agentStatus(host: DeviceHost): { variant: Variant; label: string
   return { variant: 'danger', label: 'Offline' }
 }
 
+const STORAGE_KINDS: Record<string, string> = { nvme: 'NVMe', sd_or_emmc: 'SD card or eMMC', usb_or_sata: 'USB or SATA disk', other: 'other' }
+
+function storageText(inv: DeviceInventory): string | null {
+  const s = inv.storage
+  if (!s) return null
+  return [STORAGE_KINDS[s.kind] ?? s.kind, s.model, typeof s.size_bytes === 'number' ? `${Math.round(s.size_bytes / 1e9)} GB` : null, `${s.filesystem} on ${s.root_device}`]
+    .filter(Boolean).join(' · ')
+}
+
 function gb(bytes: number | null | undefined): string | null {
   return typeof bytes === 'number' ? `${(bytes / 1024 ** 3).toFixed(1)} GB` : null
 }
@@ -49,6 +58,7 @@ export function inventoryRows(inv: DeviceInventory): [string, string][] {
     cpu?.model,
     cpu?.logical_cores ? `${cpu.logical_cores} cores` : null,
     cpu?.max_mhz ? `max ${Math.round(cpu.max_mhz)} MHz` : null,
+    cpu?.scaling_max_mhz && cpu.max_mhz && cpu.scaling_max_mhz < cpu.max_mhz ? `capped at ${Math.round(cpu.scaling_max_mhz)} MHz` : null,
     cpu?.governor ? `${cpu.governor} governor` : null,
   ].filter(Boolean).join(' · ')
   const rows: [string, string | null | undefined][] = [
@@ -56,6 +66,7 @@ export function inventoryRows(inv: DeviceInventory): [string, string][] {
     ['OS', inv.os?.pretty_name],
     ['Kernel', [inv.os?.kernel, inv.arch].filter(Boolean).join(' · ')],
     ['CPU', cpuText],
+    ['Storage', storageText(inv)],
     ['Memory', [gb(inv.memory?.total_bytes), inv.memory?.swap_total_bytes ? `swap ${gb(inv.memory.swap_total_bytes)}` : null].filter(Boolean).join(' · ')],
     ['Firmware', inv.firmware?.version],
     ['Throttled', inv.firmware?.throttled],

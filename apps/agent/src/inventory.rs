@@ -158,8 +158,27 @@ pub fn collect(sys: &dyn System, python: &str) -> Json {
                     "governor",
                     Json::opt_str(trimmed(sys.read(&format!("{cpufreq}/scaling_governor")))),
                 ),
+                // The frequency range the governor may use now: a cap set for
+                // the experiment shows here (scaling_max below max_mhz).
+                (
+                    "scaling_max_mhz",
+                    num_opt(khz_to_mhz(sys.read(&format!("{cpufreq}/scaling_max_freq")))),
+                ),
+                (
+                    "scaling_min_mhz",
+                    num_opt(khz_to_mhz(sys.read(&format!("{cpufreq}/scaling_min_freq")))),
+                ),
+                // Raspberry Pi: the firmware's configured ARM frequency (config.txt arm_freq).
+                (
+                    "arm_freq_mhz",
+                    num_opt(
+                        sys.run("vcgencmd", &["get_config", "arm_freq"])
+                            .and_then(|v| v.split('=').nth(1).and_then(|n| n.trim().parse().ok())),
+                    ),
+                ),
             ]),
         ),
+        ("storage", storage(sys)),
         (
             "memory",
             Json::obj(vec![
@@ -293,6 +312,67 @@ pub fn loader_error(output: &str) -> Option<String> {
         .lines()
         .find(|line| MARKERS.iter().any(|m| line.contains(m)))
         .map(|line| line.trim().to_string())
+}
+
+/// The device the root filesystem is on: NVMe, SD card or eMMC, or USB/SATA,
+/// with its model and size. An SD card's latency would dominate database timing.
+fn storage(sys: &dyn System) -> Json {
+    let mounts = sys.read("/proc/mounts").unwrap_or_default();
+    let root = mounts
+        .lines()
+        .filter_map(|l| {
+            let mut f = l.split_whitespace();
+            let (device, mount, fs) = (f.next()?, f.next()?, f.next()?);
+            (mount == "/").then(|| (device.to_string(), fs.to_string()))
+        })
+        .next_back();
+    let Some((device, fs)) = root else {
+        return Json::Null;
+    };
+    let name = device.trim_start_matches("/dev/");
+    let disk = root_disk(name);
+    let (kind, model_file) = match disk.as_deref() {
+        Some(d) if d.starts_with("nvme") => ("nvme", "device/model"),
+        Some(d) if d.starts_with("mmcblk") => ("sd_or_emmc", "device/name"),
+        Some(d) if d.starts_with("sd") => ("usb_or_sata", "device/model"),
+        _ => ("other", ""),
+    };
+    let block = disk.as_ref().map(|d| format!("/sys/block/{d}"));
+    let model = block
+        .as_ref()
+        .filter(|_| !model_file.is_empty())
+        .and_then(|b| trimmed(sys.read(&format!("{b}/{model_file}"))));
+    let size = block
+        .as_ref()
+        .and_then(|b| trimmed(sys.read(&format!("{b}/size"))))
+        .and_then(|s| s.parse::<f64>().ok())
+        .map(|sectors| sectors * 512.0);
+    Json::obj(vec![
+        ("root_device", Json::Str(device)),
+        ("filesystem", Json::Str(fs)),
+        ("kind", Json::Str(kind.to_string())),
+        ("model", Json::opt_str(model)),
+        ("size_bytes", num_opt(size)),
+    ])
+}
+
+/// The whole disk for a partition name: nvme0n1p2 -> nvme0n1, mmcblk0p2 ->
+/// mmcblk0, sda2 -> sda.
+pub fn root_disk(partition: &str) -> Option<String> {
+    if partition.starts_with("nvme") || partition.starts_with("mmcblk") {
+        let cut = partition.rfind('p').filter(|&i| {
+            partition[i + 1..].chars().all(|c| c.is_ascii_digit()) && i + 1 < partition.len()
+        });
+        return Some(cut.map_or(partition, |i| &partition[..i]).to_string());
+    }
+    if partition.starts_with("sd") {
+        return Some(
+            partition
+                .trim_end_matches(|c: char| c.is_ascii_digit())
+                .to_string(),
+        );
+    }
+    None
 }
 
 fn board(sys: &dyn System) -> Json {
@@ -440,6 +520,10 @@ mod tests {
                 ("/proc/cpuinfo", "processor\t: 0\nprocessor\t: 1\nprocessor\t: 2\nprocessor\t: 3\nRevision\t: d04170\n"),
                 ("/sys/devices/system/cpu/cpu0/cpufreq/cpuinfo_max_freq", "2400000\n"),
                 ("/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor", "ondemand\n"),
+                ("/sys/devices/system/cpu/cpu0/cpufreq/scaling_max_freq", "2000000\n"),
+                ("/proc/mounts", "/dev/nvme0n1p2 / ext4 rw,noatime 0 0\n/dev/nvme0n1p1 /boot/firmware vfat rw 0 0\n"),
+                ("/sys/block/nvme0n1/device/model", "Samsung SSD 980 500GB\n"),
+                ("/sys/block/nvme0n1/size", "976773168\n"),
             ]),
             commands: HashMap::from([
                 ("lscpu".to_string(), "Architecture: aarch64\nVendor ID: ARM\nModel name: Cortex-A76\n"),
@@ -554,5 +638,36 @@ mod tests {
         assert!(pj.get("detail").unwrap().as_str().unwrap().contains(
             "cannot run: powerjoular: /lib/aarch64-linux-gnu/libc.so.6: version `GLIBC_2.38'"
         ));
+    }
+
+    #[test]
+    fn storage_and_the_frequency_cap_are_reported() {
+        let inv = collect(&pi5(), "python3");
+        let storage = inv.get("storage").unwrap();
+        assert_eq!(storage.get("kind").unwrap().as_str(), Some("nvme"));
+        assert_eq!(
+            storage.get("model").unwrap().as_str(),
+            Some("Samsung SSD 980 500GB")
+        );
+        assert_eq!(
+            storage.get("size_bytes").unwrap().as_f64(),
+            Some(976_773_168.0 * 512.0)
+        );
+        assert_eq!(
+            inv.get("cpu")
+                .unwrap()
+                .get("scaling_max_mhz")
+                .unwrap()
+                .as_f64(),
+            Some(2000.0)
+        );
+    }
+
+    #[test]
+    fn partitions_map_to_their_disk() {
+        assert_eq!(root_disk("nvme0n1p2").as_deref(), Some("nvme0n1"));
+        assert_eq!(root_disk("mmcblk0p2").as_deref(), Some("mmcblk0"));
+        assert_eq!(root_disk("sda2").as_deref(), Some("sda"));
+        assert_eq!(root_disk("root"), None);
     }
 }

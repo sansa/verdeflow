@@ -21,6 +21,7 @@ import time
 
 from verdeflow_analysis import analyze
 
+from . import host_checks
 from .collector import run_collection
 from .scenarios import CollectorConfig
 from .sources import (CodeCarbonSource, Pi5PmicSource, PowerJoularSource, RaplSource, UtilizationTdpSource, _digest,
@@ -139,6 +140,25 @@ def _measure_simulated(window_s: float, sample_rate_hz: float, config: dict) -> 
     return run_collection(cfg)
 
 
+def _apply_host_checks(b: dict, quiet_wait, throttle) -> None:
+    """Records the quiet-start wait and the throttling readings in the native
+    evidence, and makes the acquisition partial if either disturbed the run."""
+    acquisition = b.setdefault("acquisition", {"outcome": "success", "flags": []})
+    flags = acquisition.setdefault("flags", [])
+    reasons = []
+    if throttle and throttle["reasons"]:
+        flags.append("throttled")
+        reasons.append("throttled: " + ", ".join(throttle["reasons"]))
+    if isinstance(quiet_wait, dict) and quiet_wait.get("quiet") is False:
+        flags.append("not_quiet")
+        reasons.append(f"host not quiet after {quiet_wait.get('waited_s')} s")
+    if reasons and acquisition.get("outcome") == "success":
+        acquisition["outcome"] = "partial"  # shown, but not averaged into energy statistics
+    if quiet_wait is not None or throttle is not None:
+        b["raw"] = {"samples": b.get("raw"), "quiet_wait": quiet_wait, "throttled": throttle,
+                    "disturbed": reasons}
+
+
 MEASURERS = {
     "utilization_tdp": _measure_utilization,
     "rapl": _measure_rapl,
@@ -164,11 +184,18 @@ def main(argv=None) -> int:
         print(json.dumps({"error": f"unknown source {source}"}), file=sys.stderr)
         return 2
 
+    # On a Raspberry Pi, throttling just before or after (or during) the run
+    # makes it partial; see host_checks.
+    check_throttle = host_checks.vcgencmd_present()
+    throttled_start = host_checks.read_throttled() if check_throttle else None
     try:
         b = measurer(window_s, sample_rate_hz, config)
     except Exception as error:  # a missing optional dependency or a live-read failure
         print(json.dumps({"error": f"{source} measurement failed: {error}"}), file=sys.stderr)
         return 1
+    throttled_end = host_checks.read_throttled() if check_throttle else None
+    _apply_host_checks(b, spec.get("quiet_wait"),
+                       host_checks.throttle_record(throttled_start, throttled_end) if check_throttle else None)
 
     channel_ref = spec.get("channel_ref")
     if channel_ref:

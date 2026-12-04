@@ -57,7 +57,9 @@ class Api::ResultsController < Api::BaseController
         # Summary fields from the result document, for the run page's stat cards.
         mean_power_w: result.document&.dig("mean_power_w"),
         window_duration_s: result.document&.dig("window", "duration_s"),
-        quality_flags: Array(result.document&.dig("quality_flags"))
+        quality_flags: Array(result.document&.dig("quality_flags")),
+        # The collector's own verdict: e.g. throttled, not_quiet (the run was disturbed).
+        acquisition_flags: Array(result.document&.dig("acquisition", "flags"))
       }
       json[:document] = result.document if document
       json

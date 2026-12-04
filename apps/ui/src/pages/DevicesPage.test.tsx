@@ -63,6 +63,12 @@ describe('machine helpers', () => {
   })
 
   it('summarize the inventory, leaving unknowns out', () => {
+    const inv = { ...machine('a').agent!.inventory,
+      cpu: { ...machine('a').agent!.inventory.cpu!, scaling_max_mhz: 2000 },
+      storage: { root_device: '/dev/nvme0n1p2', filesystem: 'ext4', kind: 'nvme' as const, model: 'Samsung SSD 980 500GB', size_bytes: 500e9 } }
+    const capped = Object.fromEntries(inventoryRows(inv))
+    expect(capped.CPU).toBe('Cortex-A76 · 4 cores · max 2400 MHz · capped at 2000 MHz · ondemand governor')
+    expect(capped.Storage).toBe('NVMe · Samsung SSD 980 500GB · 500 GB · ext4 on /dev/nvme0n1p2')
     const rows = Object.fromEntries(inventoryRows(machine('a').agent!.inventory))
     expect(rows.CPU).toBe('Cortex-A76 · 4 cores · max 2400 MHz · ondemand governor')
     expect(rows.Memory).toBe('8.0 GB')
