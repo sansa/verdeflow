@@ -393,6 +393,8 @@ export interface InstrumentConnection {
 
 export interface DeviceInstrument {
   resource_id: string
+  /** Created automatically from a source the machine's agent detected. */
+  auto?: boolean
   model: string
   serial: string | null
   driver: string | null
@@ -445,6 +447,8 @@ export interface DeviceAgent {
 
 export interface DeviceHost {
   resource_id: string
+  slug?: string
+  created_at?: string
   role: string
   state: CommissionState
   agent?: DeviceAgent

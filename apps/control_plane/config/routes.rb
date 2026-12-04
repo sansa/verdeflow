@@ -53,9 +53,11 @@ Rails.application.routes.draw do
     # it as a lab operator / system admin.
     namespace :registry do
       get :devices, to: "devices#index"
-      resources :hosts, only: %i[create], param: :slug do
+      resources :hosts, only: %i[create show], param: :slug do
         # Ask the host's device agent to report its inventory again.
         post :refresh, on: :member
+        # Retire the machine: revoke its tokens, retire its instruments.
+        post :decommission, on: :member
         # Add a source the agent detected (pi5_pmic, powerjoular, ...) as an instrument.
         post "sources/:kind", on: :member, to: "hosts#commission_source", as: :commission_source
         # Device-agent tokens (vf-agent --daemon): created once, revocable.

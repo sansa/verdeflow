@@ -167,4 +167,65 @@ class DeviceAgentTest < ActionDispatch::IntegrationTest
     assert_response :unprocessable_entity
     assert_equal "source_not_detected", body["error"]
   end
+
+  test "adding a machine can issue its first token, and the machine goes into service when its agent connects" do
+    login(@admin)
+    post api_registry_hosts_path, params: { slug: "pi-02", role: "target", issue_token: true }, headers: { "X-CSRF-Token" => @csrf }, as: :json
+    assert_response :created
+    assert_match(/\Avfdev_/, body["secret"])
+    host = Resources::Host.find_by!(resource_id: "reg:host/pi-02")
+    assert_equal "planned", host.state
+
+    heartbeat(body["secret"])
+    assert_equal "available", host.reload.state
+
+    get api_registry_host_path("pi-02")
+    assert_response :ok
+    assert_equal "pi-02", body.dig("host", "slug")
+    assert body.dig("host", "agent", "online")
+  end
+
+  test "detected sources become instruments automatically and follow detection" do
+    secret = issue_token["secret"]
+    heartbeat(secret, inventory: { "sources" => [ { "kind" => "pi5_pmic", "available" => true },
+                                                 { "kind" => "codecarbon", "available" => false } ] })
+    channel = Resources::Channel.find_by!(resource_id: "reg:channel/pi-01-pi5-pmic")
+    assert channel.available?
+    assert_equal "hardware_measured", channel.capability["measurement_class"]
+    assert_nil Resources::Channel.find_by(resource_id: "reg:channel/pi-01-codecarbon")
+
+    get api_registry_host_path("pi-01")
+    auto = body.dig("host", "instruments").find { |i| i["resource_id"] == "reg:instrument/pi-01-pi5-pmic" }
+    assert auto["auto"]
+    refute body.dig("host", "instruments").find { |i| i["resource_id"] == "reg:instrument/pi-01-pmic" }["auto"], "hand-added"
+
+    heartbeat(secret, inventory: { "sources" => [ { "kind" => "pi5_pmic", "available" => false } ] })
+    assert_equal "maintenance", channel.reload.state, "no longer detected: not offered to manifests"
+    heartbeat(secret, inventory: { "sources" => [ { "kind" => "pi5_pmic", "available" => true } ] })
+    assert_equal "available", channel.reload.state
+  end
+
+  test "decommissioning retires the machine and its instruments and cuts off its agent" do
+    secret = issue_token["secret"]
+    heartbeat(secret, inventory: { "sources" => [ { "kind" => "powerjoular", "available" => true } ] })
+
+    post decommission_api_registry_host_path("pi-01"), headers: { "X-CSRF-Token" => @csrf }, as: :json
+    assert_response :ok
+    assert_equal "retired", @host.reload.state
+    assert @host.instruments.flat_map(&:channels).all? { |c| c.state == "retired" }
+    assert @host.instruments.all? { |i| i.state == "retired" }
+    assert @host.tokens.all?(&:revoked_at)
+
+    heartbeat(secret)
+    assert_response :unauthorized
+  end
+
+  test "a machine whose channel a run holds cannot be decommissioned" do
+    issue_token
+    start_run({ "target" => PI })
+    post decommission_api_registry_host_path("pi-01"), headers: { "X-CSRF-Token" => @csrf }, as: :json
+    assert_response :conflict
+    assert_equal "machine_in_use", body["error"]
+    assert_equal "available", @host.reload.state
+  end
 end

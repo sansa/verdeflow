@@ -1021,6 +1021,47 @@ paths:
                         grant: { type: string, description: The attempt grant (vfgrant_…), returned once }
                         ready_timeout_s: { type: number }
         '401': { description: Unknown or revoked device token (invalid_device_token) }
+  /registry/hosts:
+    post:
+      tags: [registry]
+      summary: Add a machine (lab operators; browser session)
+      description: With issue_token, its first device-agent token is issued at once and its secret returned once. A new machine is planned until its agent first connects, then available.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [slug, role]
+              properties:
+                slug: { type: string, pattern: "^[A-Za-z0-9_-]+$" }
+                role: { type: string, enum: [target, load_generator, collector, control, other] }
+                issue_token: { type: boolean, default: false }
+      responses:
+        '201': { description: "{host: {resource_id, slug, role, state}, token?, secret?}" }
+        '422': { description: invalid_host (e.g. the slug is taken) }
+  /registry/hosts/{hostSlug}:
+    get:
+      tags: [registry]
+      summary: One machine with its agent, inventory, instruments (auto marks those added from detected sources), and tokens
+      parameters:
+        - { name: hostSlug, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: "{host, can_manage}" }
+        '404': { description: not_found }
+  /registry/hosts/{hostSlug}/decommission:
+    post:
+      tags: [registry]
+      summary: Decommission a machine
+      description: >
+        Revokes its tokens (the agent is refused from its next heartbeat), expires unclaimed roles, and
+        retires the machine, its instruments, and its channels. Its run history is kept. Refused while
+        a run holds one of its channels.
+      parameters:
+        - { name: hostSlug, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: "{host: {resource_id, state: retired}}" }
+        '409': { description: machine_in_use }
   /registry/hosts/{hostSlug}/tokens:
     post:
       tags: [registry]

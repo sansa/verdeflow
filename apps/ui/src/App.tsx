@@ -15,6 +15,7 @@ import { ForgotPasswordPage } from './pages/ForgotPasswordPage'
 import { ResetPasswordPage } from './pages/ResetPasswordPage'
 import { RunDetailPage } from './pages/RunDetailPage'
 import { DevicesPage } from './pages/DevicesPage'
+import { MachineDetailPage } from './pages/MachineDetailPage'
 
 function Shell() {
   const { logout, systemAdmin } = useAuth()
@@ -51,6 +52,7 @@ function Shell() {
           <Route path="/" element={<Navigate to="/projects" replace />} />
           <Route path="/projects" element={<ProjectsPage />} />
           <Route path="/devices" element={<DevicesPage />} />
+          <Route path="/devices/:slug" element={<MachineDetailPage />} />
           <Route path="/users" element={<UsersPage />} />
           <Route path="/account" element={<AccountPage />} />
           <Route path="/settings" element={<SettingsPage />} />

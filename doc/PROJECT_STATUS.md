@@ -765,7 +765,18 @@ Checks: Rails 245 (1 new: the manifest mean excludes baselines, prime runs, and 
   - **`pi5_pmic`:** sums V × A over the PMIC rails at up to 10 Hz; `hardware_measured`, `dc_rail`, uncalibrated. Every rail is kept as native evidence.
   - **`powerjoular`:** read from PowerJoular's per-second CSV; `software_estimated`, `other`.
   - **Schemas:** plugin schemas `instrument.pi5_pmic-1.0.0` and `instrument.powerjoular-1.0.0`.
-- **Devices page.** A **Machines** section shows one card per host:
+- **Devices redesign** (second commit).
+  - **List:** the Devices page lists machines in a table or as cards (the choice is remembered). Machines are paginated (10, 25, or 50 per page), searchable by name, board, OS, or IP, and filtered by in service, online, offline, decommissioned, or all. The list polls every 10 s.
+  - **Add machine:** one dialog creates the host and its first token (`POST /registry/hosts` with `issue_token`), shows the token once, and gives the install steps. A new machine is `planned` until its agent connects, then `available`.
+  - **Machine page** (`/devices/:slug`, `GET /registry/hosts/:slug`):
+    - status, agent, running roles, available channels, and when details were last reported;
+    - the full system inventory and the detected sources;
+    - an instruments table, with each instrument marked added automatically or by hand, plus its state and channel transitions;
+    - an **Add an instrument by hand** form (instrument with a driver such as INA260, then a channel with its capability);
+    - agent tokens;
+    - **Decommission** (`POST /registry/hosts/:slug/decommission`), which revokes tokens, expires unclaimed roles, and retires the machine, its instruments, and its channels. It is refused while a run holds a channel; run history is kept.
+  - **Automatic instruments:** when an inventory arrives, `SourceCatalog.sync!` adds each detected source as an instrument. A source that is no longer detected goes to maintenance and comes back when detected again; a quarantined or retired channel is left alone. **Add as instrument** is no longer needed.
+- **Devices page (first commit, replaced by the redesign).** A **Machines** section showed one card per host:
   - online, offline, or no agent, with the last heartbeat, IP, version, and running roles;
   - the inventory summary and **Refresh**;
   - measurement sources with **Add as instrument**;
@@ -784,6 +795,7 @@ Checks:
 - **Collector:** 87 tests pass (PMIC parsing and sum, PowerJoular CSV).
 - **UI:** tsc, vitest 73 (6 new), build, and lint at baseline pass.
 - **End to end on this laptop:** the daemon came online, stored its inventory, claimed target and collector roles, measured RAPL, and the attempt succeeded with a valid result. The Devices page was checked in headless Chrome.
+- **Redesign checks:** Rails tests in `device_agent_test.rb` now number 11 (4 new: add with token, then into service when the agent connects; automatic instruments following detection; decommission; refused while in use). UI vitest 77 (7 new in `DevicesPage.test.tsx`: helpers, paginated table and the cards toggle, decommissioned machines hidden, add dialog with the one-time token, invalid name, machine page, decommission confirm). Checked in headless Chrome with a live agent: list, cards, add dialog, machine page (CodeCarbon and psutil instruments created automatically), and decommission, after which the agent logged "device token refused".
 - **Not yet run on the Pi.**
 
 ## Next work

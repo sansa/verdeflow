@@ -17,8 +17,9 @@ The device agent (`vf-agent --daemon`) runs all the time under systemd. It:
    and allow port 3000 through the firewall for the device only. Use a wired network or a router for
    experiments. Over a phone hotspot the round trip is 150–400 ms, which loosens the clock alignment
    between machines.
-2. **Add the host.** On the Devices page, under **Commission a device**, add a host with a slug such as `pi-01`.
-3. **Create a token.** On that host's card, click **Create agent token** and copy the token. It is shown only once.
+2. **Add the machine.** On the Devices page, click **Add machine** and enter a name such as `pi-01` and a role.
+   This creates the machine and its agent token together. Copy the token: it is shown only once. You can
+   create more tokens later on the machine's page.
 4. **Copy the agent to the device** from the repository root:
 
    ```sh
@@ -52,14 +53,19 @@ journalctl -u vf-agent -f
 # [vf-agent] vf-agent 0.1.0 daemon reporting to 10.178.178.62:3000
 ```
 
-Within about 10 s the host's card shows **Online**, with the device's details and its measurement sources.
+Within about 10 s the machine shows **Online** in the Devices list. Its page then shows the machine's
+details and the measurement sources it found.
 
 ## 3. Choose what to measure with
 
-On the host's card, click **Add as instrument** next to a detected source, for example the Raspberry Pi 5
-PMIC or PowerJoular. When you then create an HTTP load test, the form's **Measure with** list offers
-that instrument, marked with the agent's online or offline status. Runs that use it are given to this
-device's agent automatically.
+Every detected source becomes an instrument automatically, for example the Raspberry Pi 5 PMIC or
+PowerJoular. A source that stops being detected goes to maintenance until it is detected again. To add a
+meter the agent cannot detect, such as an Otii Arc or an INA260, use **Add an instrument by hand** on the
+machine's page.
+
+When you create an HTTP load test, the form's **Measure with** list offers the machine's available
+instruments, marked with the agent's online or offline status. Runs that use one are given to this
+machine's agent automatically.
 
 | Source | Trust | Boundary |
 | --- | --- | --- |
@@ -81,6 +87,8 @@ device's agent automatically.
 
 - **Stop.** Use `sudo systemctl stop vf-agent`. The card then shows **Offline** within about 35 s. To keep it from
   starting at boot, also run `sudo systemctl disable vf-agent`.
-- **Revoke.** On the Devices page, click **Revoke** on the token. The agent is refused at its next heartbeat and
+- **Decommission.** On the machine's page, click **Decommission**. This revokes its tokens and retires the
+  machine and its instruments, while keeping its run history. It is refused while a run is using the machine.
+- **Revoke.** On the machine's page, click **Revoke** on the token. The agent is refused at its next heartbeat and
   logs that the token was refused. Create a new token and run the installer again to reconnect.
 - **Inspect.** `vf-agent --inventory` prints the inventory the agent would send, as JSON.

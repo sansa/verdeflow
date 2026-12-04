@@ -205,8 +205,11 @@ export const api = {
 
   // Lab-global instrument registry.
   devices: () => request<{ hosts: DeviceHost[]; can_manage: boolean }>('GET', '/registry/devices'),
-  createHost: (slug: string, role: string) =>
-    request<unknown>('POST', '/registry/hosts', { slug, role }),
+  createHost: (slug: string, role: string, issueToken = false) =>
+    request<{ host: { resource_id: string; slug: string; role: string; state: string }; secret?: string; token?: DeviceToken }>(
+      'POST', '/registry/hosts', { slug, role, issue_token: issueToken }),
+  deviceHost: (slug: string) => request<{ host: DeviceHost; can_manage: boolean }>('GET', `/registry/hosts/${slug}`),
+  decommissionHost: (slug: string) => request<{ host: { resource_id: string; state: string } }>('POST', `/registry/hosts/${slug}/decommission`),
   createInstrument: (hostResourceId: string, slug: string, model: string, serial?: string, driver?: string,
     connection?: InstrumentConnection) =>
     request<unknown>('POST', '/registry/instruments', { host_resource_id: hostResourceId, slug, model, serial, driver, connection }),

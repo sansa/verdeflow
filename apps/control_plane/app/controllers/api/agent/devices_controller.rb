@@ -25,7 +25,11 @@ class Api::Agent::DevicesController < Api::Agent::BaseController
     token.update_column(:last_used_at, now)
     attributes = { agent_last_seen_at: now, agent_info: agent_info.merge("ip" => request.remote_ip) }
     attributes.merge!(inventory: inventory, inventory_at: now) if inventory
+    # A newly added machine is in service once its agent connects.
+    attributes[:state] = "available" if %w[planned commissioning].include?(host.state)
     host.update!(attributes)
+    # The sources it detected become (or stop being) instruments automatically.
+    Resources::SourceCatalog.sync!(host) if inventory
     assignments = IDLE_STATES.include?(host.state) ? [] : claim_assignments!(host, now)
 
     render json: { machine_identity: host.resource_id, heartbeat_interval_s: Resources::Host::HEARTBEAT_INTERVAL_S,

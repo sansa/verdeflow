@@ -63,3 +63,60 @@ export function inventoryRows(inv: DeviceInventory): [string, string][] {
   ]
   return rows.filter((r): r is [string, string] => !!r[1])
 }
+
+export function hostSlug(host: DeviceHost): string {
+  return host.slug ?? host.resource_id.replace(/^reg:host\//, '')
+}
+
+/** The name to show for a machine: the hostname its agent reported, else its slug. */
+export function machineName(host: DeviceHost): string {
+  return host.agent?.inventory?.hostname || host.agent?.info.hostname || hostSlug(host)
+}
+
+/** One line about the hardware, for lists: board, or CPU when there is no board model. */
+export function hardwareLine(host: DeviceHost): string {
+  const inv = host.agent?.inventory ?? {}
+  const cpu = inv.cpu
+  const memory = typeof inv.memory?.total_bytes === 'number' ? `${Math.round(inv.memory.total_bytes / 1024 ** 3)} GB` : null
+  const base = inv.board?.model ?? cpu?.model ?? null
+  return [base, cpu?.logical_cores ? `${cpu.logical_cores} cores` : null, memory].filter(Boolean).join(' · ')
+}
+
+/** Available instrument channels on a machine (what a manifest can measure with). */
+export function availableChannels(host: DeviceHost): number {
+  return host.instruments.reduce((n, i) => n + i.channels.filter((c) => c.state === 'available').length, 0)
+}
+
+/** The machine's overall status for lists: decommissioned, or its agent's status. */
+export function machineStatus(host: DeviceHost): { variant: Variant; label: string } {
+  if (host.state === 'retired') return { variant: 'neutral', label: 'Decommissioned' }
+  if (host.state === 'maintenance' || host.state === 'quarantined') return { variant: 'warning', label: host.state === 'maintenance' ? 'Maintenance' : 'Quarantined' }
+  return agentStatus(host)
+}
+
+export type MachineFilter = 'in_service' | 'online' | 'offline' | 'retired' | 'all'
+
+export function matchesFilter(host: DeviceHost, filter: MachineFilter): boolean {
+  const retired = host.state === 'retired'
+  switch (filter) {
+    case 'in_service': return !retired
+    case 'online': return !retired && !!host.agent?.online
+    case 'offline': return !retired && !host.agent?.online
+    case 'retired': return retired
+    default: return true
+  }
+}
+
+export function matchesSearch(host: DeviceHost, query: string): boolean {
+  const q = query.trim().toLowerCase()
+  if (!q) return true
+  const inv = host.agent?.inventory
+  return [hostSlug(host), machineName(host), host.role, inv?.board?.model, inv?.cpu?.model, inv?.os?.pretty_name, host.agent?.info.ip]
+    .some((v) => v?.toLowerCase().includes(q))
+}
+
+
+/** Where a device agent reaches this control plane (the API port on this host). */
+export function controlPlaneAddress(): string {
+  return `${window.location.hostname === 'localhost' ? '<this-machine-ip>' : window.location.hostname}:3000`
+}
