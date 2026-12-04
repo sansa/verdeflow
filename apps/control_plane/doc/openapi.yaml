@@ -972,6 +972,145 @@ paths:
         '403': { description: Wrong machine, non-collector grant, revoked/expired grant, or grant for another attempt }
         '409': { description: The grant's lease was fenced by a newer lease }
         '422': { description: The manifest declares no commissioned channel (no_commissioned_channel) }
+  /agent/device/heartbeat:
+    post:
+      tags: [agent]
+      summary: Device agent heartbeat (vf-agent --daemon; device token)
+      description: >
+        Authenticated by the host's device token (Bearer vfdev_…, created on the Devices page,
+        valid until revoked). Marks the host's agent online, stores what it reports, and hands over
+        the participant roles queued for the host: each assignment's attempt grant is issued now and
+        returned once (no grant secret is stored). An assignment whose attempt has concluded, or whose
+        lease is fenced, is expired instead. A host in maintenance, quarantined, or retired gets none.
+        The agent sends `inventory` on start, about hourly, and after a refresh request, but not while
+        it runs a role.
+      security: [ { deviceTokenAuth: [] } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                info:
+                  type: object
+                  description: version, arch, os, hostname, running ([{attempt, role}]); at most 4 KiB
+                inventory:
+                  type: object
+                  description: >
+                    OS, kernel, arch, board, CPU (model, cores, frequency, governor), memory, firmware,
+                    runtimes, and detected measurement sources [{kind, available, detail}]; at most 32 KiB
+      responses:
+        '200':
+          description: The host's identity and work
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  machine_identity: { type: string, example: "reg:host/pi-01" }
+                  heartbeat_interval_s: { type: integer, example: 10 }
+                  refresh_inventory: { type: boolean, description: The agent should send its inventory }
+                  assignments:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        attempt: { type: string, format: uuid }
+                        role: { type: string, enum: [target, collector, load_generator] }
+                        grant: { type: string, description: The attempt grant (vfgrant_…), returned once }
+                        ready_timeout_s: { type: number }
+        '401': { description: Unknown or revoked device token (invalid_device_token) }
+  /registry/hosts:
+    post:
+      tags: [registry]
+      summary: Add a machine (lab operators; browser session)
+      description: With issue_token, its first device-agent token is issued at once and its secret returned once. A new machine is planned until its agent first connects, then available.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [slug, role]
+              properties:
+                slug: { type: string, pattern: "^[A-Za-z0-9_-]+$" }
+                role: { type: string, enum: [target, load_generator, collector, control, other] }
+                issue_token: { type: boolean, default: false }
+      responses:
+        '201': { description: "{host: {resource_id, slug, role, state}, token?, secret?}" }
+        '422': { description: invalid_host (e.g. the slug is taken) }
+  /registry/hosts/{hostSlug}:
+    get:
+      tags: [registry]
+      summary: One machine with its agent, inventory, instruments (auto marks those added from detected sources), and tokens
+      parameters:
+        - { name: hostSlug, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: "{host, can_manage}" }
+        '404': { description: not_found }
+  /registry/hosts/{hostSlug}/decommission:
+    post:
+      tags: [registry]
+      summary: Decommission a machine
+      description: >
+        Revokes its tokens (the agent is refused from its next heartbeat), expires unclaimed roles, and
+        retires the machine, its instruments, and its channels. Its run history is kept. Refused while
+        a run holds one of its channels.
+      parameters:
+        - { name: hostSlug, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: "{host: {resource_id, state: retired}}" }
+        '409': { description: machine_in_use }
+  /registry/hosts/{hostSlug}/tokens:
+    post:
+      tags: [registry]
+      summary: Create a device-agent token for a host (lab operators; browser session)
+      description: The secret (vfdev_…) is returned once; only its digest is stored. Valid until revoked.
+      parameters:
+        - { name: hostSlug, in: path, required: true, schema: { type: string }, example: pi-01 }
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, properties: { name: { type: string } } }
+      responses:
+        '201': { description: "{token: {id, name, created_at, last_used_at, revoked_at}, secret, machine_identity}" }
+        '403': { description: lab_admin_required }
+  /registry/hosts/{hostSlug}/tokens/{tokenId}:
+    delete:
+      tags: [registry]
+      summary: Revoke a device-agent token
+      description: The agent using it is refused from its next heartbeat; with no active token left, the host's unclaimed assignments expire and its roles run locally again.
+      parameters:
+        - { name: hostSlug, in: path, required: true, schema: { type: string } }
+        - { name: tokenId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '204': { description: Revoked }
+        '403': { description: lab_admin_required }
+  /registry/hosts/{hostSlug}/refresh:
+    post:
+      tags: [registry]
+      summary: Ask the host's device agent to report its inventory again
+      description: The next heartbeat's reply says refresh_inventory; the agent defers it while it runs a role.
+      parameters:
+        - { name: hostSlug, in: path, required: true, schema: { type: string } }
+      responses:
+        '202': { description: "{requested_at, agent_online}" }
+  /registry/hosts/{hostSlug}/sources/{kind}:
+    post:
+      tags: [registry]
+      summary: Add a measurement source the agent detected as an instrument
+      description: >
+        Commissions reg:instrument/<host>-<kind> with one available channel reg:channel/<host>-<kind>,
+        whose capability matches the collector's source, so a manifest can measure with it. Returns
+        the existing channel if it was added before. The source must be in the host's last inventory
+        as available.
+      parameters:
+        - { name: hostSlug, in: path, required: true, schema: { type: string } }
+        - { name: kind, in: path, required: true, schema: { type: string, enum: [pi5_pmic, powerjoular, codecarbon, rapl, utilization_tdp] } }
+      responses:
+        '201': { description: "{channel: {resource_id, state, instrument}}" }
+        '422': { description: unknown_source or source_not_detected }
   /agent/attempts/{attemptId}/measurements:
     parameters:
       - { name: attemptId, in: path, required: true, schema: { type: string, format: uuid } }
@@ -1020,6 +1159,10 @@ paths:
         '503': { description: Server-side analysis failed; nothing is sealed and the attempt stays running }
 components:
   securitySchemes:
+    deviceTokenAuth:
+      type: http
+      scheme: bearer
+      description: A device agent's token (vfdev_…), created on the Devices page and revocable.
     bearerAuth:
       type: http
       scheme: bearer

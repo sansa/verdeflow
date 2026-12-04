@@ -5,7 +5,10 @@ import {
 } from '../loadTest'
 import { Select } from './Select'
 
-export interface ChannelChoice { channel: string; host: string; kind: string; model: string }
+export interface ChannelChoice {
+  channel: string; host: string; kind: string; model: string
+  agent?: 'online' | 'offline' // the host's device agent, when it has one
+}
 
 function FieldError({ text }: { text?: string }) {
   return text ? <div className="field-error">{text}</div> : null
@@ -239,7 +242,7 @@ export function LoadTestForm({ draft, onChange, channels, errors }: {
                 const c = channels.find((x) => x.channel === v)
                 if (c) onChange({ ...draft, channel: c.channel, collectorHost: c.host, instrumentKind: c.kind })
               }}
-              options={channels.map((c) => ({ value: c.channel, label: c.channel.replace(/^reg:channel\//, ''), hint: `${c.model} on ${c.host.replace(/^reg:host\//, '')}` }))} />
+              options={channels.map((c) => ({ value: c.channel, label: c.channel.replace(/^reg:channel\//, ''), hint: `${c.model} on ${c.host.replace(/^reg:host\//, '')}${c.agent === 'offline' ? ' · agent offline' : c.agent === 'online' ? ' · agent online' : ''}` }))} />
             <FieldError text={errors.channel} />
           </div>
         </div>

@@ -68,6 +68,27 @@ The manifest must name the channel (`measurement.instruments[0].resource_id`) an
 the collector host (`resources.collector_host`) so run start issues a collector
 grant.
 
+## Always-on device agent (`--daemon`)
+
+On a lab machine such as a Raspberry Pi, `vf-agent --daemon` runs under systemd and stays connected:
+
+- **Heartbeat.** Every 10 s it sends `POST /api/agent/device/heartbeat` with the host's **device token**
+  (`vfdev_…`, created on the Devices page and valid until revoked). The token comes from `VF_AGENT_TOKEN` or
+  `--token-file`, and the control plane address from `VF_CONTROL_PLANE=host:port` or `--host`/`--port`.
+- **Assigned roles.** A run whose participant (target, collector, or load generator) is a host with an active
+  token is queued for that host's agent. The heartbeat reply hands over the attempt grant, issued at that
+  moment, and the daemon starts the role as a child `vf-agent` with the grant in `VF_AGENT_GRANT`, the same way
+  the control plane's local launcher does.
+- **Inventory** (`src/inventory.rs`). It covers OS, kernel, arch, board, CPU model, cores, frequency and governor,
+  memory, firmware, and Python, Java, and Docker versions. It also detects measurement sources: the Pi 5 PMIC,
+  PowerJoular, CodeCarbon, RAPL, and psutil. The daemon sends the inventory on start, about hourly, and when the
+  reply asks for a refresh, but not while a role runs. Run `vf-agent --inventory` to print it.
+
+To install it on a device, see [`packaging/README.md`](packaging/README.md). There,
+`scripts/sync_to_device.sh` copies the agent to the device and `packaging/install-device-agent.sh` installs
+the systemd service. `scripts/remote_check.sh` is a one-off connection check that needs no token: it hands
+you a single attempt grant to paste on the device.
+
 ## Cross-host coordination (#13/#36)
 
 Every report carries the agent's own clock (`source_utc`), the round-trip time

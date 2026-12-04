@@ -3,7 +3,7 @@
 // mutations, and include credentials so the cookie flows. No token is stored in
 // JS. A 401 means the session expired or is absent.
 import type {
-  AccountSession, AdminUser, AgentEvent, Artifact, Attempt, CoordinationSummary, DeviceHost, InstrumentConnection, Invitation, InvitationEmail, InvitationPreview, MailSettingsState, Manifest, Membership, Pagination, PersonalToken, Plan, Project, ProjectRole, Result, Run, RunSummary, RunsPage, RunsQuery, Series, SessionUser, TokenScope,
+  AccountSession, AdminUser, AgentEvent, Artifact, Attempt, CoordinationSummary, DeviceHost, DeviceToken, InstrumentConnection, Invitation, InvitationEmail, InvitationPreview, MailSettingsState, Manifest, Membership, Pagination, PersonalToken, Plan, Project, ProjectRole, Result, Run, RunSummary, RunsPage, RunsQuery, Series, SessionUser, TokenScope,
 } from './types'
 
 const BASE = import.meta.env.VITE_API_BASE ?? '/api'
@@ -205,8 +205,11 @@ export const api = {
 
   // Lab-global instrument registry.
   devices: () => request<{ hosts: DeviceHost[]; can_manage: boolean }>('GET', '/registry/devices'),
-  createHost: (slug: string, role: string) =>
-    request<unknown>('POST', '/registry/hosts', { slug, role }),
+  createHost: (slug: string, role: string, issueToken = false) =>
+    request<{ host: { resource_id: string; slug: string; role: string; state: string }; secret?: string; token?: DeviceToken }>(
+      'POST', '/registry/hosts', { slug, role, issue_token: issueToken }),
+  deviceHost: (slug: string) => request<{ host: DeviceHost; can_manage: boolean }>('GET', `/registry/hosts/${slug}`),
+  decommissionHost: (slug: string) => request<{ host: { resource_id: string; state: string } }>('POST', `/registry/hosts/${slug}/decommission`),
   createInstrument: (hostResourceId: string, slug: string, model: string, serial?: string, driver?: string,
     connection?: InstrumentConnection) =>
     request<unknown>('POST', '/registry/instruments', { host_resource_id: hostResourceId, slug, model, serial, driver, connection }),
@@ -214,6 +217,15 @@ export const api = {
     request<unknown>('POST', '/registry/channels', { instrument_resource_id: instrumentResourceId, slug, capability }),
   transitionChannel: (resourceId: string, state: string) =>
     request<unknown>('POST', '/registry/channels/transition', { resource_id: resourceId, state }),
+  // Device agents (vf-agent --daemon): tokens, inventory refresh, detected sources.
+  createDeviceToken: (hostSlug: string, name: string) =>
+    request<{ token: DeviceToken; secret: string; machine_identity: string }>('POST', `/registry/hosts/${hostSlug}/tokens`, { name }),
+  revokeDeviceToken: (hostSlug: string, tokenId: string) =>
+    request<unknown>('DELETE', `/registry/hosts/${hostSlug}/tokens/${tokenId}`),
+  refreshDevice: (hostSlug: string) =>
+    request<{ requested_at: string; agent_online: boolean }>('POST', `/registry/hosts/${hostSlug}/refresh`),
+  commissionSource: (hostSlug: string, kind: string) =>
+    request<{ channel: { resource_id: string; state: string; instrument: string } }>('POST', `/registry/hosts/${hostSlug}/sources/${kind}`),
 }
 
 export type Api = typeof api

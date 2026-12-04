@@ -41,14 +41,22 @@ bundle["canonical_samples"]  # feed to the energy analysis worker (apps/analysis
 
 ## Software-estimator sources
 
-Beyond the simulated collector, `sources.py` provides pluggable **software
-estimators** (all tagged `measurement_class: software_estimated`, so they are
-never mistaken for physical measurements):
+Beyond the simulated collector, `sources.py` provides pluggable **host sources**,
+each tagged with its `measurement_class` (the estimators `software_estimated`, so
+they are never mistaken for physical measurements):
 
 - **`RaplSource`** — reads the Intel RAPL energy counter
   (`/sys/class/powercap/intel-rapl:*/energy_uj`) as an `energy_counter`
   (Linux/Intel; the reader is injectable, so it is fixture-tested here and runs
   unchanged on a RAPL host).
+- **`Pi5PmicSource`** (`pi5_pmic`) — Raspberry Pi 5 board power from the PMIC's
+  on-board rail sensors (`vcgencmd pmic_read_adc`): the sum of V x A over the
+  regulated DC rails, sampled at up to 10 Hz. Tagged `hardware_measured` (an
+  uncalibrated on-board sensor; boundary `dc_rail`, excluding the 5 V input
+  conversion); every rail's V and A is kept as the native evidence.
+- **`PowerJoularSource`** (`powerjoular`) — PowerJoular's estimate from the CSV it
+  writes once a second (`powerjoular -f`); on a Pi a CPU-utilization model
+  (`software_estimated`, boundary `other`).
 - **`UtilizationTdpSource`** — estimates power from live process CPU utilization
   (psutil) and a declared package TDP: `power = cores_used x (tdp / cores)`. Runs
   on any host; this is what `scripts/estimate_demo.py` measures.

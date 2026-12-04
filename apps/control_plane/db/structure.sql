@@ -622,6 +622,46 @@ ALTER SEQUENCE public.projects_id_seq OWNED BY public.projects.id;
 
 
 --
+-- Name: resources_agent_assignments; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.resources_agent_assignments (
+    id bigint NOT NULL,
+    host_id bigint NOT NULL,
+    lease_id bigint NOT NULL,
+    attempt_ref character varying NOT NULL,
+    role character varying NOT NULL,
+    resource_refs jsonb DEFAULT '[]'::jsonb NOT NULL,
+    ready_timeout_s double precision NOT NULL,
+    state character varying DEFAULT 'pending'::character varying NOT NULL,
+    claimed_at timestamp(6) without time zone,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL,
+    CONSTRAINT resources_agent_assignments_role_valid CHECK (((role)::text = ANY ((ARRAY['target'::character varying, 'collector'::character varying, 'load_generator'::character varying])::text[]))),
+    CONSTRAINT resources_agent_assignments_state_valid CHECK (((state)::text = ANY ((ARRAY['pending'::character varying, 'claimed'::character varying, 'expired'::character varying])::text[])))
+);
+
+
+--
+-- Name: resources_agent_assignments_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.resources_agent_assignments_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: resources_agent_assignments_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.resources_agent_assignments_id_seq OWNED BY public.resources_agent_assignments.id;
+
+
+--
 -- Name: resources_attempt_grants; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -741,6 +781,44 @@ ALTER SEQUENCE public.resources_channels_id_seq OWNED BY public.resources_channe
 
 
 --
+-- Name: resources_host_tokens; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.resources_host_tokens (
+    id bigint NOT NULL,
+    host_id bigint NOT NULL,
+    public_id uuid NOT NULL,
+    name character varying NOT NULL,
+    token_digest character varying NOT NULL,
+    created_by_id bigint,
+    last_used_at timestamp(6) without time zone,
+    revoked_at timestamp(6) without time zone,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL,
+    CONSTRAINT resources_host_tokens_digest_format CHECK (((token_digest)::text ~ '^[0-9a-f]{64}$'::text))
+);
+
+
+--
+-- Name: resources_host_tokens_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.resources_host_tokens_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: resources_host_tokens_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.resources_host_tokens_id_seq OWNED BY public.resources_host_tokens.id;
+
+
+--
 -- Name: resources_hosts; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -752,7 +830,14 @@ CREATE TABLE public.resources_hosts (
     state character varying DEFAULT 'planned'::character varying NOT NULL,
     created_at timestamp(6) without time zone NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL,
+    agent_last_seen_at timestamp(6) without time zone,
+    agent_info jsonb DEFAULT '{}'::jsonb NOT NULL,
+    inventory jsonb DEFAULT '{}'::jsonb NOT NULL,
+    inventory_at timestamp(6) without time zone,
+    inventory_requested_at timestamp(6) without time zone,
+    CONSTRAINT resources_hosts_agent_info_object CHECK ((jsonb_typeof(agent_info) = 'object'::text)),
     CONSTRAINT resources_hosts_capabilities_object CHECK ((jsonb_typeof(capabilities) = 'object'::text)),
+    CONSTRAINT resources_hosts_inventory_object CHECK ((jsonb_typeof(inventory) = 'object'::text)),
     CONSTRAINT resources_hosts_resource_id_format CHECK (((resource_id)::text ~ '^reg:host/[A-Za-z0-9_-]+$'::text)),
     CONSTRAINT resources_hosts_role_valid CHECK (((role)::text = ANY ((ARRAY['target'::character varying, 'load_generator'::character varying, 'collector'::character varying, 'control'::character varying, 'other'::character varying])::text[]))),
     CONSTRAINT resources_hosts_state_valid CHECK (((state)::text = ANY ((ARRAY['planned'::character varying, 'commissioning'::character varying, 'available'::character varying, 'maintenance'::character varying, 'quarantined'::character varying, 'retired'::character varying])::text[])))
@@ -1104,6 +1189,13 @@ ALTER TABLE ONLY public.projects ALTER COLUMN id SET DEFAULT nextval('public.pro
 
 
 --
+-- Name: resources_agent_assignments id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.resources_agent_assignments ALTER COLUMN id SET DEFAULT nextval('public.resources_agent_assignments_id_seq'::regclass);
+
+
+--
 -- Name: resources_attempt_grants id; Type: DEFAULT; Schema: public; Owner: -
 --
 
@@ -1122,6 +1214,13 @@ ALTER TABLE ONLY public.resources_channel_revisions ALTER COLUMN id SET DEFAULT 
 --
 
 ALTER TABLE ONLY public.resources_channels ALTER COLUMN id SET DEFAULT nextval('public.resources_channels_id_seq'::regclass);
+
+
+--
+-- Name: resources_host_tokens id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.resources_host_tokens ALTER COLUMN id SET DEFAULT nextval('public.resources_host_tokens_id_seq'::regclass);
 
 
 --
@@ -1294,6 +1393,14 @@ ALTER TABLE ONLY public.projects
 
 
 --
+-- Name: resources_agent_assignments resources_agent_assignments_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.resources_agent_assignments
+    ADD CONSTRAINT resources_agent_assignments_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: resources_attempt_grants resources_attempt_grants_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -1315,6 +1422,14 @@ ALTER TABLE ONLY public.resources_channel_revisions
 
 ALTER TABLE ONLY public.resources_channels
     ADD CONSTRAINT resources_channels_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: resources_host_tokens resources_host_tokens_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.resources_host_tokens
+    ADD CONSTRAINT resources_host_tokens_pkey PRIMARY KEY (id);
 
 
 --
@@ -1697,6 +1812,34 @@ CREATE UNIQUE INDEX index_projects_on_public_id ON public.projects USING btree (
 
 
 --
+-- Name: index_resources_agent_assignments_on_attempt_ref_and_role; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_resources_agent_assignments_on_attempt_ref_and_role ON public.resources_agent_assignments USING btree (attempt_ref, role);
+
+
+--
+-- Name: index_resources_agent_assignments_on_host_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_resources_agent_assignments_on_host_id ON public.resources_agent_assignments USING btree (host_id);
+
+
+--
+-- Name: index_resources_agent_assignments_on_host_id_and_state; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_resources_agent_assignments_on_host_id_and_state ON public.resources_agent_assignments USING btree (host_id, state);
+
+
+--
+-- Name: index_resources_agent_assignments_on_lease_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_resources_agent_assignments_on_lease_id ON public.resources_agent_assignments USING btree (lease_id);
+
+
+--
 -- Name: index_resources_attempt_grants_on_lease_id; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -1736,6 +1879,27 @@ CREATE INDEX index_resources_channels_on_instrument_id ON public.resources_chann
 --
 
 CREATE UNIQUE INDEX index_resources_channels_on_resource_id ON public.resources_channels USING btree (resource_id);
+
+
+--
+-- Name: index_resources_host_tokens_on_host_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_resources_host_tokens_on_host_id ON public.resources_host_tokens USING btree (host_id);
+
+
+--
+-- Name: index_resources_host_tokens_on_public_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_resources_host_tokens_on_public_id ON public.resources_host_tokens USING btree (public_id);
+
+
+--
+-- Name: index_resources_host_tokens_on_token_digest; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_resources_host_tokens_on_token_digest ON public.resources_host_tokens USING btree (token_digest);
 
 
 --
@@ -1902,6 +2066,14 @@ ALTER TABLE ONLY public.invitations
 
 
 --
+-- Name: resources_host_tokens fk_rails_4371a5f56f; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.resources_host_tokens
+    ADD CONSTRAINT fk_rails_4371a5f56f FOREIGN KEY (host_id) REFERENCES public.resources_hosts(id);
+
+
+--
 -- Name: experiments_results fk_rails_4486bb5b3c; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -1982,6 +2154,14 @@ ALTER TABLE ONLY public.experiments_plans
 
 
 --
+-- Name: resources_agent_assignments fk_rails_9746d89992; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.resources_agent_assignments
+    ADD CONSTRAINT fk_rails_9746d89992 FOREIGN KEY (host_id) REFERENCES public.resources_hosts(id);
+
+
+--
 -- Name: memberships fk_rails_99326fb65d; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -2019,6 +2199,14 @@ ALTER TABLE ONLY public.experiments_artifacts
 
 ALTER TABLE ONLY public.resources_channels
     ADD CONSTRAINT fk_rails_a797027345 FOREIGN KEY (instrument_id) REFERENCES public.resources_instruments(id);
+
+
+--
+-- Name: resources_agent_assignments fk_rails_c69b0a8aa5; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.resources_agent_assignments
+    ADD CONSTRAINT fk_rails_c69b0a8aa5 FOREIGN KEY (lease_id) REFERENCES public.resources_leases(id);
 
 
 --
@@ -2092,6 +2280,7 @@ ALTER TABLE ONLY public.mail_settings
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261204150000'),
 ('20261202150000'),
 ('20261202120000'),
 ('20261202090000'),

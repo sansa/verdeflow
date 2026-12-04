@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://verdeflow.org/schemas/v0.1/plugins/instrument.powerjoular-1.0.0.schema.json",
+  "title": "Instrument payload: powerjoular v1.0.0",
+  "description": "PowerJoular's power estimate from the CSV it writes once a second (software_estimated, power, other). On a Raspberry Pi it is a CPU-utilization model and cannot see memory, storage, or network work.",
+  "x-plugin": { "slot": "instrument", "kind": "powerjoular", "schema_version": "1.0.0" },
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "binary": { "type": "string", "pattern": "^[A-Za-z0-9_./-]+$", "default": "powerjoular" },
+    "channel_id": { "type": "string", "pattern": "^[A-Za-z0-9_-]+$" }
+  }
+}

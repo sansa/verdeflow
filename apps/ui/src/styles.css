@@ -461,3 +461,21 @@ a.series-step:hover { border-color: var(--border-secondary); background: var(--b
 .pagination-pages { display: flex; align-items: center; gap: 4px; }
 .page-btn { min-width: 30px; }
 .page-btn.current { background: var(--brand); color: #fff; border-color: transparent; }
+
+/* Device agents (Devices page): machine cards with inventory and sources. */
+.end { margin-left: auto; }
+.key-label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-secondary); margin: 4px 0 2px; }
+.inventory { display: grid; grid-template-columns: 1fr; gap: 3px; margin: 0; font-size: 12px; }
+.inventory > div { display: grid; grid-template-columns: 84px 1fr; gap: 8px; }
+.inventory dt { color: var(--text-secondary); }
+.inventory dd { margin: 0; overflow-wrap: anywhere; }
+.info-banner { border-color: var(--border-info); background: var(--bg-info); color: var(--text-info); }
+.token-reveal { display: flex; flex-direction: column; gap: 8px; margin-top: 6px; }
+.setup-steps { margin: 0; padding: 8px 10px; font-size: 11.5px; background: var(--bg-secondary); border-radius: var(--radius-sm); overflow-x: auto; white-space: pre; }
+.modal.wide { width: min(640px, 100%); }
+.modal-body { margin-top: 12px; display: flex; flex-direction: column; gap: 10px; }
+.modal-body .field { margin-bottom: 10px; }
+.machine-cards { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); padding: 0 16px 12px; }
+.machine-card { color: inherit; text-decoration: none; transition: border-color 0.12s; }
+.machine-card:hover { border-color: var(--border-info); }
+.input.sm { padding: 5px 8px; font-size: 12px; }

@@ -393,6 +393,8 @@ export interface InstrumentConnection {
 
 export interface DeviceInstrument {
   resource_id: string
+  /** Created automatically from a source the machine's agent detected. */
+  auto?: boolean
   model: string
   serial: string | null
   driver: string | null
@@ -401,10 +403,55 @@ export interface DeviceInstrument {
   channels: DeviceChannel[]
 }
 
+/** A measurement source the device agent detected on its host. */
+export interface DetectedSource {
+  kind: string // pi5_pmic | powerjoular | codecarbon | rapl | utilization_tdp
+  available: boolean
+  detail: string
+}
+
+/** The host's inventory as its device agent last reported it (nulls are unknown). */
+export interface DeviceInventory {
+  collected_at?: string
+  agent_version?: string
+  hostname?: string | null
+  arch?: string
+  os?: { pretty_name: string | null; id: string | null; version_id: string | null; kernel: string | null }
+  board?: { model: string | null; revision: string | null }
+  cpu?: { model: string | null; vendor: string | null; logical_cores: number | null; max_mhz: number | null; min_mhz: number | null; governor: string | null }
+  memory?: { total_bytes: number | null; swap_total_bytes: number | null }
+  firmware?: { version: string | null; throttled: string | null }
+  runtimes?: { python: string | null; java: string | null; docker: string | null }
+  sources?: DetectedSource[]
+}
+
+export interface DeviceToken {
+  id: string
+  name: string
+  created_at: string
+  last_used_at: string | null
+  revoked_at: string | null
+}
+
+/** The host's always-on device agent (vf-agent --daemon). */
+export interface DeviceAgent {
+  online: boolean
+  last_seen_at: string | null
+  info: { version?: string; arch?: string; os?: string; hostname?: string; ip?: string; running?: { attempt: string; role: string }[] }
+  heartbeat_interval_s: number
+  inventory: DeviceInventory
+  inventory_at: string | null
+  refresh_pending: boolean
+  tokens: DeviceToken[]
+}
+
 export interface DeviceHost {
   resource_id: string
+  slug?: string
+  created_at?: string
   role: string
   state: CommissionState
+  agent?: DeviceAgent
   instruments: DeviceInstrument[]
 }
 

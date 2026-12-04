@@ -30,7 +30,8 @@ A manifest is validated in two layers, enforced by the control plane on **create
 Registered instrument plugins:
 - `rapl` 1.0.0 (`domain`/`interval_ms`, kept for old manifests) and **1.1.0** (`zone_path`/`channel_id`/`wrap_modulus`, as implemented);
 - `utilization_tdp` 1.0.0, `codecarbon` 1.0.0, `simulated` 1.0.0;
-- `ina260` 1.0.0, `otii_arc` 1.0.0.
+- `ina260` 1.0.0, `otii_arc` 1.0.0;
+- `pi5_pmic` 1.0.0 (Raspberry Pi 5 on-board PMIC rail sensors: hardware_measured, power, dc_rail) and `powerjoular` 1.0.0 (PowerJoular's CSV: software_estimated, power, other).
 
 Registered workload plugins: `http_load` 1.0.0 (a single URL, kept for old manifests), 1.1.0, and **1.2.0** (1.1.0 plus an optional `rate_rps` for a fixed request rate). 1.1.0 is a request mix: `target_url` (http only), `requests[]` (each with `name`, `method`, `path`, JSON `body`, `headers`, `weight`), `concurrency`, and `timeout_s`. With 1.1.0 the manifest also uses `method.warmup_s`, `method.measurement_window_s` (the load period), `method.baseline: "idle"`, `repetitions`, and `ordering`. See [`doc/protocol/LOAD_SERIES.md`](../../doc/protocol/LOAD_SERIES.md).
 

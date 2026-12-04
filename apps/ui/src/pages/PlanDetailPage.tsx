@@ -25,7 +25,8 @@ const METHODS: { key: MethodKey; label: string; hint: string }[] = [
 
 /** The instrument plugin for a commissioned channel, from its instrument. */
 function instrumentKind(model: string, driver: string | null): string {
-  if (driver === 'ina260') return 'ina260'
+  // Instruments added from a device agent's detected sources carry their kind as the driver.
+  if (driver && ['ina260', 'pi5_pmic', 'powerjoular', 'codecarbon', 'rapl', 'utilization_tdp'].includes(driver)) return driver
   if (/rapl/i.test(model)) return 'rapl'
   if (/utilization|tdp/i.test(model)) return 'utilization_tdp'
   return 'rapl'
@@ -210,7 +211,8 @@ export function PlanDetailPage() {
   // Available channels to measure with, for the HTTP load template.
   const channels = hosts.flatMap((h) => h.instruments.flatMap((i) => i.channels
     .filter((c) => c.state === 'available')
-    .map((c) => ({ channel: c.resource_id, host: h.resource_id, kind: instrumentKind(i.model, i.driver), model: i.model }))))
+    .map((c) => ({ channel: c.resource_id, host: h.resource_id, kind: instrumentKind(i.model, i.driver), model: i.model,
+      agent: h.agent?.last_seen_at ? (h.agent.online ? 'online' as const : 'offline' as const) : undefined }))))
   // The form's draft, defaulting the measuring channel to an energy instrument
   // (RAPL, INA260) over a utilization estimate when one is available.
   const preferred = channels.find((c) => c.kind !== 'utilization_tdp') ?? channels[0]
