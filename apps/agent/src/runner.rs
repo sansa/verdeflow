@@ -339,7 +339,9 @@ pub fn run_measured_attempt(
     let measurement = match session.with_heartbeats(|| measurer.measure(&spec.body)) {
         Ok(output) => output,
         Err(error) => {
-            let fail = session.report("fail")?;
+            // The reason goes with `fail`, so it shows on the run page rather
+            // than only in this host's log.
+            let fail = session.report_detail("fail", Some(error_detail(&error)))?;
             if !fail.authorized() {
                 return Ok(Session::refused("fail", &fail));
             }
@@ -474,4 +476,31 @@ pub fn run_spec_load_attempt(
         return Ok(Session::refused("complete", &complete));
     }
     Ok(LoopOutcome::Completed)
+}
+
+/// A `fail` detail: `{"error": "..."}`, bounded so it fits the event's detail
+/// limit.
+pub fn error_detail(error: &str) -> String {
+    let mut text: String = error.chars().take(600).collect();
+    if text.len() < error.len() {
+        text.push('…');
+    }
+    crate::json::Json::obj(vec![("error", crate::json::Json::Str(text))]).dump()
+}
+
+#[cfg(test)]
+mod error_detail_tests {
+    #[test]
+    fn a_failure_reason_is_bounded_json() {
+        let detail = super::error_detail("powerjoular: version `GLIBC_2.38' not found \"x\"");
+        let doc = crate::json::Json::parse(&detail).unwrap();
+        assert!(doc
+            .get("error")
+            .unwrap()
+            .as_str()
+            .unwrap()
+            .contains("GLIBC_2.38"));
+        let long = super::error_detail(&"x".repeat(5000));
+        assert!(long.len() < 700);
+    }
 }

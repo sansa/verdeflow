@@ -798,6 +798,15 @@ Checks:
 - **Redesign checks:** Rails tests in `device_agent_test.rb` now number 11 (4 new: add with token, then into service when the agent connects; automatic instruments following detection; decommission; refused while in use). UI vitest 77 (7 new in `DevicesPage.test.tsx`: helpers, paginated table and the cards toggle, decommissioned machines hidden, add dialog with the one-time token, invalid name, machine page, decommission confirm). Checked in headless Chrome with a live agent: list, cards, add dialog, machine page (CodeCarbon and psutil instruments created automatically), and decommission, after which the agent logged "device token refused".
 - **Not yet run on the Pi.**
 
+## Failure reasons on the run page; PowerJoular that cannot run is detected (issue #35) — on `feature/35-mb-agent-error-detail`
+
+- **Failure reasons:** a participant that fails now reports why with `fail` (`{"error": …}`, at most 600 characters, e.g. the collector's measurement error). `Coordination#summary` returns it per participant, and the run page shows it under the participant's row, not only in the device's journal.
+- **PowerJoular detection:** the agent runs `powerjoular -h` and checks the output for loader errors (missing glibc version or shared library, wrong CPU). A PowerJoular that cannot start is reported as *installed but cannot run: <error>* and not available, so `SourceCatalog.sync!` puts its instrument in maintenance and the load-test form stops offering it.
+  - **Found on the first real Pi** (`datasling-pi`, Raspberry Pi OS Bookworm, glibc 2.36): `/usr/bin/powerjoular` needs GLIBC_2.38. `apps/agent/packaging/README.md` explains how to build PowerJoular on the Pi.
+  - **The Pi 5 PMIC works on that Pi:** a 10 s idle check gave a valid hardware_measured result of about 2.83 W.
+
+Checks: Rails 256 (1 new: the failure reason in the summary), RuboCop clean; agent 52 (2 new: a bounded error detail, an unrunnable PowerJoular), clippy and fmt clean; UI tsc, vitest 77, build, lint at baseline.
+
 ## Next work
 
 1. The external power meter epic #86: finish #34 by running `doc/protocol/INA260_QUALIFICATION.md` on the Pi with a reference instrument (the code is in); then #13/#36 cross-host coordination and #14, the first Pi DC measurement. It also carries the project `lab_operator` actions (`Access::Policy#operate_lab?`) moved from #91. Follow-ups: the generator participant over the same `/api/agent/...` surface; mTLS enrollment (#35) to bind machine identity to a certificate; an S3/MinIO evidence backend and Parquet samples (#10).

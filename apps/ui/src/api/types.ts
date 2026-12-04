@@ -111,6 +111,7 @@ export interface CoordinationParticipant {
   clock: CoordinationClock | null
   heartbeats?: number // liveness reports during long phases (#36)
   last_report_at?: string | null
+  error?: string | null // the reason it reported with `fail`
 }
 
 export interface CoordinationSummary {

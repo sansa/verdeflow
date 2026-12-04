@@ -226,4 +226,18 @@ class CoordinationTest < ActionDispatch::IntegrationTest
     assert_equal "attempt_concluded", body["error"]
     assert_equal 0, Experiments::Result.where(attempt_id: attempt.id).count
   end
+
+  test "a participant's failure reason is kept and shown in the coordination summary" do
+    coordinated_window!
+    post api_agent_attempt_events_path(@attempt_id),
+      params: { machine_identity: @machines["collector"], operation: "fail", source_utc: source_now("collector"),
+                detail: { "error" => "powerjoular measurement failed: GLIBC_2.38 not found" } },
+      headers: { "Authorization" => "Bearer #{@secrets["collector"]}" }, as: :json
+    assert_response :success
+    summary = Coordination.new(attempt).summary
+    collector = summary["participants"].find { |p| p["role"] == "collector" }
+    assert collector["failed"]
+    assert_equal "powerjoular measurement failed: GLIBC_2.38 not found", collector["error"]
+    assert_nil summary["participants"].find { |p| p["role"] == "target" }["error"]
+  end
 end
