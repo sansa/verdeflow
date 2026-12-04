@@ -306,7 +306,7 @@ export function RunDetailPage() {
           <table className="table">
             <thead><tr><th>Role</th><th>Machine</th><th>Acknowledged</th><th>Started</th><th>Completed</th><th>Clock offset</th><th>Last report</th></tr></thead>
             <tbody>
-              {c.participants.map((p) => (
+              {c.participants.flatMap((p) => [(
                 <tr key={p.role}>
                   <td>{p.role.replace(/_/g, ' ')}{p.failed && <> <StatusPill state="failed" /></>}</td>
                   <td className="muted tiny">{p.machine_identity}</td>
@@ -321,7 +321,11 @@ export function RunDetailPage() {
                     {p.heartbeats ? ` · ${p.heartbeats} heartbeat${p.heartbeats === 1 ? '' : 's'}` : ''}
                   </td>
                 </tr>
-              ))}
+              ), p.error ? (
+                <tr key={`${p.role}-error`}>
+                  <td colSpan={7} className="participant-error">{p.role.replace(/_/g, ' ')} failed: {p.error}</td>
+                </tr>
+              ) : null])}
             </tbody>
           </table>
           {c.window && (

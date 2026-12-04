@@ -156,7 +156,9 @@ class Coordination
         { "role" => role, "machine_identity" => machine, "acknowledged" => acknowledged?(role),
           "started" => started?(role), "completed" => completed?(role), "failed" => failed_roles.include?(role),
           "clock" => clock(role), "heartbeats" => heartbeats(role).size,
-          "last_report_at" => last_report_at(role)&.utc&.iso8601(6) }
+          "last_report_at" => last_report_at(role)&.utc&.iso8601(6),
+          # Why it failed, as the participant reported it with `fail`.
+          "error" => events_for(role, "fail").last&.payload&.dig("error").presence }
       end,
       "window" => window,
       # What the load generator applied during the window (its `complete` detail).

@@ -75,6 +75,23 @@ machine's agent automatically.
 | Intel RAPL | software estimate | CPU package counter (x86 only) |
 | CPU utilization × TDP | software estimate | process utilization × a declared TDP |
 
+### PowerJoular on Raspberry Pi OS Bookworm
+
+A PowerJoular binary built for a newer system cannot start on Bookworm (glibc 2.36). It fails with
+`version 'GLIBC_2.38' not found`. The agent detects this: the source shows as *installed but cannot
+run* with that message, and its instrument goes to maintenance. Build PowerJoular on the Pi instead (it is
+written in Ada):
+
+```sh
+sudo apt install gnat gprbuild git
+git clone https://github.com/joular/powerjoular && cd powerjoular
+gprbuild                      # builds obj/powerjoular
+sudo install -m 0755 obj/powerjoular /usr/bin/powerjoular
+timeout 4 powerjoular -f /tmp/pj.csv; cat /tmp/pj.csv   # rows of power readings
+```
+
+Then click **Refresh details** on the machine's page. The instrument becomes available again.
+
 ## Updating, stopping, revoking
 
 - **Update.** Run `sync_to_device.sh` again. Then, on the device, rebuild and restart:

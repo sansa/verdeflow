@@ -479,3 +479,4 @@ a.series-step:hover { border-color: var(--border-secondary); background: var(--b
 .machine-card { color: inherit; text-decoration: none; transition: border-color 0.12s; }
 .machine-card:hover { border-color: var(--border-info); }
 .input.sm { padding: 5px 8px; font-size: 12px; }
+.participant-error { color: var(--text-danger); font-size: 12px; padding-top: 0; overflow-wrap: anywhere; }

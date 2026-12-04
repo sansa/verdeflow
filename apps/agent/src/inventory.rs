@@ -18,6 +18,9 @@ pub trait System {
     fn read(&self, path: &str) -> Option<String>;
     /// A command's stdout (stderr when stdout is empty) if it exits 0 in time.
     fn run(&self, program: &str, args: &[&str]) -> Option<String>;
+    /// A command's combined stdout and stderr whatever its exit status, or
+    /// None if it could not be started (or timed out).
+    fn output(&self, program: &str, args: &[&str]) -> Option<String>;
     /// The full path of a program on PATH.
     fn which(&self, program: &str) -> Option<String>;
     fn exists(&self, path: &str) -> bool;
@@ -34,36 +37,16 @@ impl System for LocalSystem {
     }
 
     fn run(&self, program: &str, args: &[&str]) -> Option<String> {
-        let mut child = Command::new(program)
-            .args(args)
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .ok()?;
-        let started = Instant::now();
-        loop {
-            match child.try_wait() {
-                Ok(Some(_)) => break,
-                Ok(None) if started.elapsed() > COMMAND_TIMEOUT => {
-                    let _ = child.kill();
-                    let _ = child.wait();
-                    return None;
-                }
-                Ok(None) => std::thread::sleep(Duration::from_millis(20)),
-                Err(_) => return None,
-            }
-        }
-        let output = child.wait_with_output().ok()?;
-        if !output.status.success() {
+        let (ok, stdout, stderr) = run_command(program, args)?;
+        if !ok {
             return None;
         }
-        let stdout = String::from_utf8_lossy(&output.stdout).trim().to_string();
-        if stdout.is_empty() {
-            Some(String::from_utf8_lossy(&output.stderr).trim().to_string())
-        } else {
-            Some(stdout)
-        }
+        Some(if stdout.is_empty() { stderr } else { stdout })
+    }
+
+    fn output(&self, program: &str, args: &[&str]) -> Option<String> {
+        let (_, stdout, stderr) = run_command(program, args)?;
+        Some(format!("{stdout}\n{stderr}").trim().to_string())
     }
 
     fn which(&self, program: &str) -> Option<String> {
@@ -80,6 +63,37 @@ impl System for LocalSystem {
     fn exists(&self, path: &str) -> bool {
         Path::new(path).exists()
     }
+}
+
+/// Runs a command with a timeout: (exited 0, stdout, stderr), or None if it
+/// could not be started or ran too long.
+fn run_command(program: &str, args: &[&str]) -> Option<(bool, String, String)> {
+    let mut child = Command::new(program)
+        .args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .ok()?;
+    let started = Instant::now();
+    loop {
+        match child.try_wait() {
+            Ok(Some(_)) => break,
+            Ok(None) if started.elapsed() > COMMAND_TIMEOUT => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return None;
+            }
+            Ok(None) => std::thread::sleep(Duration::from_millis(20)),
+            Err(_) => return None,
+        }
+    }
+    let output = child.wait_with_output().ok()?;
+    Some((
+        output.status.success(),
+        String::from_utf8_lossy(&output.stdout).trim().to_string(),
+        String::from_utf8_lossy(&output.stderr).trim().to_string(),
+    ))
 }
 
 /// The inventory document. `python` is the interpreter the collector runs with.
@@ -204,17 +218,24 @@ pub fn detect_sources(sys: &dyn System, python: &str) -> Vec<Json> {
         },
     ));
 
+    // Installed is not enough: a build for a newer glibc than the host's is on
+    // PATH but cannot start. `powerjoular -h` shows whether it loads at all.
     let powerjoular = sys.which("powerjoular");
+    let broken = powerjoular
+        .as_ref()
+        .and_then(|path| sys.output(path, &["-h"]))
+        .and_then(|out| loader_error(&out));
     let service = sys
         .run("systemctl", &["is-active", "powerjoular"])
         .is_some_and(|s| s.trim() == "active");
     sources.push(source(
         "powerjoular",
-        powerjoular.is_some(),
-        match &powerjoular {
-            Some(path) if service => format!("{path} (powerjoular.service active)"),
-            Some(path) => path.clone(),
-            None => "powerjoular not found on PATH".to_string(),
+        powerjoular.is_some() && broken.is_none(),
+        match (&powerjoular, &broken) {
+            (Some(path), Some(error)) => format!("{path} is installed but cannot run: {error}"),
+            (Some(path), None) if service => format!("{path} (powerjoular.service active)"),
+            (Some(path), None) => path.clone(),
+            (None, _) => "powerjoular not found on PATH".to_string(),
         },
     ));
 
@@ -256,6 +277,22 @@ pub fn detect_sources(sys: &dyn System, python: &str) -> Vec<Json> {
     ));
 
     sources
+}
+
+/// The first line of a program's output that says it could not be loaded
+/// (a missing shared library or glibc version, or a binary for another CPU).
+pub fn loader_error(output: &str) -> Option<String> {
+    const MARKERS: [&str; 5] = [
+        "GLIBC_",
+        "error while loading shared libraries",
+        "not found (required by",
+        "Exec format error",
+        "cannot execute binary file",
+    ];
+    output
+        .lines()
+        .find(|line| MARKERS.iter().any(|m| line.contains(m)))
+        .map(|line| line.trim().to_string())
 }
 
 fn board(sys: &dyn System) -> Json {
@@ -360,6 +397,7 @@ mod tests {
     struct Fixture {
         files: HashMap<&'static str, &'static str>,
         commands: HashMap<String, &'static str>,
+        outputs: HashMap<String, &'static str>,
         programs: Vec<&'static str>,
     }
 
@@ -373,6 +411,13 @@ mod tests {
                 .collect::<Vec<_>>()
                 .join(" ");
             self.commands.get(&key).map(|s| s.to_string())
+        }
+        fn output(&self, program: &str, args: &[&str]) -> Option<String> {
+            let key = std::iter::once(program)
+                .chain(args.iter().copied())
+                .collect::<Vec<_>>()
+                .join(" ");
+            self.outputs.get(&key).map(|s| s.to_string())
         }
         fn which(&self, program: &str) -> Option<String> {
             self.programs
@@ -403,6 +448,10 @@ mod tests {
                 ("systemctl is-active powerjoular".to_string(), "active"),
                 ("python3 --version".to_string(), "Python 3.11.2"),
             ]),
+            outputs: HashMap::from([(
+                "/usr/bin/powerjoular -h".to_string(),
+                "PowerJoular usage: powerjoular [options]",
+            )]),
             programs: vec!["vcgencmd", "powerjoular"],
         }
     }
@@ -487,5 +536,23 @@ mod tests {
             codecarbon.get("detail").unwrap().as_str(),
             Some("codecarbon 2.8.3")
         );
+    }
+
+    #[test]
+    fn a_powerjoular_that_cannot_load_is_not_available() {
+        let mut sys = pi5();
+        sys.outputs.insert(
+            "/usr/bin/powerjoular -h".to_string(),
+            "powerjoular: /lib/aarch64-linux-gnu/libc.so.6: version `GLIBC_2.38' not found (required by powerjoular)",
+        );
+        let sources = detect_sources(&sys, "python3");
+        let pj = sources
+            .iter()
+            .find(|s| s.get("kind").unwrap().as_str() == Some("powerjoular"))
+            .unwrap();
+        assert_eq!(pj.get("available").unwrap().as_bool(), Some(false));
+        assert!(pj.get("detail").unwrap().as_str().unwrap().contains(
+            "cannot run: powerjoular: /lib/aarch64-linux-gnu/libc.so.6: version `GLIBC_2.38'"
+        ));
     }
 }
