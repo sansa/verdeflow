@@ -60,3 +60,33 @@ class PlanActivityTest < ActionDispatch::IntegrationTest
       second["activity"].slice("runs", "mean_energy_j", "last_run_state"))
   end
 end
+
+class PlanActivityMeanTest < ActionDispatch::IntegrationTest
+  test "the manifest mean energy leaves out baselines, prime runs, and per-request profile runs" do
+    owner = User.create!(email_address: "pam@example.test", password: "a-very-long-secret")
+    project = Project.create!(name: "Mean lab")
+    plan = Experiments::Plan.create!(project: project, title: "P", created_by_id: owner.id)
+    manifest = plan.manifests.create!(revision: 1, schema_version: "0.1.0", content: PlanActivityTest::CONTENT)
+    manifest.accept!
+    add = lambda do |index, energy, condition: "load", request_index: nil|
+      run = manifest.start_repetition!(index: index)
+      attempt = run.start_attempt!
+      run.update_columns(condition: condition, request_index: request_index)
+      Experiments::Result.ingest!(attempt: attempt, document: {
+        "measurement_outcome" => "valid", "measurement_class" => "software_estimated", "gross_energy_j" => energy,
+        "provenance" => { "analysis_method" => "energy-v0.1", "analysis_version" => "0.3.0" } })
+    end
+    add.call(1, 10.0)
+    add.call(2, 14.0)
+    add.call(3, 2.0, condition: "baseline")
+    add.call(4, 99.0, condition: "prime")
+    activity = PlanActivity.for_manifests([ manifest ])[manifest.id]
+    assert_equal 12.0, activity[:mean_energy_j]
+    assert_equal false, activity[:per_request]
+
+    add.call(5, 50.0, request_index: 0)
+    activity = PlanActivity.for_manifests([ manifest ])[manifest.id]
+    assert_equal 12.0, activity[:mean_energy_j], "profile runs are not averaged in"
+    assert_equal true, activity[:per_request]
+  end
+end

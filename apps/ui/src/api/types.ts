@@ -187,6 +187,7 @@ export interface ManifestActivity {
   valid_n: number
   mean_energy_j: number | null
   sd_energy_j: number | null
+  per_request?: boolean // a per-request profile: no single mean energy
 }
 
 export interface Plan {

@@ -35,14 +35,20 @@ class PlanActivity
         list = by_manifest[id] || []
         last = list.max_by { |run| [ run.updated_at, run.id ] }
         results = list.filter_map { |run| latest_results[run.id] }
-        energies = results.select { |r| r.measurement_outcome == "valid" && r.gross_energy_j }.map { |r| r.gross_energy_j.to_f }
+        # Mean energy over loaded whole-mix runs only: idle baselines, warm-up
+        # (prime) runs, and per-request profile runs (each a different request
+        # type) would make the mean meaningless.
+        mix_runs = list.select { |run| run.condition == "load" && run.request_index.nil? }
+        energies = mix_runs.filter_map { |run| latest_results[run.id] }
+          .select { |r| r.measurement_outcome == "valid" && r.gross_energy_j }.map { |r| r.gross_energy_j.to_f }
         mean = energies.any? ? energies.sum / energies.size : nil
         sd = energies.size >= 2 ? Math.sqrt(energies.sum { |e| (e - mean)**2 } / (energies.size - 1)) : nil
         { runs: list.size, active_runs: list.count { |r| IN_PROGRESS.include?(r.state) },
           finished_runs: list.count { |r| r.state == "finished" }, failed_runs: list.count { |r| r.state == "failed" },
           last_run_state: last&.state, last_run_at: last&.updated_at&.utc&.iso8601,
           outcomes: %w[valid partial failed].index_with { |o| results.count { |r| r.measurement_outcome == o } },
-          valid_n: energies.size, mean_energy_j: mean&.round(6), sd_energy_j: sd&.round(6) }
+          valid_n: energies.size, mean_energy_j: mean&.round(6), sd_energy_j: sd&.round(6),
+          per_request: list.any? { |run| run.request_index } }
       end
     end
   end

@@ -157,8 +157,8 @@ export function ManifestDetailPage() {
       { label: title },
     ]} />
     <div className="page">
-      <div className="spread">
-        <div>
+      <div className="page-head">
+        <div className="page-head-text">
           <h1 className="page-title">{plan?.title ?? 'Plan'} · {title}</h1>
           <p className="page-sub">
             {manifest && <StatusPill state={manifest.state} />}{' '}
@@ -168,7 +168,7 @@ export function ManifestDetailPage() {
           </p>
         </div>
         {manifest && (
-          <div className="row" style={{ gap: 8 }}>
+          <div className="page-actions">
             {manifest.state === 'accepted' && (
               <button className="btn" onClick={() => navigate(`/projects/${projectId}/compare?a=${id}`)}
                 title="Compare this manifest's runs with another manifest's (A/B)">Compare…</button>
@@ -199,6 +199,8 @@ export function ManifestDetailPage() {
       </div>
       {error && <div className="banner">{error}</div>}
 
+      {/* Paired sections sit side by side on wide screens; tables stay full width. */}
+      <div className="dash-grid">
       <div className="card">
         <div className="section-title">Summary</div>
         {estimated && (
@@ -222,7 +224,10 @@ export function ManifestDetailPage() {
           <div className="metric">
             <div className="key">Mean gross energy</div>
             <div className="val green">{energyLabel(stats.meanJ)}</div>
-            <div className="sub">{stats.n > 0 ? `over ${stats.n} valid run${stats.n === 1 ? '' : 's'}` : 'no valid runs yet'}</div>
+            <div className="sub">
+              {stats.n > 0 ? `over ${stats.n} valid run${stats.n === 1 ? '' : 's'}`
+                : perRequestProfile && stats.valid > 0 ? 'per request type: see the ranking' : 'no valid runs yet'}
+            </div>
           </div>
           <div className="metric">
             <div className="key">Spread (SD)</div>
@@ -240,11 +245,10 @@ export function ManifestDetailPage() {
         </div>
         <p className="muted tiny" style={{ marginTop: 10, marginBottom: 0 }}>
           Energy statistics use valid runs only; partial and failed runs are counted but not averaged in.
+          {perRequestProfile && ' Each request type runs on its own, so their energies are not averaged together: the request ranking compares them.'}
           {load_.baselineRuns > 0 && ` Idle-baseline runs (${load_.baselineRuns}) are a reference and are not included here.`}
         </p>
       </div>
-
-      {httpLoad && <WorkloadCard content={manifest?.content} />}
 
       {manifest?.state === 'accepted' && (
         <SeriesCard projectId={projectId} series={series} perRunS={perRunS} canRun={!!plan?.can_write} busy={busy}
@@ -254,9 +258,12 @@ export function ManifestDetailPage() {
           onStart={startSeries} onCancel={cancelSeries} />
       )}
 
-      {perRequest.length > 0 && <RequestRankingCard rows={perRequest} />}
+      {httpLoad && <WorkloadCard content={manifest?.content} />}
 
       {load_.loadRuns > 0 && <LoadStatsCard stats={load_} />}
+      </div>
+
+      {perRequest.length > 0 && <RequestRankingCard rows={perRequest} />}
 
       <RunsTable projectId={projectId} fetchPage={fetchRuns} refreshKey={reloads} loadTest={httpLoad}
         emptyText={httpLoad ? 'No runs yet. Click Run series.' : 'No runs yet. Click Start run.'} />
