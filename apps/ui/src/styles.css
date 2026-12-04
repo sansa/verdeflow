@@ -480,3 +480,4 @@ a.series-step:hover { border-color: var(--border-secondary); background: var(--b
 .machine-card:hover { border-color: var(--border-info); }
 .input.sm { padding: 5px 8px; font-size: 12px; }
 .participant-error { color: var(--text-danger); font-size: 12px; padding-top: 0; overflow-wrap: anywhere; }
+.deploy-section { margin-top: 12px; padding-top: 10px; border-top: 0.5px dashed var(--border-tertiary); }

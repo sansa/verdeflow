@@ -92,6 +92,22 @@ timeout 4 powerjoular -f /tmp/pj.csv; cat /tmp/pj.csv   # rows of power readings
 
 Then click **Refresh details** on the machine's page. The instrument becomes available again.
 
+## Deploying the software under test
+
+A load test can deploy its service from one of the project's images (project → **Images**). When a series
+starts, it hands a deployment to the target machine's agent. The agent then:
+
+1. logs in to the registry with a throwaway Docker config (the token is passed on stdin and deleted after the pull);
+2. pulls the images by digest;
+3. starts them with `docker compose` (project `verdeflow`, which replaces the previous stack);
+4. waits for the readiness probe.
+
+The runs start only once the service is ready. A database can get an added round-trip latency, applied with
+`tc netem` from a helper container that shares the database's network.
+
+The agent's user must be able to run Docker. The installer adds it to the `docker` group; log out and back in
+(or restart the service) for that to take effect. Check with `sudo -u <user> docker ps`.
+
 ## Checks on every Pi run
 
 - **Quiet start.** Before the collector starts, it waits until the board's power has settled: two

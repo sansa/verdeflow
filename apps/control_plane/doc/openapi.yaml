@@ -972,6 +972,114 @@ paths:
         '403': { description: Wrong machine, non-collector grant, revoked/expired grant, or grant for another attempt }
         '409': { description: The grant's lease was fenced by a newer lease }
         '422': { description: The manifest declares no commissioned channel (no_commissioned_channel) }
+  /projects/{projectId}/registry_credentials:
+    parameters:
+      - $ref: '#/components/parameters/projectId'
+    get:
+      tags: [images]
+      summary: The project's container-registry logins (never the token)
+      responses:
+        '200': { description: "{credentials: [{id, name, registry, username, token_readable, last_used_at, images}], can_manage}" }
+    post:
+      tags: [images]
+      summary: Add a registry login (project maintainers and system admins; browser session)
+      description: The token is encrypted with Active Record encryption (keys in the environment's Rails credentials), never returned, and handed to a device agent only while it deploys.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [name, registry, username, token], properties: { name: { type: string }, registry: { type: string, example: ghcr.io }, username: { type: string }, token: { type: string, writeOnly: true } } }
+      responses:
+        '201': { description: "{credential}" }
+        '403': { description: maintainer_required }
+  /projects/{projectId}/registry_credentials/{credentialId}:
+    parameters:
+      - $ref: '#/components/parameters/projectId'
+      - { name: credentialId, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      tags: [images]
+      summary: Rename a login or replace its token (maintainers)
+      responses:
+        '200': { description: "{credential}" }
+    delete:
+      tags: [images]
+      summary: Remove a login (maintainers)
+      responses:
+        '204': { description: Removed }
+  /projects/{projectId}/images:
+    parameters:
+      - $ref: '#/components/parameters/projectId'
+    get:
+      tags: [images]
+      summary: The container images the project runs
+      responses:
+        '200': { description: "{images: [{id, name, repository, description, registry_credential_id, registry_credential}]}" }
+    post:
+      tags: [images]
+      summary: Add an image (members with write access); a private one names the login that pulls it
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [name, repository], properties: { name: { type: string }, repository: { type: string, example: ghcr.io/owner/app }, description: { type: string }, registry_credential_id: { type: [string, "null"], format: uuid } } }
+      responses:
+        '201': { description: "{image}" }
+        '422': { description: invalid_image (e.g. the login is for another registry) }
+  /projects/{projectId}/images/{imageId}/tags:
+    parameters:
+      - $ref: '#/components/parameters/projectId'
+      - { name: imageId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [images]
+      summary: The image's tags, from its registry (with its login)
+      responses:
+        '200': { description: "{tags: [string]}" }
+        '502': { description: registry_error (unreachable, refused login, not found) }
+  /projects/{projectId}/images/{imageId}/resolve:
+    parameters:
+      - $ref: '#/components/parameters/projectId'
+      - { name: imageId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: tag, in: query, required: true, schema: { type: string } }
+    get:
+      tags: [images]
+      summary: Resolve a tag to its digest (for a multi-arch image, the index digest)
+      responses:
+        '200': { description: "{repository, tag, digest, reference}" }
+        '502': { description: registry_error }
+  /projects/{projectId}/manifests/{manifestId}/deployments:
+    parameters:
+      - $ref: '#/components/parameters/projectId'
+      - { name: manifestId, in: path, required: true, schema: { type: integer } }
+    get:
+      tags: [images]
+      summary: The manifest's latest deployments (state, error, report)
+      responses:
+        '200': { description: "{deployments: [{id, state, machine_identity, series_id, error, report, images, created_at, claimed_at, finished_at}]}" }
+    post:
+      tags: [images]
+      summary: Deploy the manifest's pinned target image on its target machine now
+      description: >
+        A series deploys by itself before its runs and waits until the deployment is ready. The deployment
+        is queued for the target machine's device agent, which claims it on its next heartbeat.
+      responses:
+        '201': { description: "{deployment}" }
+        '422': { description: "manifest_not_accepted, nothing_to_deploy, or cannot_deploy (e.g. the machine has no device agent)" }
+  /agent/device/deployments/{deploymentId}:
+    post:
+      tags: [agent]
+      summary: The device agent reports a deployment's progress (device token)
+      security: [ { deviceTokenAuth: [] } ]
+      parameters:
+        - { name: deploymentId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [state], properties: { state: { type: string, enum: [deploying, ready, failed] }, error: { type: string }, report: { type: object, description: "containers, compose_file, logs (at most 32 KiB)" } } }
+      responses:
+        '200': { description: "{deployment: {id, state}}" }
+        '404': { description: Not this machine's deployment }
+        '409': { description: deployment_finished }
   /agent/device/heartbeat:
     post:
       tags: [agent]
@@ -1011,6 +1119,10 @@ paths:
                   machine_identity: { type: string, example: "reg:host/pi-01" }
                   heartbeat_interval_s: { type: integer, example: 10 }
                   refresh_inventory: { type: boolean, description: The agent should send its inventory }
+                  deployments:
+                    type: array
+                    description: Deployments claimed now, each {id, project_name, compose, readiness, stop_grace_s, logins [{registry, username, token}]}; the tokens are for the pull only.
+                    items: { type: object }
                   assignments:
                     type: array
                     items:

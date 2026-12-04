@@ -48,8 +48,10 @@ VERDEFLOW_REPO_ROOT=$REPO_ROOT
 ENV
 chmod 600 /etc/verdeflow/vf-agent.env
 sed "s/__USER__/$RUN_AS/" "$REPO_ROOT/apps/agent/packaging/vf-agent.service" > /etc/systemd/system/vf-agent.service
-# vcgencmd (the Pi 5 PMIC) needs the video group.
+# vcgencmd (the Pi 5 PMIC) needs the video group; deploying the software under
+# test (docker compose) needs the docker group.
 getent group video >/dev/null && usermod -aG video "$RUN_AS" || true
+getent group docker >/dev/null && usermod -aG docker "$RUN_AS" || true
 
 systemctl daemon-reload
 systemctl enable --now vf-agent

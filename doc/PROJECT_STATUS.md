@@ -835,6 +835,34 @@ Checks:
 - **Live on this laptop:** the quiet wait on RAPL settled after 14 s at 2.68 W.
 - **Not yet run on the Pi:** sync the agent and collector to it.
 
+## Deploying the software under test from project images (issues #65, #35) — on `feature/65-mb-image-deployments`
+
+- **Registry logins and images per project.**
+  - **Logins:** `Experiments::RegistryCredential` holds a registry, a username, and a token. The token is encrypted with Active Record encryption (keys in Rails credentials), write-only in the API, and only maintainers and system admins manage logins.
+  - **Images:** `Experiments::ContainerImage` holds a repository and an optional login for the same registry. A new **Images** page under each project lists both.
+  - **Registry client:** `RegistryClient` lists tags and resolves a tag to its digest with the registries' bearer-token flow (GitHub Container Registry, Docker Hub). Live check: Docker Hub resolved `postgres:16`.
+- **Manifests pin their images.** The `target` block gains `repository`, `tag`, and `dependencies[]` (each with an optional `added_latency_ms`). These are additive schema changes, and the contract still passes 12/12. On create or update, `TargetPinning` resolves tags to digests with the project's login, or refuses with `image_not_resolved`.
+- **Deployments.**
+  - **Spec:** `DeploymentSpec` builds a compose document (app, dependencies, `tc netem` latency helper, limits) and the readiness probe. It stores only credential ids.
+  - **Queueing and waiting:** `DeploymentRunner` queues an `Experiments::Deployment` for the target machine and waits until it is ready, failed, or past 20 minutes.
+  - **Hand-over:** the device heartbeat hands pending deployments over with the logins' tokens at claim time. The agent reports progress at `POST /api/agent/device/deployments/:id`.
+  - **Series:** `SeriesExecutionJob` deploys before the first run, and the series fails with the reason if the deployment fails.
+  - **Manifest page:** **Deploy now** and the deployment history (`/manifests/:id/deployments`).
+- **Agent** (`src/deploy.rs`, on its own thread so heartbeats continue).
+  - **Steps:** write `compose.json` → `docker --config <throwaway> [--host <current endpoint>] login --password-stdin` → `compose pull` → delete the config → `compose up -d --remove-orphans` → HTTP or TCP readiness probe → report with container states, or with the failure reason and a log tail.
+  - **Context fix:** the throwaway config would drop the user's docker context (found live with Docker Desktop), so the agent passes the current endpoint explicitly.
+  - **Installer:** it now adds the user to the `docker` group.
+- **UI.**
+  - **Load-test form:** a **Deploy the service with VerdeFlow** section: machine (with IP and status), image, tag with suggestions from the registry, port, readiness path, environment, database image, tag, host name, environment, and added latency.
+  - **Manifest page:** a **Deployment** card shows the pinned images, the latency badge, the latest deployments with errors and logs, and **Deploy now**.
+
+Checks: Rails 272 (16 new: `registry_client_test`, `container_images_test`, `deployments_test`), RuboCop and Packwerk clean; agent 60 (5 new for deploy), clippy and fmt clean; UI tsc, vitest 86 (9 new), build, lint 13 (one more of the existing data-loading pattern); schema contract 12/12. **Live on this laptop:**
+- **Deployed:** a `traefik/whoami` + `redis:7-alpine` stack, pinned by digest, deployed through the daemon and ready in 78–86 s.
+- **Latency:** `tc netem delay 1ms` on the dependency measured a round trip of 1.15 ms minimum.
+- **First attempt:** failed on the docker context, which was then fixed.
+
+Not yet run on the Pi; the PetClinic image is not in ghcr.io yet.
+
 ## Next work
 
 1. The external power meter epic #86: finish #34 by running `doc/protocol/INA260_QUALIFICATION.md` on the Pi with a reference instrument (the code is in); then #13/#36 cross-host coordination and #14, the first Pi DC measurement. It also carries the project `lab_operator` actions (`Access::Policy#operate_lab?`) moved from #91. Follow-ups: the generator participant over the same `/api/agent/...` surface; mTLS enrollment (#35) to bind machine identity to a certificate; an S3/MinIO evidence backend and Parquet samples (#10).

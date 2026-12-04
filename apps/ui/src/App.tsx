@@ -7,6 +7,7 @@ import { ComparePage } from './pages/ComparePage'
 import { PlanDetailPage } from './pages/PlanDetailPage'
 import { ManifestDetailPage } from './pages/ManifestDetailPage'
 import { MembersPage } from './pages/MembersPage'
+import { ProjectImagesPage } from './pages/ProjectImagesPage'
 import { InvitePage } from './pages/InvitePage'
 import { UsersPage } from './pages/UsersPage'
 import { AccountPage } from './pages/AccountPage'
@@ -58,6 +59,7 @@ function Shell() {
           <Route path="/settings" element={<SettingsPage />} />
           <Route path="/projects/:projectId" element={<ProjectDetailPage />} />
           <Route path="/projects/:projectId/members" element={<MembersPage />} />
+          <Route path="/projects/:projectId/images" element={<ProjectImagesPage />} />
           <Route path="/projects/:projectId/plans/:planId" element={<PlanDetailPage />} />
           <Route path="/projects/:projectId/compare" element={<ComparePage />} />
           <Route path="/projects/:projectId/manifests/:manifestId" element={<ManifestDetailPage />} />

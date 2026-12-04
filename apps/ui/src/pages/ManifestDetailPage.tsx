@@ -11,6 +11,7 @@ import { RequestRankingCard } from '../components/RequestRankingCard'
 import { LoadStatsCard } from '../components/LoadStatsCard'
 import { SeriesCard } from '../components/SeriesCard'
 import { WorkloadCard } from '../components/WorkloadCard'
+import { DeploymentCard } from '../components/DeploymentCard'
 import { useConfirm } from '../components/confirm'
 
 function windowOf(manifest: Manifest | null): number | null {
@@ -259,6 +260,10 @@ export function ManifestDetailPage() {
       )}
 
       {httpLoad && <WorkloadCard content={manifest?.content} />}
+
+      {manifest?.state === 'accepted' && (
+        <DeploymentCard projectId={projectId} manifestId={id} content={manifest.content as Record<string, unknown>} canDeploy={!!plan?.can_write} />
+      )}
 
       {load_.loadRuns > 0 && <LoadStatsCard stats={load_} />}
       </div>

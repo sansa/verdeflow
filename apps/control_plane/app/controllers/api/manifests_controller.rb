@@ -28,7 +28,7 @@ class Api::ManifestsController < Api::BaseController
 
     plan = project_plans.find_by!(public_id: params.require(:plan_id))
     return unless authorize_plan_owner!(plan)
-    content = params.require(:content).permit!.to_h
+    content = pin_target(params.require(:content).permit!.to_h) or return
     return if refuse_invalid(content, plan_public_id: plan.public_id)
     digest = Digest::SHA256.hexdigest(JSON.generate(content, rfc8785: true))
 
@@ -87,7 +87,9 @@ class Api::ManifestsController < Api::BaseController
     manifest = project_manifests.find(params[:manifest_id])
     return unless authorize_plan_owner!(manifest.plan)
     attributes = params.permit(:schema_version).to_h
-    attributes["content"] = params.require(:content).permit!.to_h if params.key?(:content)
+    if params.key?(:content)
+      attributes["content"] = pin_target(params.require(:content).permit!.to_h) or return
+    end
     if attributes.key?("content")
       return if refuse_invalid(attributes["content"], plan_public_id: manifest.plan.public_id, revision: manifest.revision)
     end
@@ -116,6 +118,15 @@ class Api::ManifestsController < Api::BaseController
   end
 
   private
+    # A target image named by tag is pinned to its digest first (#65); returns
+    # the pinned content, or nil after refusing an image that cannot be resolved.
+    def pin_target(content)
+      TargetPinning.pin(content, project: current_project)
+    rescue TargetPinning::Error => e
+      render json: { error: "image_not_resolved", details: [ e.message ] }, status: :unprocessable_entity
+      nil
+    end
+
     # Renders 422 invalid_manifest with [{path, message}] when the document fails
     # the schema contract (ManifestValidator); returns true if it refused.
     def refuse_invalid(content, plan_public_id:, revision: nil)

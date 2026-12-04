@@ -3,7 +3,7 @@
 // mutations, and include credentials so the cookie flows. No token is stored in
 // JS. A 401 means the session expired or is absent.
 import type {
-  AccountSession, AdminUser, AgentEvent, Artifact, Attempt, CoordinationSummary, DeviceHost, DeviceToken, InstrumentConnection, Invitation, InvitationEmail, InvitationPreview, MailSettingsState, Manifest, Membership, Pagination, PersonalToken, Plan, Project, ProjectRole, Result, Run, RunSummary, RunsPage, RunsQuery, Series, SessionUser, TokenScope,
+  AccountSession, AdminUser, AgentEvent, ContainerImage, Deployment, RegistryCredential, Artifact, Attempt, CoordinationSummary, DeviceHost, DeviceToken, InstrumentConnection, Invitation, InvitationEmail, InvitationPreview, MailSettingsState, Manifest, Membership, Pagination, PersonalToken, Plan, Project, ProjectRole, Result, Run, RunSummary, RunsPage, RunsQuery, Series, SessionUser, TokenScope,
 } from './types'
 
 const BASE = import.meta.env.VITE_API_BASE ?? '/api'
@@ -202,6 +202,24 @@ export const api = {
   sendTestEmail: (to: string) =>
     request<{ status: 'sent' | 'failed' | 'unconfirmed' | 'not_configured'; source: string; error?: string }>(
       'POST', '/admin/mail_settings/test', { to }),
+
+  // Container images and registry logins (#65).
+  registryCredentials: (pid: string) =>
+    request<{ credentials: RegistryCredential[]; can_manage: boolean }>('GET', `/projects/${pid}/registry_credentials`),
+  createRegistryCredential: (pid: string, body: { name: string; registry: string; username: string; token: string }) =>
+    request<{ credential: RegistryCredential }>('POST', `/projects/${pid}/registry_credentials`, body),
+  updateRegistryCredential: (pid: string, id: string, body: { name?: string; username?: string; token?: string }) =>
+    request<{ credential: RegistryCredential }>('PATCH', `/projects/${pid}/registry_credentials/${id}`, body),
+  deleteRegistryCredential: (pid: string, id: string) => request<unknown>('DELETE', `/projects/${pid}/registry_credentials/${id}`),
+  images: (pid: string) => request<{ images: ContainerImage[] }>('GET', `/projects/${pid}/images`),
+  createImage: (pid: string, body: { name: string; repository: string; description?: string; registry_credential_id?: string | null }) =>
+    request<{ image: ContainerImage }>('POST', `/projects/${pid}/images`, body),
+  deleteImage: (pid: string, id: string) => request<unknown>('DELETE', `/projects/${pid}/images/${id}`),
+  imageTags: (pid: string, id: string) => request<{ tags: string[] }>('GET', `/projects/${pid}/images/${id}/tags`),
+  resolveImage: (pid: string, id: string, tag: string) =>
+    request<{ repository: string; tag: string; digest: string; reference: string }>('GET', `/projects/${pid}/images/${id}/resolve?tag=${encodeURIComponent(tag)}`),
+  deployments: (pid: string, manifestId: number) => request<{ deployments: Deployment[] }>('GET', `/projects/${pid}/manifests/${manifestId}/deployments`),
+  deploy: (pid: string, manifestId: number) => request<{ deployment: Deployment }>('POST', `/projects/${pid}/manifests/${manifestId}/deployments`),
 
   // Lab-global instrument registry.
   devices: () => request<{ hosts: DeviceHost[]; can_manage: boolean }>('GET', '/registry/devices'),

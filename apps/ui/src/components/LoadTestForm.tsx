@@ -1,9 +1,13 @@
 import { useState } from 'react'
+import type { ContainerImage } from '../api/types'
 import {
-  BODY_METHODS, HTTP_METHODS, newKey, newRequest,
-  type HttpMethod, type LoadTestDraft, type RequestDraft,
+  BODY_METHODS, HTTP_METHODS, newDeploy, newKey, newRequest,
+  type DeployDraft, type EnvDraft, type HttpMethod, type LoadTestDraft, type RequestDraft,
 } from '../loadTest'
 import { Select } from './Select'
+
+/** A machine the service can be deployed on (a host with a device agent). */
+export interface MachineChoice { resourceId: string; name: string; ip: string | null; online: boolean }
 
 export interface ChannelChoice {
   channel: string; host: string; kind: string; model: string
@@ -118,11 +122,14 @@ function RequestRow({ request, index, share, base, errors, onChange, onRemove, o
  * (method, path, JSON body, headers, weight), the load and timing, and what
  * measures it. Every change rebuilds the manifest (loadTest.ts).
  */
-export function LoadTestForm({ draft, onChange, channels, errors }: {
+export function LoadTestForm({ draft, onChange, channels, errors, images = [], machines = [], loadTags }: {
   draft: LoadTestDraft
   onChange: (d: LoadTestDraft) => void
   channels: ChannelChoice[]
   errors: Record<string, string>
+  images?: ContainerImage[]
+  machines?: MachineChoice[]
+  loadTags?: (image: ContainerImage) => Promise<string[]>
 }) {
   const set = <K extends keyof LoadTestDraft>(key: K, value: LoadTestDraft[K]) => onChange({ ...draft, [key]: value })
   const totalWeight = draft.requests.reduce((a, r) => a + (r.weight > 0 ? r.weight : 0), 0) || 1
@@ -151,17 +158,20 @@ export function LoadTestForm({ draft, onChange, channels, errors }: {
               onChange={(e) => set('targetUrl', e.target.value)} />
             <FieldError text={errors.targetUrl} />
           </div>
-          <div className="field" style={{ margin: 0 }}>
-            <label title="A registry id naming the service under test">Service id</label>
-            <input className={`input${errors.target ? ' invalid' : ''}`} value={draft.target} onChange={(e) => set('target', e.target.value)} style={{ width: 230 }} />
-            <FieldError text={errors.target} />
-          </div>
+          {!draft.deploy && (
+            <div className="field" style={{ margin: 0 }}>
+              <label title="A registry id naming the service under test">Service id</label>
+              <input className={`input${errors.target ? ' invalid' : ''}`} value={draft.target} onChange={(e) => set('target', e.target.value)} style={{ width: 230 }} />
+              <FieldError text={errors.target} />
+            </div>
+          )}
           <div className="field" style={{ margin: 0 }}>
             <label title="A registry id naming the host that sends the load">Load generator id</label>
             <input className={`input${errors.loadGenerator ? ' invalid' : ''}`} value={draft.loadGenerator} onChange={(e) => set('loadGenerator', e.target.value)} style={{ width: 230 }} />
             <FieldError text={errors.loadGenerator} />
           </div>
         </div>
+        <DeploySection draft={draft} onChange={onChange} errors={errors} images={images} machines={machines} loadTags={loadTags} />
       </section>
 
       <section>
@@ -253,6 +263,126 @@ export function LoadTestForm({ draft, onChange, channels, errors }: {
           {draft.seriesWarmupS > 0 ? ` after a ${draft.seriesWarmupS} s warm-up run` : ''} = {runs} run{runs === 1 ? '' : 's'}, about {minutes} min.
         </p>
       </section>
+    </div>
+  )
+}
+
+function EnvList({ label, env, onChange }: { label: string; env: EnvDraft[]; onChange: (env: EnvDraft[]) => void }) {
+  return (
+    <div className="field" style={{ margin: 0, flex: '1 1 100%' }}>
+      <label>{label}</label>
+      {env.map((e, i) => (
+        <div key={e.key} className="row" style={{ gap: 6, marginBottom: 4 }}>
+          <input className="input sm" placeholder="NAME" value={e.name} aria-label={`${label} name ${i + 1}`} style={{ width: 220, fontFamily: 'var(--font-mono)' }}
+            onChange={(x) => onChange(env.map((y, j) => (j === i ? { ...y, name: x.target.value } : y)))} />
+          <input className="input sm" placeholder="value" value={e.value} aria-label={`${label} value ${i + 1}`} style={{ flex: 1 }}
+            onChange={(x) => onChange(env.map((y, j) => (j === i ? { ...y, value: x.target.value } : y)))} />
+          <button type="button" className="btn sm ghost" aria-label="Remove variable" onClick={() => onChange(env.filter((_, j) => j !== i))}>✕</button>
+        </div>
+      ))}
+      <button type="button" className="btn sm ghost" onClick={() => onChange([...env, { key: newKey(), name: '', value: '' }])}>+ Variable</button>
+      <div className="muted tiny">Not for secrets: these are stored in the manifest.</div>
+    </div>
+  )
+}
+
+/**
+ * Deploying the service from a project image (#65): the target machine's
+ * agent pulls it (pinned by digest when the manifest is saved), starts it with
+ * its database, and waits until it answers before the runs start.
+ */
+function DeploySection({ draft, onChange, errors, images, machines, loadTags }: {
+  draft: LoadTestDraft
+  onChange: (d: LoadTestDraft) => void
+  errors: Record<string, string>
+  images: ContainerImage[]
+  machines: MachineChoice[]
+  loadTags?: (image: ContainerImage) => Promise<string[]>
+}) {
+  const [tags, setTags] = useState<string[]>([])
+  const deploy = draft.deploy
+  const setDeploy = (patch: Partial<DeployDraft>) => onChange({ ...draft, deploy: { ...(deploy ?? newDeploy()), ...patch } })
+  const machine = machines.find((m) => m.resourceId === draft.target)
+  const image = images.find((i) => i.repository === deploy?.repository)
+
+  function pickImage(repository: string) {
+    setDeploy({ repository })
+    const picked = images.find((i) => i.repository === repository)
+    if (picked && loadTags) loadTags(picked).then(setTags).catch(() => setTags([]))
+  }
+
+  return (
+    <div className="deploy-section">
+      <label className="row" style={{ gap: 8, fontSize: 13 }}>
+        <input type="checkbox" checked={!!deploy} onChange={(e) => onChange({ ...draft, deploy: e.target.checked ? newDeploy() : null })} />
+        Deploy the service with VerdeFlow from a project image
+        <span className="muted tiny">(otherwise it must already be running)</span>
+      </label>
+      {deploy && (
+        <div className="row" style={{ flexWrap: 'wrap', alignItems: 'flex-start', gap: 12, marginTop: 10 }}>
+          <div className="field" style={{ margin: 0 }}>
+            <label>Machine</label>
+            <Select ariaLabel="Machine to deploy on" value={machine ? machine.resourceId : ''} placeholder="Pick a machine" style={{ minWidth: 220 }}
+              onChange={(v) => {
+                const m = machines.find((x) => x.resourceId === v)
+                onChange({ ...draft, target: v, ...(m?.ip ? { targetUrl: draft.targetUrl.replace(/^http:\/\/[^/]+/, `http://${m.ip}:${deploy.port}`) } : {}) })
+              }}
+              options={machines.map((m) => ({ value: m.resourceId, label: m.name, hint: `${m.online ? 'online' : 'offline'}${m.ip ? ` · ${m.ip}` : ''}` }))} />
+            {machines.length === 0 && <div className="muted tiny">No machine with an agent yet (Devices page).</div>}
+            <FieldError text={errors.target} />
+          </div>
+          <div className="field" style={{ margin: 0 }}>
+            <label>Image</label>
+            <Select ariaLabel="Image" value={deploy.repository} placeholder={images.length ? 'Pick an image' : 'No images yet'} style={{ minWidth: 260 }}
+              onChange={pickImage} options={images.map((i) => ({ value: i.repository, label: i.name, hint: i.repository }))} />
+            <FieldError text={errors['deploy.repository']} />
+          </div>
+          <div className="field" style={{ margin: 0 }}>
+            <label htmlFor="deploy-tag">Tag</label>
+            <input id="deploy-tag" className={`input${errors['deploy.tag'] ? ' invalid' : ''}`} list="deploy-tags" value={deploy.tag}
+              onChange={(e) => setDeploy({ tag: e.target.value })} style={{ width: 150 }}
+              onFocus={() => { if (image && loadTags && tags.length === 0) loadTags(image).then(setTags).catch(() => {}) }} />
+            <datalist id="deploy-tags">{tags.map((t) => <option key={t} value={t} />)}</datalist>
+            <FieldError text={errors['deploy.tag']} />
+          </div>
+          <NumberField label="Port" value={deploy.port} min={1} max={65535} onChange={(v) => setDeploy({ port: v })} error={errors['deploy.port']} width={90}
+            hint="The port the service listens on, published on the machine" />
+          <div className="field" style={{ margin: 0 }}>
+            <label htmlFor="deploy-ready" title="An HTTP path that answers 200 once the service is ready; empty waits for the port to open">Ready when (HTTP path)</label>
+            <input id="deploy-ready" className={`input${errors['deploy.readinessPath'] ? ' invalid' : ''}`} placeholder="/actuator/health" value={deploy.readinessPath}
+              onChange={(e) => setDeploy({ readinessPath: e.target.value })} style={{ width: 210 }} />
+            <FieldError text={errors['deploy.readinessPath']} />
+          </div>
+          <EnvList label="Service environment" env={deploy.env} onChange={(env) => setDeploy({ env })} />
+
+          <div className="field" style={{ margin: 0 }}>
+            <label htmlFor="deploy-db">Database image <span className="muted tiny">(optional)</span></label>
+            <input id="deploy-db" className={`input${errors['deploy.dbRepository'] ? ' invalid' : ''}`} placeholder="postgres" value={deploy.dbRepository}
+              onChange={(e) => setDeploy({ dbRepository: e.target.value })} style={{ width: 200 }} />
+            <FieldError text={errors['deploy.dbRepository']} />
+          </div>
+          {deploy.dbRepository && (
+            <>
+              <div className="field" style={{ margin: 0 }}>
+                <label htmlFor="deploy-db-tag">Database tag</label>
+                <input id="deploy-db-tag" className="input" placeholder="16" value={deploy.dbTag} onChange={(e) => setDeploy({ dbTag: e.target.value })} style={{ width: 110 }} />
+              </div>
+              <div className="field" style={{ margin: 0 }}>
+                <label htmlFor="deploy-db-name" title="Its host name for the service, e.g. in a JDBC URL">Host name</label>
+                <input id="deploy-db-name" className={`input${errors['deploy.dbName'] ? ' invalid' : ''}`} value={deploy.dbName} onChange={(e) => setDeploy({ dbName: e.target.value })} style={{ width: 100 }} />
+                <FieldError text={errors['deploy.dbName']} />
+              </div>
+              <NumberField label="Added latency (ms)" value={deploy.dbLatencyMs} min={0} max={200} step={0.5} onChange={(v) => setDeploy({ dbLatencyMs: v })}
+                error={errors['deploy.dbLatencyMs']} width={110} hint="Round-trip delay added between the service and its database (tc netem), e.g. 1 ms to model a remote database" />
+              <EnvList label="Database environment" env={deploy.dbEnv} onChange={(dbEnv) => setDeploy({ dbEnv })} />
+            </>
+          )}
+          <FieldError text={errors['deploy.env']} />
+          <p className="muted tiny" style={{ flexBasis: '100%', margin: 0 }}>
+            When the manifest is saved, the tags are pinned to image digests. A series first deploys on the machine and starts its runs once the service is ready.
+          </p>
+        </div>
+      )}
     </div>
   )
 }

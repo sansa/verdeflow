@@ -167,6 +167,27 @@ impl ControlPlaneClient {
         )
     }
 
+    /// The device agent's report on a deployment
+    /// (`POST /api/agent/device/deployments/:id`), with its device token.
+    pub fn device_deployment_report(
+        &self,
+        token: &str,
+        deployment_id: &str,
+        body_json: &str,
+    ) -> std::io::Result<HttpResponse> {
+        let path = format!(
+            "/api/agent/device/deployments/{}",
+            percent_encode(deployment_id)
+        );
+        self.send_with(
+            "POST",
+            &path,
+            token,
+            Some(body_json),
+            Some(Duration::from_secs(20)),
+        )
+    }
+
     fn send(
         &self,
         method: &str,

@@ -171,6 +171,85 @@ ALTER SEQUENCE public.experiments_attempts_id_seq OWNED BY public.experiments_at
 
 
 --
+-- Name: experiments_container_images; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.experiments_container_images (
+    id bigint NOT NULL,
+    project_id bigint NOT NULL,
+    registry_credential_id bigint,
+    public_id uuid NOT NULL,
+    name character varying NOT NULL,
+    repository character varying NOT NULL,
+    description text,
+    created_by_id bigint,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL
+);
+
+
+--
+-- Name: experiments_container_images_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.experiments_container_images_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: experiments_container_images_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.experiments_container_images_id_seq OWNED BY public.experiments_container_images.id;
+
+
+--
+-- Name: experiments_deployments; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.experiments_deployments (
+    id bigint NOT NULL,
+    manifest_id bigint NOT NULL,
+    series_id bigint,
+    public_id uuid NOT NULL,
+    machine_identity character varying NOT NULL,
+    state character varying DEFAULT 'pending'::character varying NOT NULL,
+    spec jsonb DEFAULT '{}'::jsonb NOT NULL,
+    report jsonb DEFAULT '{}'::jsonb NOT NULL,
+    error text,
+    requested_by_id bigint,
+    claimed_at timestamp(6) without time zone,
+    finished_at timestamp(6) without time zone,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL,
+    CONSTRAINT experiments_deployments_state_valid CHECK (((state)::text = ANY ((ARRAY['pending'::character varying, 'deploying'::character varying, 'ready'::character varying, 'failed'::character varying, 'expired'::character varying])::text[])))
+);
+
+
+--
+-- Name: experiments_deployments_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.experiments_deployments_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: experiments_deployments_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.experiments_deployments_id_seq OWNED BY public.experiments_deployments.id;
+
+
+--
 -- Name: experiments_manifests; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -288,6 +367,44 @@ CREATE SEQUENCE public.experiments_plans_id_seq
 --
 
 ALTER SEQUENCE public.experiments_plans_id_seq OWNED BY public.experiments_plans.id;
+
+
+--
+-- Name: experiments_registry_credentials; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.experiments_registry_credentials (
+    id bigint NOT NULL,
+    project_id bigint NOT NULL,
+    public_id uuid NOT NULL,
+    name character varying NOT NULL,
+    registry character varying NOT NULL,
+    username character varying NOT NULL,
+    token text NOT NULL,
+    created_by_id bigint,
+    last_used_at timestamp(6) without time zone,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL
+);
+
+
+--
+-- Name: experiments_registry_credentials_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.experiments_registry_credentials_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: experiments_registry_credentials_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.experiments_registry_credentials_id_seq OWNED BY public.experiments_registry_credentials.id;
 
 
 --
@@ -1112,6 +1229,20 @@ ALTER TABLE ONLY public.experiments_attempts ALTER COLUMN id SET DEFAULT nextval
 
 
 --
+-- Name: experiments_container_images id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.experiments_container_images ALTER COLUMN id SET DEFAULT nextval('public.experiments_container_images_id_seq'::regclass);
+
+
+--
+-- Name: experiments_deployments id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.experiments_deployments ALTER COLUMN id SET DEFAULT nextval('public.experiments_deployments_id_seq'::regclass);
+
+
+--
 -- Name: experiments_manifests id; Type: DEFAULT; Schema: public; Owner: -
 --
 
@@ -1130,6 +1261,13 @@ ALTER TABLE ONLY public.experiments_participant_events ALTER COLUMN id SET DEFAU
 --
 
 ALTER TABLE ONLY public.experiments_plans ALTER COLUMN id SET DEFAULT nextval('public.experiments_plans_id_seq'::regclass);
+
+
+--
+-- Name: experiments_registry_credentials id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.experiments_registry_credentials ALTER COLUMN id SET DEFAULT nextval('public.experiments_registry_credentials_id_seq'::regclass);
 
 
 --
@@ -1305,6 +1443,22 @@ ALTER TABLE ONLY public.experiments_attempts
 
 
 --
+-- Name: experiments_container_images experiments_container_images_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.experiments_container_images
+    ADD CONSTRAINT experiments_container_images_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: experiments_deployments experiments_deployments_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.experiments_deployments
+    ADD CONSTRAINT experiments_deployments_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: experiments_manifests experiments_manifests_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -1326,6 +1480,14 @@ ALTER TABLE ONLY public.experiments_participant_events
 
 ALTER TABLE ONLY public.experiments_plans
     ADD CONSTRAINT experiments_plans_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: experiments_registry_credentials experiments_registry_credentials_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.experiments_registry_credentials
+    ADD CONSTRAINT experiments_registry_credentials_pkey PRIMARY KEY (id);
 
 
 --
@@ -1504,6 +1666,13 @@ CREATE INDEX idx_on_attempt_id_received_at_0c338336ce ON public.experiments_part
 
 
 --
+-- Name: idx_on_project_id_repository_5019682bcf; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX idx_on_project_id_repository_5019682bcf ON public.experiments_container_images USING btree (project_id, repository);
+
+
+--
 -- Name: index_active_resource_claims_on_ref; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -1581,6 +1750,55 @@ CREATE UNIQUE INDEX index_experiments_attempts_on_run_id_and_sequence ON public.
 
 
 --
+-- Name: index_experiments_container_images_on_project_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_experiments_container_images_on_project_id ON public.experiments_container_images USING btree (project_id);
+
+
+--
+-- Name: index_experiments_container_images_on_public_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_experiments_container_images_on_public_id ON public.experiments_container_images USING btree (public_id);
+
+
+--
+-- Name: index_experiments_container_images_on_registry_credential_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_experiments_container_images_on_registry_credential_id ON public.experiments_container_images USING btree (registry_credential_id);
+
+
+--
+-- Name: index_experiments_deployments_on_machine_identity_and_state; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_experiments_deployments_on_machine_identity_and_state ON public.experiments_deployments USING btree (machine_identity, state);
+
+
+--
+-- Name: index_experiments_deployments_on_manifest_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_experiments_deployments_on_manifest_id ON public.experiments_deployments USING btree (manifest_id);
+
+
+--
+-- Name: index_experiments_deployments_on_public_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_experiments_deployments_on_public_id ON public.experiments_deployments USING btree (public_id);
+
+
+--
+-- Name: index_experiments_deployments_on_series_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_experiments_deployments_on_series_id ON public.experiments_deployments USING btree (series_id);
+
+
+--
 -- Name: index_experiments_manifests_on_plan_id; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -1620,6 +1838,27 @@ CREATE INDEX index_experiments_plans_on_project_id ON public.experiments_plans U
 --
 
 CREATE UNIQUE INDEX index_experiments_plans_on_public_id ON public.experiments_plans USING btree (public_id);
+
+
+--
+-- Name: index_experiments_registry_credentials_on_project_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_experiments_registry_credentials_on_project_id ON public.experiments_registry_credentials USING btree (project_id);
+
+
+--
+-- Name: index_experiments_registry_credentials_on_project_id_and_name; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_experiments_registry_credentials_on_project_id_and_name ON public.experiments_registry_credentials USING btree (project_id, name);
+
+
+--
+-- Name: index_experiments_registry_credentials_on_public_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_experiments_registry_credentials_on_public_id ON public.experiments_registry_credentials USING btree (public_id);
 
 
 --
@@ -2042,6 +2281,14 @@ ALTER TABLE ONLY public.experiments_runs
 
 
 --
+-- Name: experiments_registry_credentials fk_rails_2ce6c35ae0; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.experiments_registry_credentials
+    ADD CONSTRAINT fk_rails_2ce6c35ae0 FOREIGN KEY (project_id) REFERENCES public.projects(id);
+
+
+--
 -- Name: resources_channel_revisions fk_rails_3938f353b2; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -2119,6 +2366,14 @@ ALTER TABLE ONLY public.resources_leases
 
 ALTER TABLE ONLY public.sessions
     ADD CONSTRAINT fk_rails_758836b4f0 FOREIGN KEY (user_id) REFERENCES public.users(id);
+
+
+--
+-- Name: experiments_container_images fk_rails_7596aa70da; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.experiments_container_images
+    ADD CONSTRAINT fk_rails_7596aa70da FOREIGN KEY (project_id) REFERENCES public.projects(id);
 
 
 --
@@ -2202,6 +2457,22 @@ ALTER TABLE ONLY public.resources_channels
 
 
 --
+-- Name: experiments_container_images fk_rails_bba0b75c53; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.experiments_container_images
+    ADD CONSTRAINT fk_rails_bba0b75c53 FOREIGN KEY (registry_credential_id) REFERENCES public.experiments_registry_credentials(id);
+
+
+--
+-- Name: experiments_deployments fk_rails_c31a00061f; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.experiments_deployments
+    ADD CONSTRAINT fk_rails_c31a00061f FOREIGN KEY (series_id) REFERENCES public.experiments_series(id);
+
+
+--
 -- Name: resources_agent_assignments fk_rails_c69b0a8aa5; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -2239,6 +2510,14 @@ ALTER TABLE ONLY public.experiments_attempts
 
 ALTER TABLE ONLY public.audit_events
     ADD CONSTRAINT fk_rails_dd1f3a471a FOREIGN KEY (actor_id) REFERENCES public.users(id);
+
+
+--
+-- Name: experiments_deployments fk_rails_e3caff4861; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.experiments_deployments
+    ADD CONSTRAINT fk_rails_e3caff4861 FOREIGN KEY (manifest_id) REFERENCES public.experiments_manifests(id);
 
 
 --
@@ -2280,6 +2559,7 @@ ALTER TABLE ONLY public.mail_settings
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261205090000'),
 ('20261204150000'),
 ('20261202150000'),
 ('20261202120000'),
