@@ -9,6 +9,12 @@
 //! Otherwise it runs an in-process demo of the lifecycle. `--heartbeat-interval
 //! S` sets the heartbeat interval during long phases (default 5 s; 0 disables).
 //! The grant may be given in VF_AGENT_GRANT instead of `--grant`.
+//!
+//! `--daemon` runs the always-on device agent (see `daemon.rs`): it reads its
+//! device token from VF_AGENT_TOKEN (or `--token-file PATH`), the control plane
+//! from `--host`/`--port` (or VF_CONTROL_PLANE=host:port), heartbeats, and starts
+//! the roles assigned to this host. `--inventory` prints this host's inventory
+//! (OS, CPU, memory, board, detected measurement sources) as JSON and exits.
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -34,6 +40,18 @@ fn arg(args: &[String], flag: &str) -> Option<String> {
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
+    if args.iter().any(|a| a == "--inventory") {
+        let python = python_arg(&args);
+        println!(
+            "{}",
+            verdeflow_agent::inventory::collect(&verdeflow_agent::inventory::LocalSystem, &python)
+                .dump()
+        );
+        return;
+    }
+    if args.iter().any(|a| a == "--daemon") {
+        run_daemon(&args);
+    }
     // The grant may come from VF_AGENT_GRANT instead of argv, so it is not
     // visible in the process list.
     let grant = arg(&args, "--grant").or_else(|| {
@@ -43,8 +61,65 @@ fn main() {
     });
     match (arg(&args, "--attempt"), grant) {
         (Some(attempt_id), Some(grant_secret)) => run_live(&args, attempt_id, grant_secret),
+        (Some(_), None) => {
+            // Never fall back to the demo when an attempt was asked for: the
+            // control plane would see nothing and fail the attempt later.
+            eprintln!(
+                "error: --attempt needs a grant: pass --grant or export VF_AGENT_GRANT (an unexported shell variable is not seen)"
+            );
+            std::process::exit(2);
+        }
         _ => run_demo(),
     }
+}
+
+fn python_arg(args: &[String]) -> String {
+    arg(args, "--python")
+        .or_else(|| std::env::var("VERDEFLOW_PYTHON").ok())
+        .unwrap_or_else(|| "python3".to_string())
+}
+
+fn run_daemon(args: &[String]) -> ! {
+    let token = match arg(args, "--token-file") {
+        Some(path) => std::fs::read_to_string(&path).unwrap_or_else(|e| {
+            eprintln!("error: cannot read token file {path}: {e}");
+            std::process::exit(2);
+        }),
+        None => std::env::var("VF_AGENT_TOKEN").unwrap_or_default(),
+    };
+    let token = token.trim().to_string();
+    if !token.starts_with("vfdev_") {
+        eprintln!(
+            "error: --daemon needs a device token (vfdev_…) in VF_AGENT_TOKEN or --token-file"
+        );
+        std::process::exit(2);
+    }
+    let control_plane = std::env::var("VF_CONTROL_PLANE").ok();
+    let (env_host, env_port) = control_plane
+        .as_deref()
+        .and_then(|cp| cp.rsplit_once(':'))
+        .map(|(h, p)| (Some(h.to_string()), p.parse().ok()))
+        .unwrap_or((None, None));
+    let host = arg(args, "--host").or(env_host).unwrap_or_else(|| {
+        eprintln!(
+            "error: --daemon needs the control plane: --host/--port or VF_CONTROL_PLANE=host:port"
+        );
+        std::process::exit(2);
+    });
+    let port = arg(args, "--port")
+        .and_then(|p| p.parse().ok())
+        .or(env_port)
+        .unwrap_or(3000);
+    let repo_root = arg(args, "--repo-root")
+        .or_else(|| std::env::var("VERDEFLOW_REPO_ROOT").ok())
+        .unwrap_or_else(|| ".".to_string());
+    verdeflow_agent::daemon::run(verdeflow_agent::daemon::DaemonConfig {
+        host,
+        port,
+        token,
+        python: python_arg(args),
+        repo_root,
+    })
 }
 
 fn run_live(args: &[String], attempt_id: String, grant_secret: String) {

@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://verdeflow.org/schemas/v0.1/plugins/instrument.pi5_pmic-1.0.0.schema.json",
+  "title": "Instrument payload: pi5_pmic v1.0.0",
+  "description": "Raspberry Pi 5 board power from the PMIC's on-board rail sensors (vcgencmd pmic_read_adc): the sum of V x A over the regulated rails (hardware_measured, power, dc_rail). Uncalibrated; excludes the 5 V input conversion and USB peripherals.",
+  "x-plugin": { "slot": "instrument", "kind": "pi5_pmic", "schema_version": "1.0.0" },
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "sample_rate_hz": { "type": "number", "exclusiveMinimum": 0, "maximum": 10, "default": 5 },
+    "channel_id": { "type": "string", "pattern": "^[A-Za-z0-9_-]+$" }
+  }
+}

@@ -6,7 +6,8 @@
 //! out of scope here. The HTTP status carries the authorization decision.
 
 use std::io::{Read, Write};
-use std::net::TcpStream;
+use std::net::{TcpStream, ToSocketAddrs};
+use std::time::Duration;
 
 pub struct ControlPlaneClient {
     host: String,
@@ -153,12 +154,36 @@ impl ControlPlaneClient {
         self.send("POST", &path, grant_secret, Some(&body))
     }
 
+    /// The device agent's heartbeat (`POST /api/agent/device/heartbeat`),
+    /// authenticated by the host's device token. `body_json` is sent verbatim.
+    /// Bounded by timeouts, so a lost connection cannot stall the daemon.
+    pub fn device_heartbeat(&self, token: &str, body_json: &str) -> std::io::Result<HttpResponse> {
+        self.send_with(
+            "POST",
+            "/api/agent/device/heartbeat",
+            token,
+            Some(body_json),
+            Some(Duration::from_secs(20)),
+        )
+    }
+
     fn send(
         &self,
         method: &str,
         path: &str,
         grant_secret: &str,
         body: Option<&str>,
+    ) -> std::io::Result<HttpResponse> {
+        self.send_with(method, path, grant_secret, body, None)
+    }
+
+    fn send_with(
+        &self,
+        method: &str,
+        path: &str,
+        grant_secret: &str,
+        body: Option<&str>,
+        timeout: Option<Duration>,
     ) -> std::io::Result<HttpResponse> {
         let mut request = format!(
             "{method} {path} HTTP/1.1\r\n\
@@ -182,7 +207,21 @@ impl ControlPlaneClient {
             request.push_str(body);
         }
 
-        let mut stream = TcpStream::connect((self.host.as_str(), self.port))?;
+        let mut stream = match timeout {
+            None => TcpStream::connect((self.host.as_str(), self.port))?,
+            Some(limit) => {
+                let addr = (self.host.as_str(), self.port)
+                    .to_socket_addrs()?
+                    .next()
+                    .ok_or_else(|| {
+                        std::io::Error::new(std::io::ErrorKind::NotFound, "host did not resolve")
+                    })?;
+                let stream = TcpStream::connect_timeout(&addr, limit)?;
+                stream.set_read_timeout(Some(limit))?;
+                stream.set_write_timeout(Some(limit))?;
+                stream
+            }
+        };
         stream.write_all(request.as_bytes())?;
         let mut raw = String::new();
         stream.read_to_string(&mut raw)?; // Connection: close -> read to EOF

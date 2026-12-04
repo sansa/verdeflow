@@ -4,7 +4,7 @@ import pathlib
 import pytest
 from jsonschema import Draft202012Validator
 
-from verdeflow_collector import CodeCarbonSource, RaplSource, UtilizationTdpSource, bundle
+from verdeflow_collector import CodeCarbonSource, Pi5PmicSource, PowerJoularSource, RaplSource, UtilizationTdpSource, bundle
 
 REPO = pathlib.Path(__file__).resolve().parents[3]
 CANONICAL_SCHEMA = REPO / "schemas" / "v0.1" / "canonical_sample.schema.json"
@@ -118,3 +118,76 @@ def test_the_stream_origin_is_when_acquisition_started_with_sub_second_precision
     t0 = bundle(source, readings)["canonical_samples"]["stream"]["t0_utc"]
     parsed = datetime.datetime.strptime(t0, "%Y-%m-%dT%H:%M:%S.%fZ").replace(tzinfo=datetime.timezone.utc)
     assert before <= parsed <= before + datetime.timedelta(seconds=0.1)
+
+
+# -- Raspberry Pi 5 PMIC (fixture: real vcgencmd pmic_read_adc output) -----------
+
+PMIC_OUTPUT = """\
+     3V7_WL_SW_A current(0)=0.00390372A
+     3V3_SYS_A current(1)=0.05078080A
+     1V8_SYS_A current(2)=0.17176680A
+     DDR_VDD2_A current(3)=0.02049900A
+     DDR_VDDQ_A current(4)=0.00000000A
+     1V1_SYS_A current(5)=0.18738720A
+     0V8_SW_A current(6)=0.34698960A
+     VDD_CORE_A current(7)=0.73250000A
+     3V7_WL_SW_V volt(8)=3.74615200V
+     3V3_SYS_V volt(9)=3.31264600V
+     1V8_SYS_V volt(10)=1.79904400V
+     DDR_VDD2_V volt(11)=1.11050000V
+     DDR_VDDQ_V volt(12)=0.60536600V
+     1V1_SYS_V volt(13)=1.10586000V
+     0V8_SW_V volt(14)=0.80073200V
+     VDD_CORE_V volt(15)=0.72000000V
+     EXT5V_V volt(24)=5.15264000V
+"""
+
+
+def test_pmic_parse_pairs_rails_and_sums_v_times_a():
+    from verdeflow_collector.sources import parse_pmic_adc, pmic_total_w
+
+    rails = parse_pmic_adc(PMIC_OUTPUT)
+    assert rails["VDD_CORE"] == {"A": 0.7325, "V": 0.72}
+    assert "A" not in rails["EXT5V"]  # an input voltage only: not summed
+    expected = sum(r["A"] * r["V"] for r in rails.values() if "A" in r)
+    assert pmic_total_w(rails) == pytest.approx(expected)
+    assert pmic_total_w(rails) == pytest.approx(1.527, abs=0.001)
+
+
+def test_pmic_source_is_hardware_measured_dc_rail_power(canonical_validator):
+    source = Pi5PmicSource(reader=lambda: PMIC_OUTPUT)
+    readings = source.acquire(duration_s=0.05, sample_rate_hz=100)
+    assert len(readings) >= 2 and len(source.rails) == len(readings)
+    cap = source.capability()
+    assert (cap["measurement_class"], cap["observable"], cap["boundary"]) == ("hardware_measured", "power", "dc_rail")
+    b = bundle(source, readings)
+    assert not list(canonical_validator.iter_errors(b["canonical_samples"]))
+
+
+def test_pmic_source_refuses_output_without_rails():
+    with pytest.raises(RuntimeError, match="no rail readings"):
+        Pi5PmicSource(reader=lambda: "error=1 error_msg=\"Command not registered\"").read_once()
+
+
+# -- PowerJoular (CSV fixture) ----------------------------------------------------
+
+def test_powerjoular_csv_uses_total_power_one_row_per_second(canonical_validator):
+    from verdeflow_collector.sources import parse_powerjoular_csv
+
+    csv = "Date,CPU Utilization,Total Power,CPU Power\n" \
+          "2026-12-04 10:00:01,0.12,2.31,2.31\n2026-12-04 10:00:02,0.40,3.05,3.05\n"
+    values = parse_powerjoular_csv(csv)
+    assert values == [2.31, 3.05]
+    source = PowerJoularSource()
+    readings = source.readings_from(values)
+    assert readings == [(1.0, 2.31), (2.0, 3.05)]
+    assert source.capability()["measurement_class"] == "software_estimated"
+    b = bundle(source, readings, t0_utc="2026-12-04T10:00:00Z")
+    assert not list(canonical_validator.iter_errors(b["canonical_samples"]))
+
+
+def test_powerjoular_csv_without_a_power_column_is_refused():
+    from verdeflow_collector.sources import parse_powerjoular_csv
+
+    with pytest.raises(ValueError, match="no power column"):
+        parse_powerjoular_csv("Date,Something\n1,2\n")

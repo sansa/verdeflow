@@ -1,7 +1,7 @@
 """`verdeflow-measure`: run one measurement for a run and print {canonical_samples,
 result, acquisition} as JSON. Reads a spec from stdin:
 
-    {"source": "utilization_tdp"|"rapl"|"codecarbon"|"ina260"|"simulated",
+    {"source": "utilization_tdp"|"rapl"|"codecarbon"|"ina260"|"pi5_pmic"|"powerjoular"|"simulated",
      "window_s": 5, "sample_rate_hz": 5, "run_id": "...", "attempt_id": "...",
      "channel_ref": "reg:channel/..." (optional), "config": { ... source-specific ... }}
 
@@ -23,7 +23,8 @@ from verdeflow_analysis import analyze
 
 from .collector import run_collection
 from .scenarios import CollectorConfig
-from .sources import CodeCarbonSource, RaplSource, UtilizationTdpSource, _digest, _utc_now_iso, bundle
+from .sources import (CodeCarbonSource, Pi5PmicSource, PowerJoularSource, RaplSource, UtilizationTdpSource, _digest,
+                      _utc_now_iso, bundle)
 
 BUSY = "x=0\nwhile True: x = (x*x + 1) % 2147483647"
 
@@ -76,6 +77,26 @@ def _measure_codecarbon(window_s: float, sample_rate_hz: float, config: dict) ->
     return bundle(source, readings)
 
 
+# The Pi 5 PMIC reader (`vcgencmd pmic_read_adc`); tests replace it with a fixture.
+PMIC_READER = None
+
+
+def _measure_pi5_pmic(window_s: float, sample_rate_hz: float, config: dict) -> dict:
+    source = Pi5PmicSource(channel_id=config.get("channel_id", "pmic-total"), reader=PMIC_READER)
+    readings = source.acquire(duration_s=window_s, sample_rate_hz=min(float(sample_rate_hz), 10.0))
+    b = bundle(source, readings)
+    # Keep every rail's V and A as the native evidence, not only the total.
+    b["raw"] = [{"t": t, "value": v, "rails": rails} for (t, v), rails in zip(readings, source.rails)]
+    return b
+
+
+def _measure_powerjoular(window_s: float, sample_rate_hz: float, config: dict) -> dict:
+    source = PowerJoularSource(binary=config.get("binary", "powerjoular"),
+                               channel_id=config.get("channel_id", "powerjoular-total"))
+    readings = source.acquire(duration_s=window_s)
+    return bundle(source, readings)
+
+
 # Builds the live INA260 transport; tests replace it with a fake bus.
 def INA260_TRANSPORT(i2c_bus: int, address: int):
     from .adapters.smbus_transport import SMBusTransport
@@ -124,6 +145,8 @@ MEASURERS = {
     "codecarbon": _measure_codecarbon,
     "simulated": _measure_simulated,
     "ina260": _measure_ina260,
+    "pi5_pmic": _measure_pi5_pmic,
+    "powerjoular": _measure_powerjoular,
 }
 
 

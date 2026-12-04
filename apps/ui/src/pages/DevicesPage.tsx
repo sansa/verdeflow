@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { api, ApiError } from '../api/client'
 import type { DeviceChannel, DeviceHost } from '../api/types'
 import { Breadcrumb } from '../components/Breadcrumb'
+import { DeviceAgentCard } from '../components/DeviceAgentCard'
 import { StatusDot } from '../components/StatusDot'
 import { CHANNEL_LEGEND, deviceStatus, sentenceCase } from '../components/status'
 import { StatusLegend } from '../components/StatusLegend'
@@ -68,6 +69,14 @@ export function DevicesPage() {
   }, [reportError])
 
   useEffect(() => { refresh() }, [refresh])
+  // Device agents heartbeat every ~10 s: keep their online status and any
+  // requested refresh current while the page is open.
+  useEffect(() => {
+    const timer = window.setInterval(() => { if (!document.hidden) refresh() }, 10_000)
+    return () => window.clearInterval(timer)
+  }, [refresh])
+  // Where a device agent reaches this control plane (the API port on this host).
+  const controlPlane = `${window.location.hostname === 'localhost' ? '<this-machine-ip>' : window.location.hostname}:3000`
 
   const run = useCallback(async (fn: () => Promise<unknown>, fallback: string) => {
     setBusy(true); setError(null)
@@ -111,6 +120,18 @@ export function DevicesPage() {
         {!canManage && ' Commissioning is restricted to lab operators.'}
       </p>
       {error && <div className="banner">{error}</div>}
+
+      {hosts.length > 0 && (
+        <>
+        <div className="section-title">Machines</div>
+        <div className="card-grid wide">
+          {hosts.filter((host) => host.state !== 'retired').map((host) => (
+            <DeviceAgentCard key={host.resource_id} host={host} canManage={canManage} busy={busy} act={run} controlPlane={controlPlane} />
+          ))}
+        </div>
+        <div className="section-title">Instruments</div>
+        </>
+      )}
 
       {hosts.length === 0 ? (
         <div className="card"><p className="muted tiny" style={{ margin: 0 }}>No devices commissioned yet.</p></div>
@@ -163,16 +184,6 @@ export function DevicesPage() {
               </div>
             )
           }))}
-          {hosts.filter((h) => h.instruments.length === 0).map((host) => (
-            <div className="card" key={host.resource_id}>
-              <div className="card-head">
-                <StatusDot variant="neutral" label="No instruments" />
-                <span className="title">{host.resource_id.replace(/^reg:host\//, '')}</span>
-                <span className="pill info end">{host.role.replace(/_/g, ' ')}</span>
-              </div>
-              <p className="muted tiny" style={{ margin: 0 }}>Host with no instruments yet.</p>
-            </div>
-          ))}
         </div>
         </>
       )}

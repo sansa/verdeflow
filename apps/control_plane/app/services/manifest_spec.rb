@@ -8,7 +8,8 @@
 # manifest's own config are discarded.
 module ManifestSpec
   SOURCES = { "rapl" => "rapl", "utilization_tdp" => "utilization_tdp", "cpu_estimate" => "utilization_tdp",
-              "codecarbon" => "codecarbon", "ina260" => "ina260" }.freeze
+              "codecarbon" => "codecarbon", "ina260" => "ina260", "pi5_pmic" => "pi5_pmic",
+              "powerjoular" => "powerjoular" }.freeze
   DEFAULT_WINDOW_S = 5
   DEFAULT_SAMPLE_RATE_HZ = 5
   COMMISSIONED_KEYS = %w[device calibration instrument_ref].freeze

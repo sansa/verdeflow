@@ -12,6 +12,8 @@ Canonical rows match schemas/v0.1/canonical_sample.schema.json sample items.
 import datetime
 import hashlib
 import json
+import re
+import subprocess
 import time
 from typing import Callable, List, Optional, Tuple
 
@@ -204,6 +206,165 @@ class CodeCarbonSource:
             tracker.stop()
         kwh = tracker.final_emissions_data.energy_consumed  # kWh
         return kwh * 3.6e6  # kWh -> J
+
+
+# -- Raspberry Pi 5 PMIC (on-board rail sensors via vcgencmd) -------------------
+
+_PMIC_LINE = re.compile(r"^\s*(\S+)_(A|V)\s+(?:current|volt)\(\d+\)=([0-9.eE+-]+)[AV]\s*$")
+
+
+def parse_pmic_adc(text: str) -> dict:
+    """Parses `vcgencmd pmic_read_adc` output into {rail: {"A": amps, "V": volts}}."""
+    rails: dict = {}
+    for line in text.splitlines():
+        match = _PMIC_LINE.match(line)
+        if match:
+            rail, unit, value = match.group(1), match.group(2), float(match.group(3))
+            rails.setdefault(rail, {})[unit] = value
+    return rails
+
+
+def pmic_total_w(rails: dict) -> float:
+    """Board power as the sum of V x A over the rails that report both."""
+    return sum(r["A"] * r["V"] for r in rails.values() if "A" in r and "V" in r)
+
+
+def _default_pmic_reader() -> str:
+    return subprocess.run(["vcgencmd", "pmic_read_adc"], check=True, capture_output=True, text=True,
+                           timeout=5).stdout
+
+
+class Pi5PmicSource:
+    """Raspberry Pi 5 power from the PMIC's on-board rail sensors (`vcgencmd
+    pmic_read_adc`): power = sum over rails of V x A. A hardware sensor on the
+    board's regulated DC rails, uncalibrated, so the boundary is dc_rail: it
+    excludes the 5 V input conversion and USB peripherals powered from it.
+    Reading it costs a little CPU on the measured board."""
+
+    def __init__(self, channel_id: str = "pmic-total", reader: Optional[Callable[[], str]] = None):
+        self.channel_id = channel_id
+        self._reader = reader or _default_pmic_reader
+        self.rails: List[dict] = []
+
+    def capability(self) -> dict:
+        return {
+            "measurement_class": "hardware_measured",
+            "observable": "power",
+            "boundary": "dc_rail",
+            "clock": {"source": "host_utc", "alignable": True},
+            "channels": [{"id": self.channel_id, "quantity": "power", "unit": "W"}],
+        }
+
+    def normalize(self, readings: List[Tuple[float, float]]) -> List[dict]:
+        """readings: [(t_seconds, total_watts)] -> power samples."""
+        return [
+            {"t": round(t, 6), "channel": self.channel_id, "quantity": "power",
+             "value": round(watts, 6), "unit": "W", "quality": "ok"}
+            for t, watts in readings
+        ]
+
+    def read_once(self) -> float:
+        rails = parse_pmic_adc(self._reader())
+        if not any("A" in r and "V" in r for r in rails.values()):
+            raise RuntimeError("vcgencmd pmic_read_adc returned no rail readings (not a Raspberry Pi 5?)")
+        self.rails.append(rails)
+        return pmic_total_w(rails)
+
+    def acquire(self, duration_s: float, sample_rate_hz: float = 5.0) -> List[Tuple[float, float]]:
+        dt = 1.0 / sample_rate_hz
+        self.t0_utc = _utc_now_iso()
+        start = time.monotonic()
+        readings: List[Tuple[float, float]] = []
+        while True:
+            t = time.monotonic() - start
+            readings.append((round(t, 6), self.read_once()))
+            if t >= duration_s:
+                break
+            time.sleep(max(0.0, dt - (time.monotonic() - start - t)))
+        return readings
+
+
+# -- PowerJoular (CPU power model, CSV output) ----------------------------------
+
+def parse_powerjoular_csv(text: str) -> List[float]:
+    """Total power (W) per row of a PowerJoular CSV (one row per second). Uses
+    the `Total Power` column, or `CPU Power` when there is no total."""
+    lines = [line for line in text.splitlines() if line.strip()]
+    if not lines:
+        return []
+    header = [h.strip().lower() for h in lines[0].split(",")]
+    column = next((header.index(name) for name in ("total power", "cpu power") if name in header), None)
+    if column is None:
+        raise ValueError(f"PowerJoular CSV has no power column: {lines[0]}")
+    values = []
+    for line in lines[1:]:
+        cells = line.split(",")
+        try:
+            values.append(float(cells[column]))
+        except (IndexError, ValueError):
+            continue
+    return values
+
+
+class PowerJoularSource:
+    """PowerJoular's power estimate, read from the CSV it writes once a second
+    (`powerjoular -f file`). On a Raspberry Pi it models CPU power from CPU
+    utilization, so it is software_estimated and cannot see memory, storage, or
+    network work."""
+
+    def __init__(self, binary: str = "powerjoular", channel_id: str = "powerjoular-total"):
+        self.binary = binary
+        self.channel_id = channel_id
+
+    def capability(self) -> dict:
+        return {
+            "measurement_class": "software_estimated",
+            "observable": "power",
+            "boundary": "other",
+            "clock": {"source": "host_utc", "alignable": True},
+            "channels": [{"id": self.channel_id, "quantity": "power", "unit": "W"}],
+        }
+
+    def normalize(self, readings: List[Tuple[float, float]]) -> List[dict]:
+        return [
+            {"t": round(t, 6), "channel": self.channel_id, "quantity": "power",
+             "value": round(watts, 6), "unit": "W", "quality": "ok"}
+            for t, watts in readings
+        ]
+
+    @staticmethod
+    def readings_from(values: List[float]) -> List[Tuple[float, float]]:
+        """PowerJoular row i covers second i..i+1 after start: stamp it at its end."""
+        return [(float(i + 1), v) for i, v in enumerate(values)]
+
+    def acquire(self, duration_s: float) -> List[Tuple[float, float]]:
+        import os
+        import signal
+        import tempfile
+
+        handle, path = tempfile.mkstemp(prefix="vf-powerjoular-", suffix=".csv")
+        os.close(handle)
+        os.unlink(path)  # PowerJoular creates it
+        self.t0_utc = _utc_now_iso()
+        proc = subprocess.Popen([self.binary, "-f", path], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+        try:
+            time.sleep(duration_s + 1.0)  # the last row lands just after the window
+        finally:
+            proc.send_signal(signal.SIGINT)
+            try:
+                proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+        try:
+            with open(path) as csv_file:
+                values = parse_powerjoular_csv(csv_file.read())
+        except FileNotFoundError:
+            err = (proc.stderr.read().decode(errors="replace") if proc.stderr else "").strip()
+            raise RuntimeError(f"PowerJoular wrote no CSV{': ' + err if err else ''}")
+        finally:
+            if os.path.exists(path):
+                os.unlink(path)
+        return self.readings_from(values)
 
 
 # -- shared bundle builder --------------------------------------------------------

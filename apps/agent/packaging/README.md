@@ -1,0 +1,86 @@
+# Installing the device agent on a Raspberry Pi (or any Linux lab machine)
+
+The device agent (`vf-agent --daemon`) runs all the time under systemd. It:
+
+- connects to the control plane with the host's **device token**, which is valid until you revoke it;
+- sends a **heartbeat** every 10 s, so the Devices page shows the machine as online;
+- reports the machine's **inventory** (OS, kernel, board, CPU, memory, firmware, runtimes) and the
+  **measurement sources** it finds (Raspberry Pi 5 PMIC, PowerJoular, CodeCarbon, Intel RAPL, CPU
+  utilization). It does this when it starts, about hourly, and when you press **Refresh**, but never
+  while it runs a measurement;
+- starts the roles a run assigns to this machine (target, collector, load generator) by itself, so
+  nothing has to be pasted on the device.
+
+## 1. On the control plane
+
+1. **Expose the API.** The API must be reachable from the device: run Rails with `bin/rails server -b 0.0.0.0 -p 3000`
+   and allow port 3000 through the firewall for the device only. Use a wired network or a router for
+   experiments. Over a phone hotspot the round trip is 150–400 ms, which loosens the clock alignment
+   between machines.
+2. **Add the host.** On the Devices page, under **Commission a device**, add a host with a slug such as `pi-01`.
+3. **Create a token.** On that host's card, click **Create agent token** and copy the token. It is shown only once.
+4. **Copy the agent to the device** from the repository root:
+
+   ```sh
+   apps/agent/scripts/sync_to_device.sh <user>@<device>
+   ```
+
+   This copies the agent's source, the collector, and the analysis package to `~/verdeflow` on the device.
+
+## 2. On the device
+
+```sh
+# Rust (Raspberry Pi OS Bookworm ships 1.63; the agent needs 1.74+)
+curl https://sh.rustup.rs -sSf | sh && source ~/.cargo/env
+
+cd ~/verdeflow/apps/agent && cargo build --release
+sudo packaging/install-device-agent.sh --control-plane <control-plane-ip>:3000
+```
+
+The installer asks for the token, so it never appears on the command line or in your shell history.
+It then:
+
+- copies the agent to `/usr/local/bin/vf-agent`;
+- writes `/etc/verdeflow/vf-agent.env` (mode 600) with the control plane address, the token, and the Python and checkout paths;
+- installs and starts `vf-agent.service`, running as your user;
+- adds your user to the `video` group, which `vcgencmd` (the PMIC) needs.
+
+Follow the agent's log with:
+
+```sh
+journalctl -u vf-agent -f
+# [vf-agent] vf-agent 0.1.0 daemon reporting to 10.178.178.62:3000
+```
+
+Within about 10 s the host's card shows **Online**, with the device's details and its measurement sources.
+
+## 3. Choose what to measure with
+
+On the host's card, click **Add as instrument** next to a detected source, for example the Raspberry Pi 5
+PMIC or PowerJoular. When you then create an HTTP load test, the form's **Measure with** list offers
+that instrument, marked with the agent's online or offline status. Runs that use it are given to this
+device's agent automatically.
+
+| Source | Trust | Boundary |
+| --- | --- | --- |
+| Raspberry Pi 5 PMIC (`vcgencmd pmic_read_adc`) | hardware measured, uncalibrated | sum of V × A over the board's regulated DC rails. It excludes the 5 V input conversion and USB devices, and reading it costs a little CPU on the board |
+| PowerJoular | software estimate | on a Pi, a CPU power model driven by utilization. It cannot see memory, storage, or network work |
+| CodeCarbon | software estimate | host energy model |
+| Intel RAPL | software estimate | CPU package counter (x86 only) |
+| CPU utilization × TDP | software estimate | process utilization × a declared TDP |
+
+## Updating, stopping, revoking
+
+- **Update.** Run `sync_to_device.sh` again. Then, on the device, rebuild and restart:
+
+  ```sh
+  cargo build --release
+  sudo install -m 0755 target/release/vf-agent /usr/local/bin/
+  sudo systemctl restart vf-agent
+  ```
+
+- **Stop.** Use `sudo systemctl stop vf-agent`. The card then shows **Offline** within about 35 s. To keep it from
+  starting at boot, also run `sudo systemctl disable vf-agent`.
+- **Revoke.** On the Devices page, click **Revoke** on the token. The agent is refused at its next heartbeat and
+  logs that the token was refused. Create a new token and run the installer again to reconnect.
+- **Inspect.** `vf-agent --inventory` prints the inventory the agent would send, as JSON.

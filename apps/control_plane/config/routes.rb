@@ -53,7 +53,14 @@ Rails.application.routes.draw do
     # it as a lab operator / system admin.
     namespace :registry do
       get :devices, to: "devices#index"
-      resources :hosts, only: %i[create]
+      resources :hosts, only: %i[create], param: :slug do
+        # Ask the host's device agent to report its inventory again.
+        post :refresh, on: :member
+        # Add a source the agent detected (pi5_pmic, powerjoular, ...) as an instrument.
+        post "sources/:kind", on: :member, to: "hosts#commission_source", as: :commission_source
+        # Device-agent tokens (vf-agent --daemon): created once, revocable.
+        resources :tokens, only: %i[create destroy], controller: "host_tokens"
+      end
       resources :instruments, only: %i[create]
       resources :channels, only: %i[create] do
         post :transition, on: :collection
@@ -66,6 +73,7 @@ Rails.application.routes.draw do
       get "attempts/:attempt_id/measurement_spec", to: "measurements#spec", as: :attempt_measurement_spec
       get "attempts/:attempt_id/load_spec", to: "load_specs#show", as: :attempt_load_spec
       post "attempts/:attempt_id/measurements", to: "measurements#create", as: :attempt_measurements
+      post "device/heartbeat", to: "devices#heartbeat", as: :device_heartbeat
     end
   end
 end

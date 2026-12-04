@@ -744,6 +744,48 @@ Checks: Rails 244 (4 new in `runs_pagination_test.rb`: paging and clamping, deri
 
 Checks: Rails 245 (1 new: the manifest mean excludes baselines, prime runs, and profile runs), RuboCop clean; UI tsc, vitest 67, build, lint at baseline. Checked in headless Chrome at 2000 px (manifest, plan, and run pages) and at 1280 px (unchanged single column).
 
+## Always-on device agents, device inventory, Pi 5 PMIC and PowerJoular sources (issue #35, first slice) — on `feature/35-mb-device-agent`
+
+- **Device tokens.**
+  - **Model:** `Resources::HostToken` (`vfdev_…`) is bound to one host and valid until revoked. Only its SHA-256 digest is stored, and the secret is shown once.
+  - **API:** lab operators create and revoke tokens (`POST`/`DELETE /registry/hosts/:slug/tokens`).
+  - **Scope:** this is the bearer-token step before mTLS; the rest of #35 (one-use enrollment, mTLS, renewal) is still open.
+- **Always-on agent.** `vf-agent --daemon` (`src/daemon.rs`) runs under systemd (`packaging/vf-agent.service`).
+  - **Heartbeat:** every 10 s it calls `POST /api/agent/device/heartbeat`. The host shows online while its last heartbeat is under 35 s old.
+  - **Assignments:** at run start, `RunStarter` queues a role on an enrolled host as a `Resources::AgentAssignment` instead of issuing a grant. The heartbeat claims it and issues the grant at that moment, so no grant secret is ever stored. An assignment for a concluded attempt or a fenced lease expires.
+  - **Roles:** the daemon starts each role as a child `vf-agent`, as the local launcher does. `AgentLauncher` waits for remote participants to conclude the attempt, and the series job expires unclaimed assignments.
+- **Inventory.**
+  - **Contents:** `src/inventory.rs` covers OS, kernel, arch, board, CPU (model, cores, max/min MHz, governor), memory, firmware and throttling, and Python, Java, and Docker versions. It is stored on the host (`inventory`, `inventory_at`) for research provenance.
+  - **Detected sources:** `pi5_pmic`, `powerjoular`, `codecarbon`, `rapl`, `utilization_tdp`, each with available or not and a detail.
+  - **When it is sent:** on start, hourly, and on **Refresh** (`POST /registry/hosts/:slug/refresh`), but never while a role runs, so it cannot disturb a measurement.
+- **Choosing the instrument.**
+  - **Add as instrument:** this button on a detected source (`POST /registry/hosts/:slug/sources/:kind`, `Resources::SourceCatalog`) commissions `reg:instrument/<host>-<kind>` with one available channel. The channel's capability matches what the collector source declares.
+  - **Measure with:** the load-test form's picker lists it, with the agent's online or offline status.
+- **Collector sources.**
+  - **`pi5_pmic`:** sums V × A over the PMIC rails at up to 10 Hz; `hardware_measured`, `dc_rail`, uncalibrated. Every rail is kept as native evidence.
+  - **`powerjoular`:** read from PowerJoular's per-second CSV; `software_estimated`, `other`.
+  - **Schemas:** plugin schemas `instrument.pi5_pmic-1.0.0` and `instrument.powerjoular-1.0.0`.
+- **Devices page.** A **Machines** section shows one card per host:
+  - online, offline, or no agent, with the last heartbeat, IP, version, and running roles;
+  - the inventory summary and **Refresh**;
+  - measurement sources with **Add as instrument**;
+  - tokens with create (shown once, with the install steps) and revoke.
+
+  It polls every 10 s.
+- **Tooling.**
+  - `apps/agent/scripts/sync_to_device.sh` copies the agent, collector, and analysis package to a device.
+  - `packaging/install-device-agent.sh` installs the service. It asks for the token, writes `/etc/verdeflow/vf-agent.env` (mode 600), and adds the user to `video` for `vcgencmd`.
+  - `scripts/remote_check.sh` is a one-off connection check with a single grant.
+  - `vf-agent` refuses `--attempt` without a grant instead of silently running the demo.
+
+Checks:
+- **Rails:** 251 tests pass, including 7 in `device_agent_test.rb`: token issue/refuse, heartbeat and inventory, refresh, revocation, claim-time grants, expired assignments, and adding a detected source. RuboCop and Packwerk are clean.
+- **Agent:** 50 tests pass (inventory fixture for a Pi 5, reply parsing, role arguments, heartbeat body); clippy and fmt are clean.
+- **Collector:** 87 tests pass (PMIC parsing and sum, PowerJoular CSV).
+- **UI:** tsc, vitest 73 (6 new), build, and lint at baseline pass.
+- **End to end on this laptop:** the daemon came online, stored its inventory, claimed target and collector roles, measured RAPL, and the attempt succeeded with a valid result. The Devices page was checked in headless Chrome.
+- **Not yet run on the Pi.**
+
 ## Next work
 
 1. The external power meter epic #86: finish #34 by running `doc/protocol/INA260_QUALIFICATION.md` on the Pi with a reference instrument (the code is in); then #13/#36 cross-host coordination and #14, the first Pi DC measurement. It also carries the project `lab_operator` actions (`Access::Policy#operate_lab?`) moved from #91. Follow-ups: the generator participant over the same `/api/agent/...` surface; mTLS enrollment (#35) to bind machine identity to a certificate; an S3/MinIO evidence backend and Parquet samples (#10).

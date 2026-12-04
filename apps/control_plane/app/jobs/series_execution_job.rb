@@ -42,7 +42,7 @@ class SeriesExecutionJob < ApplicationJob
 
   private
     def execute(started, series)
-      if started.grants.empty?
+      if !started.participants?
         RunExecutionJob.perform_now(started.run.public_id)
       else
         AgentLauncher.new(started, log_dir: Rails.root.join("tmp", "series", series.public_id).to_s).run!
@@ -50,6 +50,8 @@ class SeriesExecutionJob < ApplicationJob
     end
 
     def conclude_if_open(started)
+      # A device agent that never claimed its role must not pick it up later.
+      Resources::AgentAssignment.pending.where(attempt_ref: started.attempt.public_id).update_all(state: "expired")
       attempt = started.attempt.reload
       return unless %w[pending running].include?(attempt.state)
 

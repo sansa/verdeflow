@@ -1,0 +1,20 @@
+# VerdeFlow device agent (vf-agent --daemon). Installed by install-device-agent.sh,
+# which fills in User. Configuration and the device token are in the
+# EnvironmentFile (root-only, mode 600).
+[Unit]
+Description=VerdeFlow device agent
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=__USER__
+EnvironmentFile=/etc/verdeflow/vf-agent.env
+ExecStart=/usr/local/bin/vf-agent --daemon
+Restart=always
+RestartSec=5
+# Stopping the service stops any role (target, collector, load generator) it started.
+KillMode=control-group
+
+[Install]
+WantedBy=multi-user.target
