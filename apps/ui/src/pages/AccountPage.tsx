@@ -220,7 +220,7 @@ export function AccountPage() {
   return (
     <>
     <Breadcrumb trail={[{ label: 'Account' }]} />
-    <div className="page">
+    <div className="page narrow">
       <h1 className="page-title">Account</h1>
       <p className="page-sub">Your password, where you're signed in, and tokens for the CLI.</p>
       <PasswordCard />

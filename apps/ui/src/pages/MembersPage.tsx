@@ -114,7 +114,7 @@ export function MembersPage() {
       { label: projectName ?? 'Project', to: `/projects/${projectId}` },
       { label: 'Members' },
     ]} />
-    <div className="page">
+    <div className="page narrow">
       <h1 className="page-title">Members · {projectName ?? 'Project'}</h1>
       <p className="page-sub">Who can see and run experiments in this project. Every change is audited.</p>
       {error && <div className="banner">{error}</div>}

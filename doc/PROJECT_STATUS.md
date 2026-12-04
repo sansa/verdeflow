@@ -732,6 +732,18 @@ Checks: UI tsc, vitest 63 (median and MAD outliers on the TeaStore case; ranking
 
 Checks: Rails 244 (4 new in `runs_pagination_test.rb`: paging and clamping, derived sorts matching `RunMetrics`, server filters, plan-wide list), RuboCop and Packwerk clean; UI tsc, vitest 67 (4 new: paging, sort toggle, filters, page size; the filter-to-query mapping), build, lint at baseline. Checked in headless Chrome: the PetClinic profile sorted by net/req, and page 2.
 
+## Wide-screen layout; misleading energy means fixed (UI, issue #40) — on `feature/40-mb-wide-screen-layout`
+
+- **Wide screens:**
+  - data pages use up to 1760 px (was 1100 px; about 60% of a 2000 px monitor stayed empty), while form pages (Account, Settings, Members) keep the readable 1100 px (`.page.narrow`);
+  - on the manifest page, Summary and Series sit side by side, then Workload and Load test, in a `.dash-grid` that is two columns at ≥ 1500 px, with an odd last section spanning the row; the ranking and runs tables stay full width;
+  - the page header wraps the title rather than the action buttons (`.btn` no longer wraps).
+- **Misleading means fixed:**
+  - the manifest Summary said "no valid runs yet" for a per-request profile with every run valid; it now says "per request type: see the ranking";
+  - the plan page's manifest card averaged gross energy over **every** valid run, including idle baselines, warm-up (prime) runs, and different request types (e.g. "75.3 ± 39.8 J" on the Shopizer profile). `PlanActivity` now averages loaded whole-mix runs only and flags `per_request`, and the card then says "Energy per request type · see the ranking".
+
+Checks: Rails 245 (1 new: the manifest mean excludes baselines, prime runs, and profile runs), RuboCop clean; UI tsc, vitest 67, build, lint at baseline. Checked in headless Chrome at 2000 px (manifest, plan, and run pages) and at 1280 px (unchanged single column).
+
 ## Next work
 
 1. The external power meter epic #86: finish #34 by running `doc/protocol/INA260_QUALIFICATION.md` on the Pi with a reference instrument (the code is in); then #13/#36 cross-host coordination and #14, the first Pi DC measurement. It also carries the project `lab_operator` actions (`Access::Policy#operate_lab?`) moved from #91. Follow-ups: the generator participant over the same `/api/agent/...` surface; mTLS enrollment (#35) to bind machine identity to a certificate; an S3/MinIO evidence backend and Parquet samples (#10).

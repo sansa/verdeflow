@@ -84,10 +84,16 @@ function ManifestCard({ projectId, manifest, canWrite, busy, editing, actions }:
             )}
           </div>
           <div className="card-stats">
-            <span title={`Mean over ${a.valid_n} valid result${a.valid_n === 1 ? '' : 's'}; partial and failed results are excluded`}>
-              Mean energy <strong>{energyLabel(a.mean_energy_j)}</strong>
-              {a.sd_energy_j !== null && <> ± {energyLabel(a.sd_energy_j)}</>}
-            </span>
+            {a.per_request && a.mean_energy_j === null ? (
+              <span title="Each request type runs on its own; the manifest's request ranking compares them">
+                Energy <strong>per request type</strong> · see the ranking
+              </span>
+            ) : (
+              <span title={`Mean over ${a.valid_n} valid loaded run${a.valid_n === 1 ? '' : 's'}; baselines, warm-up runs, and partial or failed results are excluded`}>
+                Mean energy <strong>{energyLabel(a.mean_energy_j)}</strong>
+                {a.sd_energy_j !== null && <> ± {energyLabel(a.sd_energy_j)}</>}
+              </span>
+            )}
           </div>
         </>
       )}
@@ -327,7 +333,7 @@ export function PlanDetailPage() {
         </div>
       )}
       <p className="muted tiny" style={{ marginTop: -6 }}>
-        Mean energy uses valid results only. Compare manifests with care: each may measure a different instrument or window.
+        Mean energy uses valid loaded runs only (not baselines or warm-up runs). Compare manifests with care: each may measure a different instrument or window.
       </p>
 
       <RunsTable projectId={projectId} fetchPage={fetchRuns} showManifest refreshKey={reloads}

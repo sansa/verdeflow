@@ -127,7 +127,21 @@ code, .mono { font-family: var(--font-mono); font-size: 12px; }
 .crumbs a:hover { color: var(--text-primary); text-decoration: none; }
 .crumbs .current { color: var(--text-primary); }
 .crumbs .sep { color: var(--text-tertiary); }
-.page { padding: 20px; max-width: 1100px; }
+/* Data pages use wide screens (up to ~1760 px); forms stay at a readable width. */
+.page { padding: 20px; max-width: 1760px; }
+.page.narrow { max-width: 1100px; }
+.page-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.page-head-text { flex: 1 1 420px; min-width: 0; }
+.page-actions { display: flex; gap: 8px; flex-wrap: wrap; flex-shrink: 0; }
+.btn { white-space: nowrap; }
+/* Side-by-side sections on wide screens (manifest page); one column on laptops. */
+.dash-grid { display: grid; grid-template-columns: 1fr; gap: 16px; margin-bottom: 16px; align-items: start; }
+.dash-grid > .card { margin-bottom: 0; }
+@media (min-width: 1500px) {
+  .dash-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* An odd last section takes the full row instead of leaving a gap. */
+  .dash-grid > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
 .page-title { font-size: 18px; font-weight: 500; margin: 0 0 2px; }
 .page-sub { color: var(--text-secondary); font-size: 12px; margin: 0 0 16px; }
 

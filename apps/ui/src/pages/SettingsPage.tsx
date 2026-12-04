@@ -191,7 +191,7 @@ export function SettingsPage() {
   return (
     <>
     <Breadcrumb trail={[{ label: 'Settings' }]} />
-    <div className="page">
+    <div className="page narrow">
       <h1 className="page-title">Settings</h1>
       <p className="page-sub">Installation settings for system administrators. Changes are audited.</p>
       <EmailSettingsCard />
