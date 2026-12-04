@@ -18,7 +18,9 @@ Rails.application.routes.draw do
       resources :personal_access_tokens, only: %i[index create destroy], param: :token_id
       resources :memberships, only: %i[index create update destroy]
       resources :invitations, only: %i[index create destroy]
-      resources :plans, only: %i[index show create], param: :plan_id
+      resources :plans, only: %i[index show create], param: :plan_id do
+        get :runs, on: :member, to: "runs#plan_index"
+      end
       resources :manifests, only: %i[index show create update destroy], param: :manifest_id do
         post :accept, on: :member
         get :export, on: :member

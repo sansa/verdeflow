@@ -1,7 +1,7 @@
-// Client-side filtering of a runs table: by start date, run state, outcome of
-// the latest result, measurement class, and latest attempt state.
-import type { RunSummary } from './api/types'
-import { ALL_DATES, inRange, type DateRange } from './dateRange'
+// The runs table's filters, sent to the server (RunsQuery) rather than applied
+// to a loaded list, so long run histories are filtered before they are paged.
+import type { RunsQuery, RunSummary } from './api/types'
+import { addDays, ALL_DATES, parseDay, type DateRange } from './dateRange'
 
 export type TableRun = RunSummary & { revision?: number }
 
@@ -11,19 +11,28 @@ export interface Filters {
   outcome: string
   measurementClass: string
   attempt: string
-  condition: string // load | baseline
+  condition: string // load | baseline | prime
 }
 
 export const NO_FILTERS: Filters = { dates: ALL_DATES, state: '', outcome: '', measurementClass: '', attempt: '', condition: '' }
 
-/** Whether a run passes every active filter. */
-export function matches(run: TableRun, f: Filters): boolean {
-  const result = run.latest_result
-  return inRange(run.created_at, f.dates)
-    && (!f.state || run.state === f.state)
-    && (!f.attempt || run.latest_attempt_state === f.attempt)
-    && (!f.outcome || (f.outcome === 'none' ? !result : result?.measurement_outcome === f.outcome))
-    && (!f.measurementClass || result?.measurement_class === f.measurementClass)
-    && (!f.condition || (run.condition ?? 'load') === f.condition)
+/**
+ * The server query for the filters. Dates are local calendar days: from the
+ * start of the first day (inclusive) to the start of the day after the last
+ * (exclusive), as ISO timestamps.
+ */
+export function filtersToQuery(f: Filters): RunsQuery {
+  return {
+    state: f.state || undefined,
+    outcome: f.outcome || undefined,
+    measurement_class: f.measurementClass || undefined,
+    attempt: f.attempt || undefined,
+    condition: f.condition || undefined,
+    started_from: f.dates.from ? parseDay(f.dates.from).toISOString() : undefined,
+    started_to: f.dates.to ? parseDay(addDays(f.dates.to, 1)).toISOString() : undefined,
+  }
 }
 
+export function isFiltered(f: Filters): boolean {
+  return !!(f.dates.from || f.dates.to || f.state || f.outcome || f.measurementClass || f.attempt || f.condition)
+}

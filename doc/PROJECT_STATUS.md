@@ -719,6 +719,19 @@ Checks: UI tsc, vitest 59 (clear separation gives badges; overlapping intervals 
 
 Checks: UI tsc, vitest 63 (median and MAD outliers on the TeaStore case; ranking median view; 120 s default), build, lint at baseline. Checked in headless Chrome on the TeaStore quiet-rerun profile (mean and median views).
 
+## Runs lists: server-side pagination, filtering, and sorting (issue #40) — on `feature/40-mb-runs-server-pagination-sort`
+
+- **`RunsQuery`:** filters, sorts, and pages runs in SQL. Lateral joins bring in each run's latest result, latest attempt, load summary, and paired baseline result.
+  - Filters: state, condition, attempt, outcome (or none), measurement class, request, and started from/to (ISO; to is exclusive).
+  - Sorts: started, repetition, state, outcome, gross energy, power, req/s, p95, net energy per request (the same formula as `RunMetrics`), and manifest revision. Missing values sort last.
+  - The response adds `total_pages`, `unfiltered_total`, `sort`, and `dir`; the default is newest first, and a page past the end clamps to the last.
+- **API:** `GET /manifests/:id/runs` uses it, and the new `GET /plans/:id/runs` lists every run of a plan's manifests (with the revision).
+- **UI** (`RunsTable` + `Pagination`): the table fetches one page at a time. Sortable column headers (`aria-sort`, ▲▼) and every filter go to the server, with "Showing 26–50 of 312 runs (filtered from 400)", page buttons, and 25/50/100 per page. It ignores stale responses and dims the table while loading.
+- **Plan page:** no longer loads every manifest's runs to merge them in the browser.
+- **Manifest statistics and Compare:** `api.runs` now fetches all pages, fixing a silent cap at 100 runs.
+
+Checks: Rails 244 (4 new in `runs_pagination_test.rb`: paging and clamping, derived sorts matching `RunMetrics`, server filters, plan-wide list), RuboCop and Packwerk clean; UI tsc, vitest 67 (4 new: paging, sort toggle, filters, page size; the filter-to-query mapping), build, lint at baseline. Checked in headless Chrome: the PetClinic profile sorted by net/req, and page 2.
+
 ## Next work
 
 1. The external power meter epic #86: finish #34 by running `doc/protocol/INA260_QUALIFICATION.md` on the Pi with a reference instrument (the code is in); then #13/#36 cross-host coordination and #14, the first Pi DC measurement. It also carries the project `lab_operator` actions (`Access::Policy#operate_lab?`) moved from #91. Follow-ups: the generator participant over the same `/api/agent/...` surface; mTLS enrollment (#35) to bind machine identity to a certificate; an S3/MinIO evidence backend and Parquet samples (#10).

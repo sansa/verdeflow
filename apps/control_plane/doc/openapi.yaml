@@ -654,16 +654,42 @@ paths:
             application/zip:
               schema: { type: string, format: binary }
         '404': { description: Not found, or the caller lacks experiments:read / artifacts:read for this project }
+  /projects/{projectId}/plans/{planId}/runs:
+    parameters:
+      - $ref: '#/components/parameters/projectId'
+      - { name: planId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [runs]
+      summary: List every run of a plan's manifests (filtered, sorted, and paginated like a manifest's runs)
+      description: Same parameters and response as the manifest runs list; each run also carries its manifest revision (sort=revision).
+      responses:
+        '200': { description: Paginated runs }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { description: A malformed started_from / started_to (invalid_parameter) }
   /projects/{projectId}/manifests/{manifestId}/runs:
     parameters:
       - $ref: '#/components/parameters/projectId'
       - { name: manifestId, in: path, required: true, schema: { type: integer } }
     get:
       tags: [runs]
-      summary: List runs for a manifest (paginated)
+      summary: List runs for a manifest (filtered, sorted, and paginated on the server)
+      description: >
+        RunsQuery: filters and sorts are applied in SQL before paging. The response adds
+        pagination.total_pages, unfiltered_total, sort, and dir. Default order is newest first.
       parameters:
         - $ref: '#/components/parameters/page'
         - $ref: '#/components/parameters/perPage'
+        - $ref: '#/components/parameters/runSort'
+        - $ref: '#/components/parameters/runDir'
+        - $ref: '#/components/parameters/runState'
+        - $ref: '#/components/parameters/runCondition'
+        - $ref: '#/components/parameters/runAttempt'
+        - $ref: '#/components/parameters/runOutcome'
+        - $ref: '#/components/parameters/runClass'
+        - $ref: '#/components/parameters/runRequestIndex'
+        - $ref: '#/components/parameters/runStartedFrom'
+        - $ref: '#/components/parameters/runStartedTo'
       responses:
         '200':
           description: Paginated runs
@@ -1008,6 +1034,17 @@ components:
       name: session_id
       description: Browser session. State-changing cookie requests also require the X-CSRF-Token header.
   parameters:
+    runSort:
+      { name: sort, in: query, schema: { type: string, enum: [started, repetition, state, outcome, energy, power, rps, p95, net_mj, revision], default: started } }
+    runDir: { name: dir, in: query, schema: { type: string, enum: [asc, desc], default: desc }, description: Missing values sort last either way }
+    runState: { name: state, in: query, schema: { type: string, enum: [pending, active, finished, failed, cancelled] } }
+    runCondition: { name: condition, in: query, schema: { type: string, enum: [load, baseline, prime] } }
+    runAttempt: { name: attempt, in: query, schema: { type: string }, description: The latest attempt's state }
+    runOutcome: { name: outcome, in: query, schema: { type: string, enum: [valid, partial, failed, none] }, description: The latest result's outcome; none = no result yet }
+    runClass: { name: measurement_class, in: query, schema: { type: string } }
+    runRequestIndex: { name: request_index, in: query, schema: { type: integer }, description: A per-request profile run's request }
+    runStartedFrom: { name: started_from, in: query, schema: { type: string, format: date-time }, description: Inclusive }
+    runStartedTo: { name: started_to, in: query, schema: { type: string, format: date-time }, description: Exclusive }
     projectId:
       name: projectId
       in: path

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { api, ApiError } from '../api/client'
-import type { Manifest, Plan, RunSummary, Series } from '../api/types'
+import type { Manifest, Plan, RunsQuery, RunSummary, Series } from '../api/types'
 import { Breadcrumb } from '../components/Breadcrumb'
 import { RunsTable } from '../components/RunsTable'
 import { StatusPill } from '../components/StatusPill'
@@ -37,6 +37,8 @@ export function ManifestDetailPage() {
   const [plan, setPlan] = useState<Plan | null>(null)
   const [runs, setRuns] = useState<RunSummary[]>([])
   const [series, setSeries] = useState<Series[]>([])
+  const [reloads, setReloads] = useState(0)
+  const fetchRuns = useCallback((query: RunsQuery) => api.runsPage(projectId, id, query), [projectId, id])
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [exporting, setExporting] = useState(false)
@@ -55,8 +57,9 @@ export function ManifestDetailPage() {
         api.series(projectId, id).catch(() => ({ series: [] as Series[] })),
       ])
       setPlan(p.plan)
-      setRuns([...r.runs].sort((a, b) => b.repetition_index - a.repetition_index))
+      setRuns(r.runs) // every run, for the statistics; the table pages on its own
       setSeries(s.series)
+      setReloads((n) => n + 1)
     } catch (e) {
       reportError(e, 'Could not load manifest.')
     }
@@ -255,7 +258,8 @@ export function ManifestDetailPage() {
 
       {load_.loadRuns > 0 && <LoadStatsCard stats={load_} />}
 
-      <RunsTable projectId={projectId} runs={runs} emptyText={httpLoad ? 'No runs yet. Click Run series.' : 'No runs yet. Click Start run.'} />
+      <RunsTable projectId={projectId} fetchPage={fetchRuns} refreshKey={reloads} loadTest={httpLoad}
+        emptyText={httpLoad ? 'No runs yet. Click Run series.' : 'No runs yet. Click Start run.'} />
 
       {manifest?.content && (
         <div className="card">

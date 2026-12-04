@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react'
 import { useState } from 'react'
 import { describe, expect, it } from 'vitest'
 import { addDays, dayKey, inRange, monthGrid, rangeLabel, type DateRange } from '../dateRange'
-import { matches, NO_FILTERS, type TableRun } from '../runFilters'
+import { filtersToQuery, isFiltered, NO_FILTERS } from '../runFilters'
 import { ConfirmProvider } from './ConfirmDialog'
 import { useConfirm } from './confirm'
 import { DateRangePicker } from './DateRangePicker'
@@ -130,19 +130,16 @@ describe('DateRangePicker', () => {
 })
 
 describe('run filters', () => {
-  const run = (over: Partial<TableRun>): TableRun => ({
-    public_id: 'r', manifest_id: 1, repetition_index: 1, state: 'finished', created_at: new Date().toISOString(),
-    updated_at: new Date().toISOString(), attempt_count: 1, latest_attempt_state: 'succeeded',
-    latest_result: { public_id: 'x', measurement_outcome: 'valid', measurement_class: 'software_estimated', gross_energy_j: 10, coverage: null, created_at: '' },
-    ...over,
-  })
-
-  it('combines state, outcome, class, and attempt filters', () => {
-    expect(matches(run({}), NO_FILTERS)).toBe(true)
-    expect(matches(run({}), { ...NO_FILTERS, state: 'failed' })).toBe(false)
-    expect(matches(run({}), { ...NO_FILTERS, outcome: 'valid', measurementClass: 'software_estimated', attempt: 'succeeded' })).toBe(true)
-    expect(matches(run({}), { ...NO_FILTERS, measurementClass: 'hardware_measured' })).toBe(false)
-    expect(matches(run({ latest_result: null }), { ...NO_FILTERS, outcome: 'none' })).toBe(true)
-    expect(matches(run({}), { ...NO_FILTERS, outcome: 'none' })).toBe(false)
+  it('build the server query, with local calendar days as an exclusive ISO range', () => {
+    expect(filtersToQuery(NO_FILTERS)).toEqual({
+      state: undefined, outcome: undefined, measurement_class: undefined, attempt: undefined, condition: undefined,
+      started_from: undefined, started_to: undefined,
+    })
+    const q = filtersToQuery({ ...NO_FILTERS, state: 'finished', outcome: 'none', condition: 'load', dates: { from: '2026-12-01', to: '2026-12-03' } })
+    expect([q.state, q.outcome, q.condition]).toEqual(['finished', 'none', 'load'])
+    expect(q.started_from).toBe(new Date(2026, 11, 1).toISOString())
+    expect(q.started_to).toBe(new Date(2026, 11, 4).toISOString()) // the day after the last, exclusive
+    expect(isFiltered(NO_FILTERS)).toBe(false)
+    expect(isFiltered({ ...NO_FILTERS, attempt: 'failed' })).toBe(true)
   })
 })

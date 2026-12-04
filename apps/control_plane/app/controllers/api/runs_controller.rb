@@ -3,10 +3,22 @@ class Api::RunsController < Api::BaseController
     return unless authorize_project!("experiments:read")
 
     manifest = project_manifests.find(nested_manifest_id)
-    runs, pagination = paginate(manifest.runs.order(:id).includes(:attempts, :series, :manifest))
-    latest = latest_results(runs.map(&:id))
-    metrics = RunMetrics.for(runs)
-    render json: { runs: runs.map { |run| run_summary_json(run, latest[run.id]).merge(metrics[run.id]) }, pagination: pagination }
+    render json: runs_page_json(RunsQuery.new(manifest.runs, params).page)
+  rescue ArgumentError => error
+    render json: { error: "invalid_parameter", detail: error.message }, status: :unprocessable_entity
+  end
+
+  # GET /projects/:pid/plans/:plan_id/runs: every run of the plan's manifests,
+  # filtered, sorted, and paginated like a manifest's runs (each with its
+  # manifest revision).
+  def plan_index
+    return unless authorize_project!("experiments:read")
+
+    plan = Experiments::Plan.where(project_id: current_project.id).find_by!(public_id: params[:plan_id])
+    scope = Experiments::Run.where(manifest_id: plan.manifests.select(:id))
+    render json: runs_page_json(RunsQuery.new(scope, params).page)
+  rescue ArgumentError => error
+    render json: { error: "invalid_parameter", detail: error.message }, status: :unprocessable_entity
   end
 
   def show
@@ -143,6 +155,17 @@ class Api::RunsController < Api::BaseController
     end
 
     # Each run's most recent result, in one query, keyed by run id.
+    # A page of RunsQuery results with each run's summary and comparison figures.
+    # Shared with Api::PlansController#runs.
+    def runs_page_json(page)
+      runs = page.runs
+      ActiveRecord::Associations::Preloader.new(records: runs, associations: [ :attempts, :series, :manifest ]).call
+      latest = latest_results(runs.map(&:id))
+      metrics = RunMetrics.for(runs)
+      { runs: runs.map { |run| run_summary_json(run, latest[run.id]).merge(metrics[run.id]).merge(revision: run.manifest.revision) },
+        pagination: page.pagination, unfiltered_total: page.unfiltered_total, sort: page.sort, dir: page.dir }
+    end
+
     def latest_results(run_ids)
       Experiments::Result.where(run_id: run_ids).order(:created_at).index_by(&:run_id)
     end
