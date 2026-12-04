@@ -15,6 +15,7 @@ use crate::inventory::{self, LocalSystem};
 use crate::json::Json;
 use crate::transport::ControlPlaneClient;
 
+#[derive(Clone)]
 pub struct DaemonConfig {
     pub host: String,
     pub port: u16,
@@ -44,6 +45,8 @@ pub struct Reply {
     pub interval: Duration,
     pub refresh_inventory: bool,
     pub assignments: Vec<Assignment>,
+    /// Deployments of the software under test to carry out (#65).
+    pub deployments: Vec<crate::deploy::Deployment>,
 }
 
 pub fn parse_reply(body: &str) -> Result<Reply, String> {
@@ -88,11 +91,23 @@ pub fn parse_reply(body: &str) -> Result<Reply, String> {
             ready_timeout_s,
         });
     }
+    let mut deployments = Vec::new();
+    for item in doc
+        .get("deployments")
+        .and_then(Json::as_array)
+        .unwrap_or(&[])
+    {
+        match crate::deploy::Deployment::parse(item) {
+            Ok(d) => deployments.push(d),
+            Err(e) => log(&format!("ignoring a deployment: {e}")),
+        }
+    }
     Ok(Reply {
         machine_identity,
         interval,
         refresh_inventory,
         assignments,
+        deployments,
     })
 }
 
@@ -189,6 +204,9 @@ pub fn run(cfg: DaemonConfig) -> ! {
                     inventory_due = reply.refresh_inventory && inventory.is_none();
                     interval = reply.interval;
                     wait = interval;
+                    for deployment in reply.deployments.clone() {
+                        start_deployment(&cfg, deployment);
+                    }
                     for assignment in &reply.assignments {
                         match spawn_role(&exe, &cfg, &reply.machine_identity, assignment) {
                             Ok(child) => {
@@ -232,6 +250,46 @@ pub fn run(cfg: DaemonConfig) -> ! {
         }
         std::thread::sleep(wait);
     }
+}
+
+/// Carries out a deployment on its own thread, so heartbeats go on meanwhile.
+fn start_deployment(cfg: &DaemonConfig, deployment: crate::deploy::Deployment) {
+    let cfg = cfg.clone();
+    log(&format!("deploying {}", deployment.id));
+    std::thread::spawn(move || {
+        let client = ControlPlaneClient::new(&cfg.host, cfg.port);
+        let send = |state: &str, report: Json, error: Option<String>| {
+            let mut pairs = vec![("state", Json::Str(state.to_string())), ("report", report)];
+            if let Some(e) = error {
+                pairs.push(("error", Json::Str(e)));
+            }
+            if let Err(e) = client.device_deployment_report(
+                &cfg.token,
+                &deployment.id,
+                &Json::obj(pairs).dump(),
+            ) {
+                log(&format!(
+                    "could not report deployment {}: {e}",
+                    deployment.id
+                ));
+            }
+        };
+        send("deploying", Json::obj(vec![]), None);
+        match crate::deploy::deploy(
+            &deployment,
+            &crate::deploy::state_dir(),
+            &crate::deploy::SystemRunner,
+        ) {
+            Ok(report) => {
+                log(&format!("deployment {} is ready", deployment.id));
+                send("ready", report, None);
+            }
+            Err((reason, report)) => {
+                log(&format!("deployment {} failed: {reason}", deployment.id));
+                send("failed", report, Some(reason));
+            }
+        }
+    });
 }
 
 fn heartbeat_body(running: &[Running], inventory: Option<&Json>) -> String {

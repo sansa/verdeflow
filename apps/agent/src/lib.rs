@@ -5,6 +5,7 @@
 pub mod agent;
 pub mod clock;
 pub mod daemon;
+pub mod deploy;
 pub mod grant;
 pub mod host;
 pub mod inventory;

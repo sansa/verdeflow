@@ -467,3 +467,40 @@ export interface AgentEvent {
   at: string
   attempt_sequence: number | null
 }
+
+/** A project's container-registry login (the token is never returned). */
+export interface RegistryCredential {
+  id: string
+  name: string
+  registry: string
+  username: string
+  token_readable: boolean
+  last_used_at: string | null
+  created_at: string
+  images: string[]
+}
+
+/** A container image a project runs (the software under test or a dependency). */
+export interface ContainerImage {
+  id: string
+  name: string
+  repository: string
+  description: string | null
+  registry_credential_id: string | null
+  registry_credential: string | null
+  created_at: string
+}
+
+/** A manifest's target deployed on its machine (#65). */
+export interface Deployment {
+  id: string
+  state: 'pending' | 'deploying' | 'ready' | 'failed' | 'expired'
+  machine_identity: string
+  series_id: string | null
+  error: string | null
+  report: { containers?: string; logs?: string; compose_file?: string }
+  images: Record<string, string> | null
+  created_at: string
+  claimed_at: string | null
+  finished_at: string | null
+}

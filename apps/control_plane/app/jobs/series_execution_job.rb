@@ -1,4 +1,6 @@
 # Executes a series (#26): starts its runs one at a time in the recorded order.
+# A manifest whose target is a container image is first deployed on its target
+# machine (DeploymentRunner, #65); the runs start only once it is ready.
 # A coordinated run (the manifest declares participants) is driven by local
 # vf-agent processes (AgentLauncher); a one-click estimator run is executed in
 # place (RunExecutionJob). Between runs it waits method.cooldown_s. Once both
@@ -18,6 +20,11 @@ class SeriesExecutionJob < ApplicationJob
 
     series.update!(state: "running", started_at: Time.current)
     manifest = series.manifest
+    # The software under test runs from the manifest's pinned image: deploy it
+    # on the target machine and wait until it is ready before any run (#65).
+    if DeploymentRunner.deployable?(manifest)
+      DeploymentRunner.wait!(DeploymentRunner.start!(manifest, series: series, requested_by: User.find_by(id: series.created_by_id)))
+    end
     project = manifest.plan.project
     actor = User.find_by(id: series.created_by_id)
     cooldown = manifest.content&.dig("method", "cooldown_s").to_f

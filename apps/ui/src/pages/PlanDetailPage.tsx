@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { api, ApiError } from '../api/client'
-import type { DeviceHost, Plan, PlanManifestSummary, RunsQuery } from '../api/types'
+import type { ContainerImage, DeviceHost, Plan, PlanManifestSummary, RunsQuery } from '../api/types'
 import { Breadcrumb } from '../components/Breadcrumb'
 import { activityStatus, RUN_ACTIVITY_LEGEND } from '../components/status'
 import { StatusDot } from '../components/StatusDot'
@@ -13,6 +13,7 @@ import { buildManifest, ESTIMATORS, STARTER_CONTENT, type EstimatorKey } from '.
 import { LoadTestForm } from '../components/LoadTestForm'
 import { defaultDraft, draftToManifest, manifestToDraft, validateDraft, type LoadTestDraft } from '../loadTest'
 import { Select } from '../components/Select'
+import { machineName } from '../components/deviceAgent'
 import { useConfirm } from '../components/confirm'
 
 type MethodKey = EstimatorKey | 'http_load'
@@ -144,6 +145,7 @@ export function PlanDetailPage() {
   const [source, setSource] = useState<MethodKey>('utilization_tdp')
   // The HTTP load test form (its manifest is generated from it).
   const [hosts, setHosts] = useState<DeviceHost[]>([])
+  const [images, setImages] = useState<ContainerImage[]>([])
   const [loadDraft, setLoadDraft] = useState<LoadTestDraft>(() => defaultDraft())
   const [windowS, setWindowS] = useState(5)
   const [tdpW, setTdpW] = useState(28)
@@ -205,9 +207,13 @@ export function PlanDetailPage() {
   useEffect(() => {
     api.project(projectId).then((r) => setProjectName(r.project.name)).catch(() => {})
     api.devices().then((r) => setHosts(r.hosts)).catch(() => {})
+    api.images(projectId).then((r) => setImages(r.images)).catch(() => {})
     load()
   }, [projectId, load])
 
+  // Machines a load test can deploy its service on: hosts with an active device agent token.
+  const machines = hosts.filter((h) => h.state !== 'retired' && (h.agent?.tokens ?? []).some((t) => !t.revoked_at))
+    .map((h) => ({ resourceId: h.resource_id, name: machineName(h), ip: h.agent?.info.ip ?? null, online: !!h.agent?.online }))
   // Available channels to measure with, for the HTTP load template.
   const channels = hosts.flatMap((h) => h.instruments.flatMap((i) => i.channels
     .filter((c) => c.state === 'available')
@@ -383,7 +389,9 @@ export function PlanDetailPage() {
               {METHODS.find((e) => e.key === source)?.hint}
             </p>
             {source === 'http_load' && (
-              <LoadTestForm draft={effectiveDraft} onChange={setLoadDraft} channels={channels} errors={loadErrors} />
+              <LoadTestForm draft={effectiveDraft} onChange={setLoadDraft} channels={channels} errors={loadErrors}
+                images={images} machines={machines}
+                loadTags={(image) => api.imageTags(projectId, image.id).then((r) => r.tags)} />
             )}
           </div>
           <form onSubmit={submitManifest} className="stack">

@@ -30,10 +30,31 @@ class Api::Agent::DevicesController < Api::Agent::BaseController
     host.update!(attributes)
     # The sources it detected become (or stop being) instruments automatically.
     Resources::SourceCatalog.sync!(host) if inventory
-    assignments = IDLE_STATES.include?(host.state) ? [] : claim_assignments!(host, now)
+    idle = IDLE_STATES.include?(host.state)
+    assignments = idle ? [] : claim_assignments!(host, now)
+    deployments = idle ? [] : claim_deployments!(host, now)
 
     render json: { machine_identity: host.resource_id, heartbeat_interval_s: Resources::Host::HEARTBEAT_INTERVAL_S,
-                   refresh_inventory: host.inventory_refresh_due?, assignments: assignments }
+                   refresh_inventory: host.inventory_refresh_due?, assignments: assignments, deployments: deployments }
+  end
+
+  # POST /api/agent/device/deployments/:deployment_id: the agent reports a
+  # deployment's progress: deploying, then ready or failed (with why and what
+  # ran: image digests, container states, a log tail).
+  def deployment_report
+    token = Resources::HostToken.authenticate(grant_secret)
+    return render json: { error: "invalid_device_token" }, status: :unauthorized unless token
+
+    deployment = Experiments::Deployment.find_by!(public_id: params[:deployment_id], machine_identity: token.host.resource_id)
+    state = params.require(:state)
+    return render json: { error: "invalid_state" }, status: :unprocessable_entity unless %w[deploying ready failed].include?(state)
+    return render json: { error: "deployment_finished", state: deployment.state }, status: :conflict if deployment.finished?
+
+    report = params.to_unsafe_h["report"]
+    report = {} unless report.is_a?(Hash) && JSON.generate(report).bytesize <= MAX_INVENTORY_BYTES
+    deployment.update!(state: state, report: deployment.report.merge(report), error: params[:error].to_s.truncate(2_000).presence,
+      finished_at: state == "deploying" ? nil : Time.current)
+    render json: { deployment: { id: deployment.public_id, state: deployment.state } }
   end
 
   private
@@ -48,6 +69,20 @@ class Api::Agent::DevicesController < Api::Agent::BaseController
 
       raw = params.to_unsafe_h["inventory"]
       @inventory = raw.is_a?(Hash) && JSON.generate(raw).bytesize <= MAX_INVENTORY_BYTES ? raw : nil
+    end
+
+    # Pending deployments for this machine: claimed now, with the registry
+    # logins (tokens) they need; the agent uses them for the pull only.
+    def claim_deployments!(host, now)
+      claimed = []
+      Experiments::Deployment.transaction do
+        Experiments::Deployment.pending.where(machine_identity: host.resource_id).lock.order(:id).each do |deployment|
+          deployment.update!(state: "deploying", claimed_at: now)
+          claimed << deployment.spec.slice("project_name", "compose", "readiness", "stop_grace_s")
+            .merge("id" => deployment.public_id, "logins" => DeploymentSpec.logins(deployment.spec, deployment.manifest.plan.project))
+        end
+      end
+      claimed
     end
 
     def claim_assignments!(host, now)

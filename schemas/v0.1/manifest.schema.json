@@ -224,7 +224,7 @@
     },
     "target": {
       "type": "object",
-      "description": "How to launch and operate the software under test on resources.target. Optional; a simulated or no-op run may omit it. See doc/design/WORKLOAD_EXECUTION.md. The execution unit is a pinned OCI image; dependencies are baked in at build time, never provisioned on the measured host.",
+      "description": "How to launch and operate the software under test on resources.target. Optional; a simulated or no-op run may omit it. See doc/design/WORKLOAD_EXECUTION.md. The execution unit is a pinned OCI image; dependencies are baked in at build time, never provisioned on the measured host. With `repository`, VerdeFlow deploys it: the target machine's device agent pulls `repository@image_ref` (and each dependency) with the project's registry login, starts them with docker compose, and waits for `readiness` before the runs start (#65).",
       "additionalProperties": false,
       "required": [
         "image_ref"
@@ -234,6 +234,15 @@
           "type": "string",
           "description": "Pinned OCI image digest. A tag is not reproducible; only a digest is accepted.",
           "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "repository": {
+          "type": "string",
+          "pattern": "^[a-z0-9.-]+(:[0-9]+)?/[a-z0-9._/-]+$",
+          "description": "Where the image is pulled from, e.g. ghcr.io/owner/app; pulled by image_ref. Required for VerdeFlow to deploy it."
+        },
+        "tag": {
+          "type": "string",
+          "description": "The tag image_ref was resolved from when the manifest was written; for reading only (image_ref is what runs)."
         },
         "command": {
           "type": "array",
@@ -316,6 +325,51 @@
         "run_as": {
           "type": "string",
           "description": "Service account/user to run as; non-root recommended."
+        },
+        "dependencies": {
+          "type": "array",
+          "maxItems": 5,
+          "description": "Services the target needs on the same machine (e.g. its database), each pinned by digest and started before it.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "repository",
+              "image_ref"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_-]{0,30}$",
+                "description": "Its host name for the target (e.g. db)."
+              },
+              "repository": {
+                "type": "string",
+                "pattern": "^[a-z0-9.-]+(:[0-9]+)?/[a-z0-9._/-]+$"
+              },
+              "tag": {
+                "type": "string"
+              },
+              "image_ref": {
+                "type": "string",
+                "pattern": "^sha256:[0-9a-f]{64}$"
+              },
+              "env": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "description": "Non-secret environment variables."
+              },
+              "added_latency_ms": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 200,
+                "description": "Round-trip delay added to this service's network traffic (tc netem on its interface), e.g. to model a remote database."
+              }
+            }
+          }
         }
       }
     },

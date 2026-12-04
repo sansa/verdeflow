@@ -73,6 +73,7 @@ export function ProjectDetailPage() {
         <h1 className="page-title">{project?.name ?? 'Project'}</h1>
         <div className="row" style={{ gap: 8, alignItems: 'center' }}>
           {project && <span className="pill info">{roleLabel(project.role)}</span>}
+          <Link className="btn" to={`/projects/${projectId}/images`} title="Container images and registry logins">Images</Link>
           {project?.can_manage_members && <Link className="btn" to={`/projects/${projectId}/members`}>Members</Link>}
         </div>
       </div>
