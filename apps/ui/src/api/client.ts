@@ -3,7 +3,7 @@
 // mutations, and include credentials so the cookie flows. No token is stored in
 // JS. A 401 means the session expired or is absent.
 import type {
-  AccountSession, AdminUser, AgentEvent, Artifact, Attempt, CoordinationSummary, DeviceHost, InstrumentConnection, Invitation, InvitationEmail, InvitationPreview, MailSettingsState, Manifest, Membership, Pagination, PersonalToken, Plan, Project, ProjectRole, Result, Run, RunSummary, Series, SessionUser, TokenScope,
+  AccountSession, AdminUser, AgentEvent, Artifact, Attempt, CoordinationSummary, DeviceHost, InstrumentConnection, Invitation, InvitationEmail, InvitationPreview, MailSettingsState, Manifest, Membership, Pagination, PersonalToken, Plan, Project, ProjectRole, Result, Run, RunSummary, RunsPage, RunsQuery, Series, SessionUser, TokenScope,
 } from './types'
 
 const BASE = import.meta.env.VITE_API_BASE ?? '/api'
@@ -53,6 +53,16 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   const data = await safeJson(res)
   if (!res.ok) throw new ApiError(res.status, data)
   return data as T
+}
+
+/** "?a=1&b=x" from defined, non-empty values. */
+function queryString(query: object): string {
+  const params = new URLSearchParams()
+  for (const [k, v] of Object.entries(query)) {
+    if (v !== undefined && v !== null && v !== '') params.set(k, String(v))
+  }
+  const q = params.toString()
+  return q ? `?${q}` : ''
 }
 
 export const api = {
@@ -132,8 +142,21 @@ export const api = {
     request<{ series: Series }>('POST', `/projects/${pid}/manifests/${manifestId}/series`),
   cancelSeries: (pid: string, seriesId: string) =>
     request<{ series: Series }>('POST', `/projects/${pid}/series/${seriesId}/cancel`),
-  runs: (pid: string, manifestId: number) =>
-    request<{ runs: RunSummary[]; pagination: Pagination }>('GET', `/projects/${pid}/manifests/${manifestId}/runs?per_page=100`),
+  /** One page of a manifest's runs, filtered and sorted on the server. */
+  runsPage: (pid: string, manifestId: number, query: RunsQuery = {}) =>
+    request<RunsPage>('GET', `/projects/${pid}/manifests/${manifestId}/runs${queryString(query)}`),
+  /** One page of a plan's runs across its manifests. */
+  planRunsPage: (pid: string, planId: string, query: RunsQuery = {}) =>
+    request<RunsPage>('GET', `/projects/${pid}/plans/${planId}/runs${queryString(query)}`),
+  /** Every run of a manifest (all pages), for statistics. */
+  async runs(pid: string, manifestId: number): Promise<{ runs: RunSummary[] }> {
+    const all: RunSummary[] = []
+    for (let page = 1; ; page++) {
+      const r = await request<RunsPage>('GET', `/projects/${pid}/manifests/${manifestId}/runs${queryString({ page, per_page: 100, sort: 'repetition', dir: 'asc' })}`)
+      all.push(...r.runs)
+      if (page >= (r.pagination.total_pages ?? 1)) return { runs: all }
+    }
+  },
   startRun: (pid: string, manifestId: number) =>
     request<{ run: Run; attempt: Attempt }>('POST', `/projects/${pid}/manifests/${manifestId}/runs`),
   run: (pid: string, runId: string) => request<{ run: Run }>('GET', `/projects/${pid}/runs/${runId}`),

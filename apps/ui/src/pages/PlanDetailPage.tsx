@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { api, ApiError } from '../api/client'
-import type { DeviceHost, Plan, PlanManifestSummary, RunSummary } from '../api/types'
+import type { DeviceHost, Plan, PlanManifestSummary, RunsQuery } from '../api/types'
 import { Breadcrumb } from '../components/Breadcrumb'
 import { activityStatus, RUN_ACTIVITY_LEGEND } from '../components/status'
 import { StatusDot } from '../components/StatusDot'
@@ -127,7 +127,8 @@ export function PlanDetailPage() {
   const editorRef = useRef<HTMLDivElement>(null)
   // The draft being edited in place, or null when the editor drafts a new manifest.
   const [editing, setEditing] = useState<{ id: number; revision: number } | null>(null)
-  const [runs, setRuns] = useState<(RunSummary & { revision: number })[]>([])
+  // Bumped on every reload, so the runs table re-fetches its current page.
+  const [reloads, setReloads] = useState(0)
   const [projectName, setProjectName] = useState<string | null>(null)
   const [plan, setPlan] = useState<Plan | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -157,15 +158,14 @@ export function PlanDetailPage() {
     try {
       const r = await api.plan(projectId, planId)
       setPlan(r.plan)
-      // Every run of the plan, newest first, across its manifests.
-      const withRuns = (r.plan.manifests ?? []).filter((m) => (m.activity?.runs ?? 0) > 0)
-      const lists = await Promise.all(withRuns.map((m) =>
-        api.runs(projectId, m.id).then((x) => x.runs.map((run) => ({ ...run, revision: m.revision })))))
-      setRuns(lists.flat().sort((a, b) => b.created_at.localeCompare(a.created_at)))
+      setReloads((n) => n + 1)
     } catch (e) {
       reportError(e, 'Could not load plan.')
     }
   }, [projectId, planId, reportError])
+
+  // One page of the plan's runs (all its manifests), filtered and sorted on the server.
+  const fetchRuns = useCallback((query: RunsQuery) => api.planRunsPage(projectId, planId, query), [projectId, planId])
 
   // Load a manifest's content into the editor: to edit a draft in place, or to
   // start a new draft from it (?edit=<id> / ?duplicate=<id> from the manifest page).
@@ -330,7 +330,9 @@ export function PlanDetailPage() {
         Mean energy uses valid results only. Compare manifests with care: each may measure a different instrument or window.
       </p>
 
-      <RunsTable projectId={projectId} runs={runs} showManifest emptyText="No runs yet. Accept a manifest, then start a run." />
+      <RunsTable projectId={projectId} fetchPage={fetchRuns} showManifest refreshKey={reloads}
+        loadTest={(plan?.manifests ?? []).some((m) => m.workload === 'http_load')}
+        emptyText="No runs yet. Accept a manifest, then start a run." />
 
       {plan && (plan.can_write ? (
         <div className="card" ref={editorRef}>

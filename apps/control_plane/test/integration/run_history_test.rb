@@ -41,7 +41,8 @@ class RunHistoryTest < ActionDispatch::IntegrationTest
   end
 
   def list_runs(token)
-    get api_project_manifest_runs_path(@project.public_id, @manifest.id), headers: { "Authorization" => "Bearer #{token}" }
+    get api_project_manifest_runs_path(@project.public_id, @manifest.id), params: { sort: "repetition", dir: "asc" },
+      headers: { "Authorization" => "Bearer #{token}" }
   end
 
   test "lists each run with its latest attempt state and latest result summary" do

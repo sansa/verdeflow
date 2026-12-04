@@ -265,6 +265,7 @@ export interface RunResultSummary {
 }
 
 export interface RunSummary extends Run {
+  revision?: number // its manifest's revision (lists)
   attempt_count: number
   latest_attempt_state: AttemptState | null
   latest_result: RunResultSummary | null
@@ -332,6 +333,33 @@ export interface Pagination {
   page: number
   per_page: number
   total: number
+  total_pages?: number
+}
+
+export type RunSort = 'started' | 'repetition' | 'state' | 'outcome' | 'energy' | 'power' | 'rps' | 'p95' | 'net_mj' | 'revision'
+
+/** Server-side runs list parameters (RunsQuery). */
+export interface RunsQuery {
+  page?: number
+  per_page?: number
+  sort?: RunSort
+  dir?: 'asc' | 'desc'
+  state?: string
+  condition?: string
+  attempt?: string
+  outcome?: string
+  measurement_class?: string
+  request_index?: number
+  started_from?: string // ISO 8601, inclusive
+  started_to?: string // ISO 8601, exclusive
+}
+
+export interface RunsPage {
+  runs: RunSummary[]
+  pagination: Pagination
+  unfiltered_total: number
+  sort: RunSort
+  dir: 'asc' | 'desc'
 }
 
 export interface SessionUser {
