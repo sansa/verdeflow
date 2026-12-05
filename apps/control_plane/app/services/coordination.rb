@@ -31,9 +31,18 @@ class Coordination
     @attempt = attempt
   end
 
+  # The roles this attempt expects: those with an issued grant, and those
+  # queued for a device agent that has not claimed them yet (#35). A queued
+  # role must count from the start: its grant only exists once the device
+  # claims it on a heartbeat, and until then nobody may start without it.
   def participants
-    @participants ||= Resources::AttemptGrant.where(attempt_ref: attempt.public_id, role: PARTICIPANT_ROLES)
-      .order(:id).pluck(:role, :machine_identity).to_h
+    @participants ||= begin
+      queued = Resources::AgentAssignment.joins(:host)
+        .where(attempt_ref: attempt.public_id, role: PARTICIPANT_ROLES, state: %w[pending claimed])
+        .order(:id).pluck(:role, "resources_hosts.resource_id").to_h
+      queued.merge(Resources::AttemptGrant.where(attempt_ref: attempt.public_id, role: PARTICIPANT_ROLES)
+        .order(:id).pluck(:role, :machine_identity).to_h)
+    end
   end
 
   def events
