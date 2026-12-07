@@ -903,6 +903,13 @@ Branched from `feature/40-mb-report-exports`; neither is pushed yet.
 - **On the device:** rebuild and reinstall the agent there (see `apps/agent/scripts/sync_to_device.sh`). Until then, run `docker compose -p verdeflow down -v` on the device before a series.
 - **Network:** the laptop and Pi now talk over a direct cable (laptop `10.42.0.1`, Pi `10.42.0.2`; Wi-Fi only for internet and image pulls). The API listens on `127.0.0.1` and `10.42.0.1`.
 
+## Compare page for per-request manifests (issue #26) — on `fix/65-mb-clean-deployments`
+
+- **Hides the empty summary table.** When neither manifest has whole-mix runs (per-request profiles), the page no longer shows the empty metric table with its "Needs 2+ runs each" verdicts and banner.
+- **New headline.** It leads with a per-request headline (`requestHeadline` in `compare.ts`) naming the request types whose 95% interval of B − A excludes zero.
+- **Target address in Setup.** The table gains a "Load sent to" row (the target URL), shown but not counted as a mismatch. It shows, for example, hotspot against cable.
+- **Checks:** UI tsc passes; vitest 94/94; lint at the 13-warning baseline; the build passes.
+
 ## Next work
 
 1. The external power meter epic #86: finish #34 by running `doc/protocol/INA260_QUALIFICATION.md` on the Pi with a reference instrument (the code is in); then #13/#36 cross-host coordination and #14, the first Pi DC measurement. It also carries the project `lab_operator` actions (`Access::Policy#operate_lab?`) moved from #91. Follow-ups: the generator participant over the same `/api/agent/...` surface; mTLS enrollment (#35) to bind machine identity to a certificate; an S3/MinIO evidence backend and Parquet samples (#10).
