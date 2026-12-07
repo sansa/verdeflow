@@ -1,6 +1,6 @@
 # VerdeFlow project status
 
-Updated: 2026-12-05. This file is the tool-neutral handoff for contributors and coding agents. Check GitHub issues and the current branch before acting; this snapshot may be older than an active pull request.
+Updated: 2026-12-07. This file is the tool-neutral handoff for contributors and coding agents. Check GitHub issues and the current branch before acting; this snapshot may be older than an active pull request.
 
 ## Decisions in force
 
@@ -891,6 +891,17 @@ Lets results be reused in other documents. Branched from `fix/26-mb-prime-acquis
   - UI: tsc passes; vitest 92/92; lint at the 13-warning baseline; the build passes.
   - Both buttons were clicked in headless Chrome against the dry-run data: a 3-page manifest report and a 6-page plan report.
 - **Running the server.** A running Rails server must be restarted to load Prawn after `bundle install`.
+
+## Fix: each deployment starts from a clean stack (issue #65) — on `fix/65-mb-clean-deployments`
+
+Branched from `feature/40-mb-report-exports`; neither is pushed yet.
+
+- **Symptom:** the first PetClinic deployment after the 5 Dec series failed with "not ready after 300 s".
+- **Cause:** `docker compose up` reused the `verdeflow` project's existing containers and Postgres's anonymous data volume. The database was already seeded, so PetClinic's own seeding hit `duplicate key … (username)=(admin)` and the app stopped before opening its port.
+- **Fix:** `vf-agent` (`deploy.rs`) now runs `docker compose down --volumes --remove-orphans` before `up`. Every deployment starts from a fresh database, which also keeps series comparable.
+- **Checks:** cargo clippy is clean (`-D warnings`); all cargo tests pass, and the deploy test asserts the `down` before the `up`.
+- **On the device:** rebuild and reinstall the agent there (see `apps/agent/scripts/sync_to_device.sh`). Until then, run `docker compose -p verdeflow down -v` on the device before a series.
+- **Network:** the laptop and Pi now talk over a direct cable (laptop `10.42.0.1`, Pi `10.42.0.2`; Wi-Fi only for internet and image pulls). The API listens on `127.0.0.1` and `10.42.0.1`.
 
 ## Next work
 
