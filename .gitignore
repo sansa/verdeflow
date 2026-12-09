@@ -16,3 +16,6 @@
 
 # Local editor and operating system files
 .DS_Store
+
+# Written on lab devices by apps/agent/packaging/update-installed-agent.sh
+/.synced-commit
