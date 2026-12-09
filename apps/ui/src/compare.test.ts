@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { RunSummary } from './api/types'
-import { compareMetric, compareRequests, fingerprint, METRICS, verdictOf } from './compare'
+import { compareMetric, compareRequests, fingerprint, hasMixData, METRICS, requestHeadline, verdictOf, type RequestComparison } from './compare'
 
 let seq = 0
 const runWith = (over: Partial<RunSummary>): RunSummary => ({
@@ -45,10 +45,10 @@ describe('compare', () => {
   it('fingerprints the setup that must match', () => {
     const f = fingerprint({
       method: { measurement_window_s: 60, profile: 'per_request' },
-      workload: { kind: 'http_load', config: { rate_rps: 500, requests: [{ method: 'POST', path: 'api/x', weight: 2 }] } },
+      workload: { kind: 'http_load', config: { rate_rps: 500, target_url: 'http://10.42.0.2:9966', requests: [{ method: 'POST', path: 'api/x', weight: 2 }] } },
       measurement: { instruments: [{ kind: 'rapl', resource_id: 'reg:channel/package-0' }] },
     })
-    expect(f).toEqual({ instrument: 'rapl on package-0', loadModel: 'fixed 500 req/s', windowS: 60, mix: 'POST api/x×2', profile: 'each request separately' })
+    expect(f).toEqual({ instrument: 'rapl on package-0', loadModel: 'fixed 500 req/s', windowS: 60, mix: 'POST api/x×2', profile: 'each request separately', target: 'http://10.42.0.2:9966' })
   })
 })
 
@@ -67,5 +67,26 @@ describe('compare: prime runs', () => {
   it('leaves the series warm-up run out', () => {
     const net = METRICS.find((m) => m.key === 'net_mj')!
     expect(net.values([runWith({ net_mj_per_request: 2 }), runWith({ condition: 'prime', net_mj_per_request: 50 })])).toEqual([2])
+  })
+})
+
+describe('compare: per-request profiles', () => {
+  const s = (mean: number) => ({ n: 5, mean, sd: 1, ci95: 1 })
+  const req = (name: string, verdict: RequestComparison['verdict'], b = true): RequestComparison =>
+    ({ name, method: 'GET', path: `/${name}`, a: s(1), b: b ? s(2) : null, diff: null, verdict })
+
+  it('has no whole-mix data when every loaded run belongs to one request', () => {
+    const perRequest = [1, 2].map((v) => runWith({ request_index: 0, net_mj_per_request: v }))
+    expect(hasMixData(METRICS.map((m) => compareMetric(m, perRequest, perRequest)))).toBe(false)
+    const mix = [1, 2].map((v) => runWith({ net_mj_per_request: v }))
+    expect(hasMixData(METRICS.map((m) => compareMetric(m, mix, perRequest)))).toBe(true)
+  })
+
+  it('names the request types that differ clearly', () => {
+    expect(requestHeadline([req('d1', 'no_difference'), req('d3', 'worse'), req('d0', 'no_difference')]))
+      .toBe('1 of 3 request types differs clearly in net energy per request: d3 (B higher). For the others the 95% interval of B − A includes zero.')
+    expect(requestHeadline([req('d1', 'no_difference')])).toMatch(/^No request type differs clearly/)
+    expect(requestHeadline([req('d1', 'insufficient')])).toMatch(/at least two repetitions/)
+    expect(requestHeadline([req('d1', 'better', false)])).toBeNull()
   })
 })

@@ -8,8 +8,10 @@
 //! 3. logs in to each registry with a throwaway docker config (the token goes
 //!    on stdin, never argv), pulls, and deletes that config, so no token stays
 //!    on the machine;
-//! 4. starts the stack (`docker compose up -d --remove-orphans`), replacing the
-//!    previous one;
+//! 4. removes the previous stack with its volumes (`docker compose down
+//!    --volumes --remove-orphans`), so every deployment starts from a clean
+//!    database rather than one left by an earlier series, then starts the new
+//!    one (`docker compose up -d --remove-orphans`);
 //! 5. waits for the readiness probe (HTTP status or TCP connect);
 //! 6. reports `ready`, or `failed` with the reason and a log tail.
 
@@ -291,6 +293,14 @@ pub fn deploy(d: &Deployment, dir: &Path, runner: &dyn Runner) -> Outcome {
         return fail(reason);
     }
 
+    // A clean start: containers and volumes of the previous deployment would
+    // otherwise be reused (a database already seeded, so the app's own seeding
+    // fails or measures a different state). Nothing to remove is not an error.
+    let _ = runner.run(
+        "docker",
+        &compose(&["down", "--volumes", "--remove-orphans"]),
+        None,
+    );
     if let Err(e) = runner.run("docker", &compose(&["up", "-d", "--remove-orphans"]), None) {
         let logs = runner
             .run("docker", &compose(&["logs", "--tail", "40"]), None)
@@ -439,8 +449,12 @@ mod tests {
         assert!(
             calls[2].0.contains("compose -p verdeflow -f") && calls[2].0.ends_with("pull --quiet")
         );
-        assert!(calls[3].0.ends_with("up -d --remove-orphans"));
-        assert!(!calls[3].0.contains("--config"), "starting needs no login");
+        assert!(
+            calls[3].0.ends_with("down --volumes --remove-orphans"),
+            "the previous stack and its data are removed first"
+        );
+        assert!(calls[4].0.ends_with("up -d --remove-orphans"));
+        assert!(!calls[4].0.contains("--config"), "starting needs no login");
         let written = std::fs::read_to_string(dir.join("verdeflow/compose.json")).unwrap();
         assert!(written.contains("ghcr.io/sansa/app@sha256:aa"));
         assert!(

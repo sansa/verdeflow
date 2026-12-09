@@ -4,7 +4,7 @@ import { api, ApiError } from '../api/client'
 import type { Manifest, Plan, RunSummary } from '../api/types'
 import { Breadcrumb } from '../components/Breadcrumb'
 import { Select } from '../components/Select'
-import { compareMetric, compareRequests, fingerprint, METRICS, type MetricComparison, type Verdict } from '../compare'
+import { compareMetric, compareRequests, fingerprint, hasMixData, METRICS, requestHeadline, type MetricComparison, type Verdict } from '../compare'
 import type { Difference, Summary } from '../stats'
 
 const VERDICTS: Record<Verdict, { label: string; cls: string }> = {
@@ -99,7 +99,10 @@ export function ComparePage() {
   const fa = sides.a ? fingerprint(sides.a.m.content) : null
   const fb = sides.b ? fingerprint(sides.b.m.content) : null
   const mismatches = fa && fb ? (['instrument', 'loadModel', 'windowS', 'profile'] as const).filter((k) => fa[k] !== fb[k]) : []
-  const head = headline(rows.find((r) => r.metric.key === 'net_mj'))
+  // Per-request profiles have no whole-mix runs: their comparison is the
+  // request-type table, so the empty mix table and its banner are not shown.
+  const showMix = hasMixData(rows) || requests.length === 0
+  const head = showMix ? headline(rows.find((r) => r.metric.key === 'net_mj')) : requestHeadline(requests)
 
   return (
     <>
@@ -131,7 +134,7 @@ export function ComparePage() {
           )}
           {head && <div className="card compare-headline">{head}</div>}
 
-          <div className="card" style={{ padding: 0 }}>
+          {showMix && <div className="card" style={{ padding: 0 }}>
             <table className="table">
               <thead>
                 <tr><th>Metric</th>
@@ -151,11 +154,16 @@ export function ComparePage() {
                 ))}
               </tbody>
             </table>
-          </div>
+          </div>}
 
           {requests.length > 0 && (
             <div className="card" style={{ padding: 0 }}>
-              <div className="section-title" style={{ padding: '14px 16px 0' }}>Energy per request type</div>
+              <div className="section-title" style={{ padding: '14px 16px 0' }}>Net energy per request type</div>
+              {!showMix && (
+                <p className="muted tiny" style={{ padding: '0 16px', margin: '4px 0 0' }}>
+                  Both manifests measure each request on its own against an idle baseline, so they are compared per request type.
+                </p>
+              )}
               <table className="table">
                 <thead><tr><th>Request</th><th>A</th><th>B</th><th>B − A</th><th>Verdict</th></tr></thead>
                 <tbody>
@@ -178,7 +186,7 @@ export function ComparePage() {
             <table className="table">
               <thead><tr><th /><th>A</th><th>B</th></tr></thead>
               <tbody>
-                {([['instrument', 'Measured by'], ['loadModel', 'Load'], ['windowS', 'Window (s)'], ['profile', 'Measures'], ['mix', 'Request mix']] as const).map(([k, label]) => (
+                {([['instrument', 'Measured by'], ['target', 'Load sent to'], ['loadModel', 'Load'], ['windowS', 'Window (s)'], ['profile', 'Measures'], ['mix', 'Request mix']] as const).map(([k, label]) => (
                   <tr key={k} className={fa[k] !== fb[k] ? 'differs' : ''}>
                     <td className="muted">{label}</td><td><code className="tiny">{String(fa[k] ?? '—')}</code></td><td><code className="tiny">{String(fb[k] ?? '—')}</code></td>
                   </tr>

@@ -18,7 +18,7 @@ const image: ContainerImage = {
 }
 
 function renderPage(canManage = true) {
-  vi.spyOn(api, 'project').mockResolvedValue({ project: { name: 'GreenArch 2027' } } as Awaited<ReturnType<typeof api.project>>)
+  vi.spyOn(api, 'project').mockResolvedValue({ project: { name: 'Energy lab' } } as Awaited<ReturnType<typeof api.project>>)
   vi.spyOn(api, 'registryCredentials').mockResolvedValue({ credentials: [login], can_manage: canManage })
   vi.spyOn(api, 'images').mockResolvedValue({ images: [image] })
   return render(

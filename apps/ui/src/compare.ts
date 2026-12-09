@@ -99,6 +99,8 @@ export interface Fingerprint {
   windowS: number | null
   mix: string
   profile: string
+  /** Where the load went (shown, not required to match: addresses differ between setups). */
+  target: string
 }
 
 /** What must match for the two manifests to be comparable. */
@@ -112,5 +114,29 @@ export function fingerprint(content: unknown): Fingerprint {
     windowS: typeof c.method?.measurement_window_s === 'number' ? c.method.measurement_window_s : null,
     mix: (config.requests ?? []).map((r: any) => `${r.method ?? 'GET'} ${r.path}×${r.weight ?? 1}`).join(', ') || '—',
     profile: c.method?.profile === 'per_request' ? 'each request separately' : 'whole mix',
+    target: typeof config.target_url === 'string' && config.target_url ? config.target_url : '—',
   }
+}
+
+/** True when either side has whole-mix runs for this metric (per-request profiles have none). */
+export function hasMixData(rows: MetricComparison[]): boolean {
+  return rows.some((r) => r.a.n > 0 || r.b.n > 0)
+}
+
+/**
+ * The headline for a per-request comparison: how many request types differ
+ * clearly, naming them, or that none do; null when no request is on both sides.
+ */
+export function requestHeadline(requests: RequestComparison[]): string | null {
+  const both = requests.filter((r) => r.a && r.b)
+  if (both.length === 0) return null
+  const judged = both.filter((r) => r.verdict !== 'insufficient')
+  if (judged.length === 0) return 'Run at least two repetitions on each side to compare energy per request type.'
+  const clear = judged.filter((r) => r.verdict === 'better' || r.verdict === 'worse')
+  const of = `${clear.length} of ${judged.length} request type${judged.length === 1 ? '' : 's'}`
+  if (clear.length === 0) {
+    return `No request type differs clearly in net energy per request: every 95% interval of B − A includes zero (${judged.length} compared).`
+  }
+  const named = clear.map((r) => `${r.name} (B ${r.verdict === 'better' ? 'lower' : 'higher'})`).join(', ')
+  return `${of} differ${clear.length === 1 ? 's' : ''} clearly in net energy per request: ${named}. For the others the 95% interval of B − A includes zero.`
 }
