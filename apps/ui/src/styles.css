@@ -481,3 +481,12 @@ a.series-step:hover { border-color: var(--border-secondary); background: var(--b
 .input.sm { padding: 5px 8px; font-size: 12px; }
 .participant-error { color: var(--text-danger); font-size: 12px; padding-top: 0; overflow-wrap: anywhere; }
 .deploy-section { margin-top: 12px; padding-top: 10px; border-top: 0.5px dashed var(--border-tertiary); }
+
+/* Download menu (request ranking figure export) */
+.download-menu { position: relative; }
+.download-menu > summary { list-style: none; cursor: pointer; }
+.download-menu > summary::-webkit-details-marker { display: none; }
+.download-menu-list { position: absolute; right: 0; top: calc(100% + 4px); z-index: 20; min-width: 240px; display: flex; flex-direction: column;
+  background: var(--bg-primary); border: 0.5px solid var(--border-secondary); border-radius: var(--radius-sm); box-shadow: 0 8px 24px rgba(0,0,0,0.18); padding: 4px; }
+.download-menu-list button { text-align: left; background: none; border: none; padding: 7px 10px; border-radius: var(--radius-sm); color: var(--text-primary); font-size: 13px; cursor: pointer; display: flex; justify-content: space-between; gap: 10px; }
+.download-menu-list button:hover { background: var(--bg-secondary); }

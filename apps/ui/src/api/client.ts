@@ -65,6 +65,27 @@ function queryString(query: object): string {
   return q ? `?${q}` : ''
 }
 
+/** A file download from the API, with its server-given name; errors are thrown, not saved. */
+async function fetchFile(path: string, fallbackName: string): Promise<{ blob: Blob; filename: string }> {
+  const res = await fetch(`${BASE}${path}`, { credentials: 'include' })
+  if (!res.ok) throw new ApiError(res.status, await safeJson(res).catch(() => null))
+  const disposition = res.headers.get('Content-Disposition') ?? ''
+  const filename = /filename="?([^";]+)"?/.exec(disposition)?.[1] ?? fallbackName
+  return { blob: await res.blob(), filename }
+}
+
+/** Saves a downloaded file in the browser. */
+export function saveFile({ blob, filename }: { blob: Blob; filename: string }) {
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = filename
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
 export const api = {
   async login(email: string, password: string): Promise<void> {
     const token = await csrfToken()
@@ -128,13 +149,12 @@ export const api = {
 
   // The manifest's raw-data ZIP. Fetched (not a plain link) so an error is
   // reported instead of saving an error body as the file.
-  async manifestExport(pid: string, manifestId: number): Promise<{ blob: Blob; filename: string }> {
-    const res = await fetch(`${BASE}/projects/${pid}/manifests/${manifestId}/export`, { credentials: 'include' })
-    if (!res.ok) throw new ApiError(res.status, await safeJson(res).catch(() => null))
-    const disposition = res.headers.get('Content-Disposition') ?? ''
-    const filename = /filename="?([^";]+)"?/.exec(disposition)?.[1] ?? `manifest-${manifestId}.zip`
-    return { blob: await res.blob(), filename }
-  },
+  manifestExport: (pid: string, manifestId: number) =>
+    fetchFile(`/projects/${pid}/manifests/${manifestId}/export`, `manifest-${manifestId}.zip`),
+  // VerdeFlow-branded PDF reports.
+  manifestReport: (pid: string, manifestId: number) =>
+    fetchFile(`/projects/${pid}/manifests/${manifestId}/report`, `manifest-${manifestId}.pdf`),
+  planReport: (pid: string, planId: string) => fetchFile(`/projects/${pid}/plans/${planId}/report`, 'plan-report.pdf'),
 
   series: (pid: string, manifestId: number) =>
     request<{ series: Series[] }>('GET', `/projects/${pid}/manifests/${manifestId}/series`),
