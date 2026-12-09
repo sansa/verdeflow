@@ -3,8 +3,7 @@
 // mutations, and include credentials so the cookie flows. No token is stored in
 // JS. A 401 means the session expired or is absent.
 import type {
-  AccountSession, AdminUser, AgentEvent, ContainerImage, Deployment, RegistryCredential, Artifact, Attempt, CoordinationSummary, DeviceHost, DeviceToken, InstrumentConnection, Invitation, InvitationEmail, InvitationPreview, MailSettingsState, Manifest, Membership, Pagination, PersonalToken, Plan, Project, ProjectRole, Result, Run, RunSummary, RunsPage, RunsQuery, Series, SessionUser, TokenScope,
-} from './types'
+  AccountSession, AdminUser, AgentEvent, ContainerImage, Deployment, RegistryCredential, Artifact, Attempt, CoordinationSummary, DeviceHost, DeviceToken, InstrumentConnection, Invitation, InvitationEmail, InvitationPreview, MailSettingsState, Manifest, Membership, Pagination, PersonalToken, Plan, Project, ProjectRole, Result, Run, RunSummary, RunsPage, RunsQuery, Series, SessionUser, TokenScope, SeriesQueue } from './types'
 
 const BASE = import.meta.env.VITE_API_BASE ?? '/api'
 
@@ -158,8 +157,10 @@ export const api = {
 
   series: (pid: string, manifestId: number) =>
     request<{ series: Series[] }>('GET', `/projects/${pid}/manifests/${manifestId}/series`),
-  startSeries: (pid: string, manifestId: number) =>
-    request<{ series: Series }>('POST', `/projects/${pid}/manifests/${manifestId}/series`),
+  /** Starts a series now, or with queue: true adds it to the series queue (it starts when every other series has ended). */
+  startSeries: (pid: string, manifestId: number, queue = false) =>
+    request<{ series: Series }>('POST', `/projects/${pid}/manifests/${manifestId}/series`, queue ? { queue: true } : undefined),
+  seriesQueue: (pid: string) => request<SeriesQueue>('GET', `/projects/${pid}/series/queue`),
   cancelSeries: (pid: string, seriesId: string) =>
     request<{ series: Series }>('POST', `/projects/${pid}/series/${seriesId}/cancel`),
   /** One page of a manifest's runs, filtered and sorted on the server. */

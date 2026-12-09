@@ -11,12 +11,13 @@
 # If a run's agents exit without concluding its attempt (a crash, or killed at
 # the deadline), the attempt is failed and the run concluded here, which frees
 # its channels, so the next run can reserve them.
+# However the series ends, the next queued series (SeriesQueue) is started.
 class SeriesExecutionJob < ApplicationJob
   queue_as :default
 
   def perform(series_public_id)
     series = Experiments::Series.find_by!(public_id: series_public_id)
-    return unless series.active?
+    return unless %w[pending running].include?(series.state)
 
     series.update!(state: "running", started_at: Time.current)
     manifest = series.manifest
@@ -45,6 +46,8 @@ class SeriesExecutionJob < ApplicationJob
   rescue StandardError => error
     Rails.logger.error("SeriesExecutionJob #{series_public_id}: #{error.class}: #{error.message}")
     series&.update_columns(state: "failed", error: "#{error.class}: #{error.message}".truncate(500), finished_at: Time.current)
+  ensure
+    SeriesQueue.advance! unless series&.reload&.state == "running"
   end
 
   private

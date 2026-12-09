@@ -13,6 +13,7 @@ export const VARIANTS: Record<string, Variant> = {
   running: 'info',
   active: 'info',
   pending: 'neutral',
+  queued: 'neutral',
   cancelled: 'neutral',
   // manifest / artifact
   accepted: 'success',

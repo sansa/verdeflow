@@ -276,7 +276,8 @@ export interface RunSummary extends Run {
 
 export interface Series {
   id: string
-  state: 'pending' | 'running' | 'finished' | 'failed' | 'cancelled'
+  state: 'queued' | 'pending' | 'running' | 'finished' | 'failed' | 'cancelled'
+  queue_position?: number | null // 1-based place in the series queue while queued
   repetitions: number
   baseline: boolean
   total: number // runs planned
@@ -504,3 +505,16 @@ export interface Deployment {
   claimed_at: string | null
   finished_at: string | null
 }
+
+/** The project's series that are running and waiting in the series queue (oldest first). */
+export interface SeriesQueueEntry {
+  id: string
+  state: 'queued' | 'pending' | 'running'
+  queue_position: number | null
+  total: number
+  position: number
+  created_at: string
+  started_at: string | null
+  manifest: { id: number; revision: number; plan_id: string; plan_title: string }
+}
+export interface SeriesQueue { active: SeriesQueueEntry[]; queued: SeriesQueueEntry[] }

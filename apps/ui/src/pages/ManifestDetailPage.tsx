@@ -78,7 +78,7 @@ export function ManifestDetailPage() {
   }, [projectId, load])
 
   // While a series runs, refresh its progress and the runs every few seconds.
-  const seriesActive = series[0]?.state === 'pending' || series[0]?.state === 'running'
+  const seriesActive = series[0]?.state === 'queued' || series[0]?.state === 'pending' || series[0]?.state === 'running'
   useEffect(() => {
     if (!seriesActive) return
     const timer = setInterval(load, 3000)
@@ -105,6 +105,12 @@ export function ManifestDetailPage() {
     setBusy(true); setError(null)
     try { await api.startSeries(projectId, id); await load() }
     catch (e) { reportError(e, 'Could not start the series.') } finally { setBusy(false) }
+  }
+
+  async function queueSeries() {
+    setBusy(true); setError(null)
+    try { await api.startSeries(projectId, id, true); await load() }
+    catch (e) { reportError(e, 'Could not add the series to the queue.') } finally { setBusy(false) }
   }
 
   async function cancelSeries(s: Series) {
@@ -268,7 +274,7 @@ export function ManifestDetailPage() {
           plannedRuns={{ repetitions: content?.repetitions ?? 1, baseline: content?.method?.baseline === 'idle',
             loadsPerRepetition: perRequestProfile ? requestCount : 1,
             primeS: (content?.method as { series_warmup_s?: number } | undefined)?.series_warmup_s ?? 0 }}
-          onStart={startSeries} onCancel={cancelSeries} />
+          onStart={startSeries} onQueue={queueSeries} onCancel={cancelSeries} />
       )}
 
       {httpLoad && <WorkloadCard content={manifest?.content} />}

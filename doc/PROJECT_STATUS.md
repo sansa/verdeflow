@@ -925,6 +925,25 @@ A UI test fixture's project name and one status heading now use neutral wording.
 - **Version marker:** the synced commit (with `+local-changes` when uncommitted) goes to `~/verdeflow/.synced-commit`, which is git-ignored.
 - **Checks:** `bash -n`; the four device-side cases (new idle, unchanged, busy, busy with `--force`) were run against stand-in `systemctl`, `sudo` and `pgrep` with a real `cargo build`. Not yet run against the Pi.
 
+## Series queue (issue #26) — on `feature/26-mb-series-queue`
+
+Several manifests' series can be queued to run one after another, unattended.
+
+- **Starting a queued series:** `POST …/manifests/:id/series` with `queue: true` creates the series in the new state `queued`.
+- **How the queue advances:** `SeriesQueue.advance!` starts the oldest queued series once no series is `pending` or `running`. A transaction-level advisory lock makes sure it starts at most one. It is called:
+  - when a series is queued;
+  - when any series ends (`SeriesExecutionJob`'s `ensure`: finished, failed or cancelled);
+  - every minute by `SeriesQueueJob` (`config/recurring.yml`), so a restart or a crashed job cannot stall the queue.
+- **One per manifest:** a manifest has at most one queued, pending or running series. The migration widens `series_state_valid` and the partial unique index `index_series_one_active_per_manifest`.
+- **Queue status:** `GET …/series/queue` lists the project's running and queued series with their manifest and plan.
+- **Cancelling:** cancelling a queued series removes it from the queue at once.
+- **UI:**
+  - **Manifest page:** **Add to queue** next to **Run series**. A queued series shows its place, and its Cancel becomes **Remove from queue**.
+  - **Project page:** a **Series queue** card, refreshed every 10 s, lists the running and queued series in order.
+- **Checks:**
+  - Rails: 284 tests (4 new); RuboCop and Packwerk clean.
+  - UI: tsc passes; vitest 96 (2 new); lint at the 13-warning baseline; the build passes.
+
 ## Next work
 
 1. The external power meter epic #86: finish #34 by running `doc/protocol/INA260_QUALIFICATION.md` on the Pi with a reference instrument (the code is in); then #13/#36 cross-host coordination and #14, the first Pi DC measurement. It also carries the project `lab_operator` actions (`Access::Policy#operate_lab?`) moved from #91. Follow-ups: the generator participant over the same `/api/agent/...` surface; mTLS enrollment (#35) to bind machine identity to a certificate; an S3/MinIO evidence backend and Parquet samples (#10).

@@ -586,7 +586,9 @@ paths:
       requestBody:
         content:
           application/json:
-            schema: { type: object, properties: { repetitions: { type: integer, minimum: 1, maximum: 50, description: Overrides the manifest's repetitions } } }
+            schema: { type: object, properties: {
+              repetitions: { type: integer, minimum: 1, maximum: 50, description: Overrides the manifest's repetitions },
+              queue: { type: boolean, description: "Add the series to the series queue (state queued): it starts on its own, oldest first, once no other series is pending or running. Without it the series starts at once." } } }
       responses:
         '201':
           description: Started
@@ -595,15 +597,32 @@ paths:
               schema: { type: object, properties: { series: { $ref: '#/components/schemas/Series' } } }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { description: Not the plan's owner (not_plan_owner) }
-        '409': { description: A series of this manifest is already running (series_active) }
+        '409': { description: A series of this manifest is already queued or running (series_active) }
         '422': { description: Manifest not accepted (manifest_not_accepted), or vf-agent not built on the control-plane host (agent_unavailable) }
+  /projects/{projectId}/series/queue:
+    parameters:
+      - $ref: '#/components/parameters/projectId'
+    get:
+      tags: [experiments]
+      summary: The project's running series and its queued series, in the order they will start (experiments:read)
+      responses:
+        '200':
+          description: Running (pending or running) and queued series, each with its manifest and plan
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  active: { type: array, items: { $ref: '#/components/schemas/SeriesQueueEntry' } }
+                  queued: { type: array, items: { $ref: '#/components/schemas/SeriesQueueEntry' } }
+        '404': { $ref: '#/components/responses/NotFound' }
   /projects/{projectId}/series/{seriesId}/cancel:
     parameters:
       - $ref: '#/components/parameters/projectId'
       - { name: seriesId, in: path, required: true, schema: { type: string, format: uuid } }
     post:
       tags: [experiments]
-      summary: Stop a series after the run in progress (audited series:cancel)
+      summary: Stop a series after the run in progress; a queued series is removed from the queue at once (audited series:cancel)
       responses:
         '200':
           description: The series
@@ -1379,11 +1398,30 @@ components:
           schema: { $ref: '#/components/schemas/Error' }
           examples: { invalid: { value: { error: invalid_record, details: ["..."] } } }
   schemas:
+    SeriesQueueEntry:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        state: { type: string, enum: [queued, pending, running] }
+        queue_position: { type: [integer, 'null'], description: 1-based place in the series queue while queued }
+        total: { type: integer }
+        position: { type: integer, description: Runs started }
+        created_at: { type: string, format: date-time }
+        started_at: { type: [string, 'null'], format: date-time }
+        manifest:
+          type: object
+          properties:
+            id: { type: integer }
+            revision: { type: integer }
+            plan_id: { type: string, format: uuid }
+            plan_title: { type: string }
+
     Series:
       type: object
       properties:
         id: { type: string, format: uuid }
-        state: { type: string, enum: [pending, running, finished, failed, cancelled] }
+        state: { type: string, enum: [queued, pending, running, finished, failed, cancelled] }
+        queue_position: { type: [integer, 'null'], description: 1-based place in the series queue while queued }
         repetitions: { type: integer }
         baseline: { type: boolean, description: Each repetition is paired with an idle-baseline run }
         total: { type: integer, description: Runs planned }

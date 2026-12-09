@@ -8,6 +8,7 @@ import { StatusDot } from '../components/StatusDot'
 import { StatusLegend } from '../components/StatusLegend'
 import { ago } from '../format'
 import { roleLabel } from '../roles'
+import { SeriesQueueCard } from '../components/SeriesQueueCard'
 
 function PlanCard({ projectId, plan }: { projectId: string; plan: Plan }) {
   const a = plan.activity
@@ -79,6 +80,8 @@ export function ProjectDetailPage() {
       </div>
       <p className="page-sub">Plans hold versioned manifests. An accepted manifest is immutable and can be run.</p>
       {error && <div className="banner">{error}</div>}
+
+      <SeriesQueueCard projectId={projectId} />
 
       <div className="card">
         <form className="row" onSubmit={createPlan} style={{ gap: 8 }}>
