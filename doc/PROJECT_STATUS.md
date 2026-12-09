@@ -809,7 +809,7 @@ Checks: Rails 256 (1 new: the failure reason in the summary), RuboCop clean; age
 
 ## Pi run checks: throttling, quiet start, storage and frequency cap (issue #35) — on `feature/35-mb-pi-run-checks`
 
-The three VerdeFlow additions the GreenArch experiment doc lists before the pilot:
+Three checks that keep runs on a Raspberry Pi comparable:
 
 - **Throttling per run.** `measure.py` reads `vcgencmd get_throttled` just before and just after acquisition on any host that has `vcgencmd` (`host_checks.py`). Any of these makes the acquisition partial (flag `throttled`):
   - under-voltage, frequency capping, throttling, or the soft temperature limit at either end;
@@ -909,6 +909,10 @@ Branched from `feature/40-mb-report-exports`; neither is pushed yet.
 - **New headline.** It leads with a per-request headline (`requestHeadline` in `compare.ts`) naming the request types whose 95% interval of B − A excludes zero.
 - **Target address in Setup.** The table gains a "Load sent to" row (the target URL), shown but not counted as a mismatch. It shows, for example, hotspot against cable.
 - **Checks:** UI tsc passes; vitest 94/94; lint at the 13-warning baseline; the build passes.
+
+## Neutral sample names (no issue)
+
+A UI test fixture's project name and one status heading now use neutral wording. Checks: UI vitest passes.
 
 ## Next work
 
