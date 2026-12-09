@@ -228,4 +228,27 @@ class DeviceAgentTest < ActionDispatch::IntegrationTest
     assert_equal "machine_in_use", body["error"]
     assert_equal "available", @host.reload.state
   end
+
+  test "a local load generator cannot start before the device agent has claimed and acknowledged its roles" do
+    secret = issue_token["secret"]
+    started = start_run({ "target" => PI, "collector_host" => PI, "load_generator" => "reg:host/loadgen-local" })
+    lg = started["grants"].find { |g| g["role"] == "load_generator" }
+    report = lambda do |operation, grant_secret, machine|
+      post api_agent_attempt_events_path(lg["attempt_ref"]), params: { machine_identity: machine, operation: operation },
+        headers: { "Authorization" => "Bearer #{grant_secret}" }, as: :json
+    end
+
+    report.call("prepare", lg["secret"], "reg:host/loadgen-local")
+    assert_response :success
+    report.call("start", lg["secret"], "reg:host/loadgen-local")
+    assert_response :conflict, "the Pi's roles are only queued: the load generator must wait for them"
+    assert_equal "participants_not_ready", body["error"]
+    assert_equal %w[collector target], body["missing"].sort
+
+    heartbeat(secret)
+    claimed = body["assignments"].to_h { |a| [ a["role"], a["grant"] ] }
+    assert_equal %w[collector target], claimed.keys.sort
+    report.call("start", lg["secret"], "reg:host/loadgen-local")
+    assert_response :conflict, "claimed but not yet acknowledged"
+  end
 end

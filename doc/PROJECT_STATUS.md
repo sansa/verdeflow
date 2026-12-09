@@ -863,6 +863,21 @@ Checks: Rails 272 (16 new: `registry_client_test`, `container_images_test`, `dep
 
 Not yet run on the Pi; the PetClinic image is not in ghcr.io yet.
 
+## Fix: a local load generator could start before a device agent's roles (issue #35) — on `fix/26-mb-prime-acquisition`
+
+- **Found:** the first PetClinic dry run on the Raspberry Pi (5 Dec, over a phone hotspot). In the series' warm-up (prime) run, the load generator on the laptop started its load at 13:35:11.8. The Pi's target and collector only acknowledged at 13:35:14.5 and started measuring at 13:35:32.0 (after the claim and the quiet-start wait). So 20 s of load went unmeasured, and coverage was 83%.
+- **Cause:** `Coordination#participants` listed only the roles with an issued grant. A role queued for a device agent gets its grant only when the device claims it on a heartbeat, so the load generator looked like the only participant and was let through. The loaded runs escaped only because their 15 s warm-up outlasted the claim; the prime run has no warm-up.
+- **Fix:** roles queued for a device agent (assignments `pending` or `claimed`) count as participants from the start. The load generator is then told `participants_not_ready` until they have acknowledged, and waits for the collector's acquisition as before.
+- **Regression test:** it fails without the fix.
+
+Dry-run results with this setup (PetClinic, one repetition, 20 req/s, PMIC). The setup worked end to end:
+- **Deployment:** deployed by the agent in 193 s.
+- **Baseline:** 2.62 W.
+- **Net energy per request:** d0 eager N+1 ≈ 36.7 mJ, d2 batch ≈ 15.3 mJ, d1 join fetch ≈ 11.9 mJ, d3 projection ≈ 11.4 mJ.
+- **Latency:** p50 is about 40 ms for every design (the hotspot), so latency is not meaningful until the wired network is in place.
+
+Checks: Rails tests pass (1 new), and RuboCop is clean.
+
 ## Next work
 
 1. The external power meter epic #86: finish #34 by running `doc/protocol/INA260_QUALIFICATION.md` on the Pi with a reference instrument (the code is in); then #13/#36 cross-host coordination and #14, the first Pi DC measurement. It also carries the project `lab_operator` actions (`Access::Policy#operate_lab?`) moved from #91. Follow-ups: the generator participant over the same `/api/agent/...` surface; mTLS enrollment (#35) to bind machine identity to a certificate; an S3/MinIO evidence backend and Parquet samples (#10).
