@@ -1,6 +1,6 @@
 # VerdeFlow project status
 
-Updated: 2026-12-07. This file is the tool-neutral handoff for contributors and coding agents. Check GitHub issues and the current branch before acting; this snapshot may be older than an active pull request.
+Updated: 2026-12-09. This file is the tool-neutral handoff for contributors and coding agents. Check GitHub issues and the current branch before acting; this snapshot may be older than an active pull request.
 
 ## Decisions in force
 
@@ -913,6 +913,17 @@ Branched from `feature/40-mb-report-exports`; neither is pushed yet.
 ## Neutral sample names (no issue)
 
 A UI test fixture's project name and one status heading now use neutral wording. Checks: UI vitest passes.
+
+## One-step device agent update (issue #35) — on `feature/35-mb-agent-update-script`
+
+- **`apps/agent/scripts/update_device.sh <user>@<device>`** (run on the control-plane machine): syncs the sources (`sync_to_device.sh`), then over `ssh -t` runs `packaging/update-installed-agent.sh` on the device.
+- **`packaging/update-installed-agent.sh`** (on the device):
+  - builds the release binary (it sources `~/.cargo/env` for a rustup install);
+  - exits without a restart if the binary is unchanged;
+  - refuses to restart while the agent has child processes, i.e. a run is in progress (exit 3; `--force` overrides);
+  - otherwise installs to `/usr/local/bin`, restarts `vf-agent`, waits for it to be active, and prints the last log lines.
+- **Version marker:** the synced commit (with `+local-changes` when uncommitted) goes to `~/verdeflow/.synced-commit`, which is git-ignored.
+- **Checks:** `bash -n`; the four device-side cases (new idle, unchanged, busy, busy with `--force`) were run against stand-in `systemctl`, `sudo` and `pgrep` with a real `cargo build`. Not yet run against the Pi.
 
 ## Next work
 

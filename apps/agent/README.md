@@ -86,7 +86,8 @@ On a lab machine such as a Raspberry Pi, `vf-agent --daemon` runs under systemd 
 
 To install it on a device, see [`packaging/README.md`](packaging/README.md). There,
 `scripts/sync_to_device.sh` copies the agent to the device and `packaging/install-device-agent.sh` installs
-the systemd service. `scripts/remote_check.sh` is a one-off connection check that needs no token: it hands
+the systemd service. Later, `scripts/update_device.sh <user>@<device>` updates it in one step: sync, build,
+install and restart, without interrupting a run in progress. `scripts/remote_check.sh` is a one-off connection check that needs no token: it hands
 you a single attempt grant to paste on the device.
 
 ## Cross-host coordination (#13/#36)

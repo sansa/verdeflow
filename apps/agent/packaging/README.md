@@ -125,13 +125,20 @@ The agent's user must be able to run Docker. The installer adds it to the `docke
 
 ## Updating, stopping, revoking
 
-- **Update.** Run `sync_to_device.sh` again. Then, on the device, rebuild and restart:
+- **Update.** From the repository root on the control-plane machine, run:
 
   ```sh
-  cargo build --release
-  sudo install -m 0755 target/release/vf-agent /usr/local/bin/
-  sudo systemctl restart vf-agent
+  apps/agent/scripts/update_device.sh <user>@<device>
   ```
+
+  It syncs the sources, builds on the device, and, if the binary changed, installs it and restarts the service.
+  It then checks that the service is back up. `sudo` on the device asks for its password once.
+  - **Busy agent:** if a run is in progress (the agent has a collector, load generator or deployment running),
+    the script builds but does not restart, and exits with status 3. Rerun it when the run is over, or pass
+    `--force`.
+  - **Which version:** the synced commit is written to `~/verdeflow/.synced-commit` on the device.
+  - **By hand on the device:** `~/verdeflow/apps/agent/packaging/update-installed-agent.sh` does the same build,
+    install and restart.
 
 - **Stop.** Use `sudo systemctl stop vf-agent`. The card then shows **Offline** within about 35 s. To keep it from
   starting at boot, also run `sudo systemctl disable vf-agent`.
