@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { api, ApiError } from '../api/client'
+import { api, ApiError, saveFile } from '../api/client'
 import type { Manifest, Plan, RunsQuery, RunSummary, Series } from '../api/types'
 import { Breadcrumb } from '../components/Breadcrumb'
 import { RunsTable } from '../components/RunsTable'
@@ -17,6 +17,12 @@ import { useConfirm } from '../components/confirm'
 function windowOf(manifest: Manifest | null): number | null {
   const method = manifest?.content?.method as { measurement_window_s?: unknown } | undefined
   return typeof method?.measurement_window_s === 'number' ? method.measurement_window_s : null
+}
+
+/** Readable instrument names for figure captions. */
+const INSTRUMENT_LABELS: Record<string, string> = {
+  pi5_pmic: 'Raspberry Pi 5 PMIC (board DC rails)', powerjoular: 'PowerJoular (CPU power model)', rapl: 'Intel RAPL (CPU package)',
+  codecarbon: 'CodeCarbon', utilization_tdp: 'CPU utilization × TDP', ina260: 'INA260 (DC rail)',
 }
 
 function instrumentOf(manifest: Manifest | null): string | null {
@@ -90,6 +96,8 @@ export function ManifestDetailPage() {
   } | undefined
   const httpLoad = content?.workload?.kind === 'http_load'
   const requestCount = ((content?.workload as { config?: { requests?: unknown[] } } | undefined)?.config?.requests ?? []).length
+  const rateConfig = (content?.workload as { config?: { rate_rps?: unknown } } | undefined)?.config?.rate_rps
+  const rateRps = typeof rateConfig === 'number' ? rateConfig : null
   const perRequestProfile = (content?.method as { profile?: string } | undefined)?.profile === 'per_request'
   const perRunS = (httpLoad ? (content?.method?.warmup_s ?? 0) + 15 : 0) + (windowS ?? 5) + (content?.method?.cooldown_s ?? 0)
 
@@ -127,16 +135,16 @@ export function ManifestDetailPage() {
   async function exportRawData() {
     setExporting(true); setError(null)
     try {
-      const { blob, filename } = await api.manifestExport(projectId, id)
-      const url = URL.createObjectURL(blob)
-      const link = document.createElement('a')
-      link.href = url
-      link.download = filename
-      document.body.appendChild(link)
-      link.click()
-      link.remove()
-      URL.revokeObjectURL(url)
+      saveFile(await api.manifestExport(projectId, id))
     } catch (e) { reportError(e, 'Could not export raw data.') } finally { setExporting(false) }
+  }
+
+  const [reporting, setReporting] = useState(false)
+  async function downloadReport() {
+    setReporting(true); setError(null)
+    try {
+      saveFile(await api.manifestReport(projectId, id))
+    } catch (e) { reportError(e, 'Could not create the PDF report.') } finally { setReporting(false) }
   }
 
   async function startRun() {
@@ -174,6 +182,10 @@ export function ManifestDetailPage() {
               <button className="btn" onClick={() => navigate(`/projects/${projectId}/compare?a=${id}`)}
                 title="Compare this manifest's runs with another manifest's (A/B)">Compare…</button>
             )}
+            <button className="btn" disabled={reporting} onClick={downloadReport}
+              title="A VerdeFlow PDF report: setup, machine, request ranking chart and table, and every run">
+              {reporting ? 'Creating PDF…' : 'Download PDF'}
+            </button>
             <button className="btn" disabled={exporting || runs.length === 0} onClick={exportRawData}
               title="ZIP: manifest.json, runs.csv, and each run's results and retained samples">
               {exporting ? 'Exporting…' : 'Export raw data'}
@@ -268,7 +280,14 @@ export function ManifestDetailPage() {
       {load_.loadRuns > 0 && <LoadStatsCard stats={load_} />}
       </div>
 
-      {perRequest.length > 0 && <RequestRankingCard rows={perRequest} />}
+      {perRequest.length > 0 && (
+        <RequestRankingCard rows={perRequest} context={{
+          title: `${plan?.title ?? 'Plan'} · ${title}`,
+          subtitle: [INSTRUMENT_LABELS[instrumentOf(manifest) ?? ''] ?? instrumentOf(manifest),
+            rateRps !== null ? `${rateRps} req/s fixed rate` : null,
+            windowS !== null ? `${windowS} s window` : null].filter(Boolean).join(' · '),
+        }} />
+      )}
 
       <RunsTable projectId={projectId} fetchPage={fetchRuns} refreshKey={reloads} loadTest={httpLoad}
         emptyText={httpLoad ? 'No runs yet. Click Run series.' : 'No runs yet. Click Start run.'} />

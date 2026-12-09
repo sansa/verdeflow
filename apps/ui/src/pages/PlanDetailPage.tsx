@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { api, ApiError } from '../api/client'
+import { api, ApiError, saveFile } from '../api/client'
 import type { ContainerImage, DeviceHost, Plan, PlanManifestSummary, RunsQuery } from '../api/types'
 import { Breadcrumb } from '../components/Breadcrumb'
 import { activityStatus, RUN_ACTIVITY_LEGEND } from '../components/status'
@@ -173,6 +173,14 @@ export function PlanDetailPage() {
     }
   }, [projectId, planId, reportError])
 
+  const [reporting, setReporting] = useState(false)
+  async function downloadReport() {
+    setReporting(true); setError(null)
+    try {
+      saveFile(await api.planReport(projectId, planId))
+    } catch (e) { reportError(e, 'Could not create the PDF report.') } finally { setReporting(false) }
+  }
+
   // One page of the plan's runs (all its manifests), filtered and sorted on the server.
   const fetchRuns = useCallback((query: RunsQuery) => api.planRunsPage(projectId, planId, query), [projectId, planId])
 
@@ -296,9 +304,19 @@ export function PlanDetailPage() {
       { label: plan?.title ?? 'Plan' },
     ]} />
     <div className="page">
-      <div className="row" style={{ gap: 10 }}>
-        {pa && <StatusDot variant={status.variant} label={status.label} />}
-        <h1 className="page-title" style={{ margin: 0 }}>{plan?.title ?? 'Plan'}</h1>
+      <div className="page-head">
+        <div className="row page-head-text" style={{ gap: 10 }}>
+          {pa && <StatusDot variant={status.variant} label={status.label} />}
+          <h1 className="page-title" style={{ margin: 0 }}>{plan?.title ?? 'Plan'}</h1>
+        </div>
+        {plan && (
+          <div className="page-actions">
+            <button className="btn" disabled={reporting} onClick={downloadReport}
+              title="A VerdeFlow PDF report: every manifest's setup, request ranking, and runs">
+              {reporting ? 'Creating PDF…' : 'Download PDF'}
+            </button>
+          </div>
+        )}
       </div>
       <p className="page-sub">
         {plan && <>Owned by {plan.created_by ?? 'project maintainers'} · created {new Date(plan.created_at).toLocaleDateString()}</>}

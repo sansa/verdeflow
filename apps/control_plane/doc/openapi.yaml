@@ -654,6 +654,44 @@ paths:
             application/zip:
               schema: { type: string, format: binary }
         '404': { description: Not found, or the caller lacks experiments:read / artifacts:read for this project }
+  /projects/{projectId}/manifests/{manifestId}/report:
+    parameters:
+      - { name: projectId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: manifestId, in: path, required: true, schema: { type: integer } }
+    get:
+      tags: [manifests]
+      summary: Download a VerdeFlow-branded PDF report of the manifest (experiments:read)
+      description: >
+        A4 PDF: setup (workload, requests, instrument and channel, software under test with pinned
+        digests, the machine's last-reported inventory), results (run counts, outcomes, idle
+        baseline; for a per-request profile the net energy per request ranked worst first as a
+        chart and table, mean with 95% CI, median, n, p95, throughput, Worst/Best only when clearly
+        separated by Welch's test, MAD outliers), every run, and notes on the instrument. The
+        statistics are computed on the server (RankingStats, RequestRanking) as on the manifest page.
+      responses:
+        '200':
+          description: PDF document
+          content:
+            application/pdf:
+              schema: { type: string, format: binary }
+        '404': { description: Not found, or the caller lacks experiments:read for this project }
+  /projects/{projectId}/plans/{planId}/report:
+    parameters:
+      - $ref: '#/components/parameters/projectId'
+      - { name: planId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [plans]
+      summary: Download a VerdeFlow-branded PDF report of the plan (experiments:read)
+      description: >
+        An overview of every manifest (state, workload, instrument, runs, valid results, the highest
+        and lowest request), then a section for each manifest with runs, as in its manifest report.
+      responses:
+        '200':
+          description: PDF document
+          content:
+            application/pdf:
+              schema: { type: string, format: binary }
+        '404': { description: Not found, or the caller lacks experiments:read for this project }
   /projects/{projectId}/plans/{planId}/runs:
     parameters:
       - $ref: '#/components/parameters/projectId'

@@ -20,6 +20,9 @@ gem "solid_cable"
 
 # ZIP writer for manifest raw-data exports (already locked via selenium).
 gem "rubyzip", "~> 2.3", require: "zip"
+# Branded PDF reports for plans and manifests [https://github.com/prawnpdf/prawn]
+gem "prawn", "~> 2.5"
+gem "prawn-table", "~> 0.2"
 # runs.csv in the export; csv leaves the default gems in Ruby 3.4.
 gem "csv"
 
@@ -52,6 +55,8 @@ group :test do
   # Use system testing [https://guides.rubyonrails.org/testing.html#system-testing]
   gem "capybara"
   gem "selenium-webdriver"
+  # Reads the text of generated PDF reports in tests
+  gem "pdf-reader", "~> 2.12"
 end
 
 gem "packwerk", "~> 3.3"

@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
+import { downloadPng, downloadSvg, fileBase, rankingSvg, type FigureRow } from '../rankingExport'
 import { median, outlierIndices, welch, type RequestEnergy } from '../stats'
 
 type ViewKey = 'energy' | 'p95' | 'p50' | 'p99' | 'rps' | 'errors' | 'late'
@@ -17,6 +18,9 @@ interface View {
   detail?: (r: RequestEnergy) => string
   hint: string
 }
+
+/** Labels for the secondary facts in an exported figure (kept short to fit). */
+const SHORT_LABEL: Record<ViewKey, string> = { energy: 'energy ', p95: 'p95 ', p50: 'p50 ', p99: 'p99 ', rps: '', errors: 'errors ', late: 'late ' }
 
 const pct = (part: number, whole: number) => (whole > 0 ? (part / whole) * 100 : null)
 
@@ -105,7 +109,11 @@ function heat(t: number): string {
  * energy per request, latency percentiles, throughput, errors, or late sends.
  * Each row carries a heat bar from best (green) to worst (red).
  */
-export function RequestRankingCard({ rows }: { rows: RequestEnergy[] }) {
+export function RequestRankingCard({ rows, context }: {
+  rows: RequestEnergy[]
+  /** For exported figures: what was measured, e.g. plan · manifest and the instrument. */
+  context?: { title: string; subtitle?: string }
+}) {
   const [viewKey, setViewKey] = useState<ViewKey>('energy')
   // Mean (with significance badges) or median (robust to a single outlier run).
   const [stat, setStat] = useState<'mean' | 'median'>('mean')
@@ -132,11 +140,60 @@ export function RequestRankingCard({ rows }: { rows: RequestEnergy[] }) {
   // Relative cost follows the selected statistic (mean or median).
   const energyMin = Math.min(...rows.map((r) => valueOf(r)).filter((m): m is number => m !== null && m > 0))
 
+  // The exported image: exactly this view and statistic.
+  const figureRows: FigureRow[] = ranked.map(({ r, v }, i) => {
+    const has = v !== null && v !== undefined && Number.isFinite(v)
+    const ci = viewKey === 'energy' && stat === 'mean' ? r.energy.ci95 : null
+    const others = VIEWS.filter((o) => o.key !== viewKey && ['energy', 'p95', 'rps'].includes(o.key))
+      .map((o) => { const ov = o.value(r); return ov === null ? null : `${SHORT_LABEL[o.key]}${o.format(ov)}` })
+      .filter(Boolean).join(' · ')
+    return {
+      rank: i + 1, name: r.name, method: r.method, path: r.path, value: has ? v : null,
+      valueText: has ? `${view.format(v)}${ci !== null ? ` ± ${ci.toFixed(2)}` : ''}` : '—',
+      ciLo: has && ci !== null ? v - ci : null, ciHi: has && ci !== null ? v + ci : null,
+      badness: has ? badness(v) : 0, extra: others,
+      badge: i === 0 && worstIsClear ? 'Worst' : r === bottom && bestIsClear ? 'Best' : null,
+    }
+  })
+  const runsPerRequest = Math.max(0, ...rows.map((r) => view.runs(r).length))
+  const unit = viewKey === 'energy' ? 'mJ per request' : viewKey === 'rps' ? 'requests per second' : ['errors', 'late'].includes(viewKey) ? '% of requests' : 'ms'
+  const figure = (credit: boolean) => rankingSvg({
+    title: `${view.heading}${context ? ` · ${context.title}` : ''}`,
+    subtitle: [context?.subtitle, `${stat === 'mean' ? 'Mean' : 'Median'} of ${runsPerRequest} run${runsPerRequest === 1 ? '' : 's'} per request${viewKey === 'energy' && stat === 'mean' ? ', with 95% CI' : ''}; worst first`]
+      .filter(Boolean).join(' · '),
+    rows: figureRows, unit,
+    caption: `Each request ran on its own at the same load, against an idle baseline. ${view.hint}`,
+    credit,
+  })
+  const name = fileBase(`${context?.title ?? 'request ranking'} ${view.label} ${stat}`)
+  const menu = useRef<HTMLDetailsElement>(null)
+  const [exportError, setExportError] = useState<string | null>(null)
+  const exportAs = async (kind: 'svg' | 'png', credit: boolean) => {
+    menu.current?.removeAttribute('open')
+    setExportError(null)
+    const svg = figure(credit)
+    try {
+      if (kind === 'svg') downloadSvg(svg, name)
+      else await downloadPng(svg, name)
+    } catch (e) {
+      setExportError(`Could not export: ${(e as Error).message}`)
+    }
+  }
+
   return (
     <div className="card">
       <div className="spread" style={{ flexWrap: 'wrap', gap: 10, marginBottom: 8 }}>
         <div className="section-title" style={{ margin: 0 }}>Request ranking</div>
         <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+        <details className="download-menu" ref={menu}>
+          <summary className="btn sm" title="Download this view as an image (white background)">Download</summary>
+          <div className="download-menu-list" role="menu">
+            <button type="button" role="menuitem" onClick={() => exportAs('svg', true)}>SVG <span className="muted tiny">vector, scales cleanly</span></button>
+            <button type="button" role="menuitem" onClick={() => exportAs('png', true)}>PNG <span className="muted tiny">2× resolution</span></button>
+            <button type="button" role="menuitem" onClick={() => exportAs('svg', false)}>SVG without credit <span className="muted tiny">no branding</span></button>
+            <button type="button" role="menuitem" onClick={() => exportAs('png', false)}>PNG without credit</button>
+          </div>
+        </details>
         <div className="segmented" role="group" aria-label="Statistic">
           {(['mean', 'median'] as const).map((k) => (
             <button key={k} type="button" aria-pressed={stat === k} className={stat === k ? 'on' : ''} onClick={() => setStat(k)}
@@ -155,6 +212,7 @@ export function RequestRankingCard({ rows }: { rows: RequestEnergy[] }) {
         </div>
         </div>
       </div>
+      {exportError && <div className="banner">{exportError}</div>}
       <p className="muted tiny" style={{ marginTop: 0 }}>
         Each request ran on its own at the same load, against an idle baseline. Ranked by the <strong>{stat}</strong> {view.heading.toLowerCase()}, worst first. {view.hint}
       </p>

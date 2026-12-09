@@ -26,10 +26,14 @@ Rails.application.routes.draw do
       end
       resources :plans, only: %i[index show create], param: :plan_id do
         get :runs, on: :member, to: "runs#plan_index"
+        # A VerdeFlow-branded PDF report of the plan and its manifests.
+        get :report, to: "reports#plan"
       end
       resources :manifests, only: %i[index show create update destroy], param: :manifest_id do
         post :accept, on: :member
         get :export, on: :member
+        # A VerdeFlow-branded PDF report of the manifest.
+        get :report, to: "reports#manifest"
         resources :runs, only: %i[index create], param: :run_id
         resources :series, only: %i[index create], param: :series_id
         # Deploy the manifest's target image on its machine (#65), and its deployment history.
