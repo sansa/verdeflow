@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { api, ApiError, saveFile } from '../api/client'
-import type { Manifest, Plan, RunsQuery, RunSummary, Series } from '../api/types'
+import type { Manifest, Plan, RunsQuery, RunSummary, Series, SeriesOption } from '../api/types'
+import { describeFilters, filtersToQuery, isFiltered, NO_FILTERS, type Filters } from '../runFilters'
 import { Breadcrumb } from '../components/Breadcrumb'
 import { RunsTable } from '../components/RunsTable'
 import { StatusPill } from '../components/StatusPill'
@@ -9,7 +10,7 @@ import { energyLabel } from '../format'
 import { loadStats, manifestStats, requestEnergy } from '../stats'
 import { RequestRankingCard } from '../components/RequestRankingCard'
 import { LoadStatsCard } from '../components/LoadStatsCard'
-import { SeriesCard } from '../components/SeriesCard'
+import { SeriesCard, type SeriesNaming } from '../components/SeriesCard'
 import { WorkloadCard } from '../components/WorkloadCard'
 import { DeploymentCard } from '../components/DeploymentCard'
 import { useConfirm } from '../components/confirm'
@@ -46,6 +47,12 @@ export function ManifestDetailPage() {
   const [series, setSeries] = useState<Series[]>([])
   const [reloads, setReloads] = useState(0)
   const fetchRuns = useCallback((query: RunsQuery) => api.runsPage(projectId, id, query), [projectId, id])
+  // The runs table's filters, owned here so the summary, ranking, figure and PDF use the same runs.
+  const [filters, setFilters] = useState<Filters>(NO_FILTERS)
+  const [seriesOptions, setSeriesOptions] = useState<SeriesOption[]>([])
+  const filterKey = JSON.stringify(filtersToQuery(filters))
+  const filtered = isFiltered(filters)
+  const filterText = describeFilters(filters, seriesOptions)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [exporting, setExporting] = useState(false)
@@ -60,17 +67,17 @@ export function ManifestDetailPage() {
       setManifest(m.manifest)
       const [p, r, s] = await Promise.all([
         api.plan(projectId, m.manifest.plan_id),
-        api.runs(projectId, id),
+        api.runs(projectId, id, JSON.parse(filterKey) as RunsQuery),
         api.series(projectId, id).catch(() => ({ series: [] as Series[] })),
       ])
       setPlan(p.plan)
-      setRuns(r.runs) // every run, for the statistics; the table pages on its own
+      setRuns(r.runs) // every run matching the filters, for the statistics; the table pages on its own
       setSeries(s.series)
       setReloads((n) => n + 1)
     } catch (e) {
       reportError(e, 'Could not load manifest.')
     }
-  }, [projectId, id, reportError])
+  }, [projectId, id, reportError, filterKey])
 
   useEffect(() => {
     api.project(projectId).then((r) => setProjectName(r.project.name)).catch(() => {})
@@ -101,16 +108,22 @@ export function ManifestDetailPage() {
   const perRequestProfile = (content?.method as { profile?: string } | undefined)?.profile === 'per_request'
   const perRunS = (httpLoad ? (content?.method?.warmup_s ?? 0) + 15 : 0) + (windowS ?? 5) + (content?.method?.cooldown_s ?? 0)
 
-  async function startSeries() {
+  async function startSeries(naming: SeriesNaming = {}) {
     setBusy(true); setError(null)
-    try { await api.startSeries(projectId, id); await load() }
+    try { await api.startSeries(projectId, id, false, naming); await load() }
     catch (e) { reportError(e, 'Could not start the series.') } finally { setBusy(false) }
   }
 
-  async function queueSeries() {
+  async function queueSeries(naming: SeriesNaming = {}) {
     setBusy(true); setError(null)
-    try { await api.startSeries(projectId, id, true); await load() }
+    try { await api.startSeries(projectId, id, true, naming); await load() }
     catch (e) { reportError(e, 'Could not add the series to the queue.') } finally { setBusy(false) }
+  }
+
+  async function renameSeries(s: Series, naming: SeriesNaming) {
+    setBusy(true); setError(null)
+    try { await api.updateSeries(projectId, s.id, { name: naming.name ?? s.name, label: naming.label ?? '' }); await load() }
+    catch (e) { reportError(e, 'Could not rename the series.') } finally { setBusy(false) }
   }
 
   async function cancelSeries(s: Series) {
@@ -149,7 +162,7 @@ export function ManifestDetailPage() {
   async function downloadReport() {
     setReporting(true); setError(null)
     try {
-      saveFile(await api.manifestReport(projectId, id))
+      saveFile(await api.manifestReport(projectId, id, filtersToQuery(filters)))
     } catch (e) { reportError(e, 'Could not create the PDF report.') } finally { setReporting(false) }
   }
 
@@ -209,7 +222,7 @@ export function ManifestDetailPage() {
                   title="Start a new draft from this manifest's content">Duplicate as draft</button>
                 {httpLoad
                   // A coordinated load test runs as a series: its agents are launched for it.
-                  ? <button className="btn primary" disabled={busy || seriesActive} onClick={startSeries}>Run series</button>
+                  ? <button className="btn primary" disabled={busy || seriesActive} onClick={() => startSeries()}>Run series</button>
                   : <button className="btn primary" disabled={busy} onClick={startRun}>Start run</button>}
               </>
             ))}
@@ -217,6 +230,13 @@ export function ManifestDetailPage() {
         )}
       </div>
       {error && <div className="banner">{error}</div>}
+
+      {filtered && (
+        <div className="banner filter-banner">
+          Showing only runs matching <strong>{filterText}</strong>. The summary, request ranking, figure and PDF report use these runs.
+          <button type="button" className="link-button" onClick={() => setFilters(NO_FILTERS)}>Show all runs</button>
+        </div>
+      )}
 
       {/* Paired sections sit side by side on wide screens; tables stay full width. */}
       <div className="dash-grid">
@@ -274,7 +294,7 @@ export function ManifestDetailPage() {
           plannedRuns={{ repetitions: content?.repetitions ?? 1, baseline: content?.method?.baseline === 'idle',
             loadsPerRepetition: perRequestProfile ? requestCount : 1,
             primeS: (content?.method as { series_warmup_s?: number } | undefined)?.series_warmup_s ?? 0 }}
-          onStart={startSeries} onQueue={queueSeries} onCancel={cancelSeries} />
+          onStart={startSeries} onQueue={queueSeries} onCancel={cancelSeries} onRename={renameSeries} />
       )}
 
       {httpLoad && <WorkloadCard content={manifest?.content} />}
@@ -291,11 +311,12 @@ export function ManifestDetailPage() {
           title: `${plan?.title ?? 'Plan'} · ${title}`,
           subtitle: [INSTRUMENT_LABELS[instrumentOf(manifest) ?? ''] ?? instrumentOf(manifest),
             rateRps !== null ? `${rateRps} req/s fixed rate` : null,
-            windowS !== null ? `${windowS} s window` : null].filter(Boolean).join(' · '),
+            windowS !== null ? `${windowS} s window` : null, filtered ? `runs: ${filterText}` : null].filter(Boolean).join(' · '),
         }} />
       )}
 
       <RunsTable projectId={projectId} fetchPage={fetchRuns} refreshKey={reloads} loadTest={httpLoad}
+        filters={filters} onFiltersChange={setFilters} onPage={(pg) => setSeriesOptions(pg.series_options ?? [])}
         emptyText={httpLoad ? 'No runs yet. Click Run series.' : 'No runs yet. Click Start run.'} />
 
       {manifest?.content && (

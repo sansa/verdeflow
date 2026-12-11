@@ -960,6 +960,27 @@ Several manifests' series can be queued to run one after another, unattended.
   - a live smoke test of host and idle-state readings on Linux.
 - **Not yet done:** run views, CSV columns, and a smoke test against a real container cgroup (only possible on the Pi).
 
+## Series names and labels; filters that also drive summaries (issue #26) — on `feature/26-mb-series-names-labels`
+
+- **Naming series.** A series has a human-friendly `name` ("Series N", its place among the manifest's series, unless given) and an optional `label`, a short lowercase tag (1–40 of a–z, 0–9, `.`, `_`, `-`; spaces become `-`).
+  - **Setting them:** both can be set when a series is started or queued (`POST …/series` with `name`, `label`) and changed later with `PATCH /projects/:pid/series/:id` (audited `series:update`).
+  - **Migration:** adds the columns with check constraints and a label index, and backfills existing series as "Series N".
+- **Filters.** `RunsQuery` filters by `series` (public id) and `series_label`.
+  - **Page response:** carries `series_options` (every series of the unfiltered runs) and `outcome_counts` (of the filtered runs). Each run carries `series_name` and `series_label`.
+  - **Reports:** take the same filters (`RunsQuery#run_ids`) and state the active filter under the title. The runs table in the PDF gains a Series column.
+  - **Export:** `runs.csv` gains `series_name` and `series_label`.
+- **UI:**
+  - **Runs table:** Series and Label menus, and a Series column. The table can take its filters from the page (`filters`, `onFiltersChange`, `onPage`).
+  - **Manifest page:** owns the filters, so the summary, load statistics, request ranking (and its figure export, whose subtitle names the filter) and the PDF use exactly the filtered runs, with a banner saying so.
+  - **Plan page:** its Runs, Valid results and Valid rate figures follow the filter (server-side outcome counts), and so does its PDF.
+  - **Series card:** name and label fields for the next series; the latest series' name and tag with **Rename**; and an "Earlier series" list, each with Rename.
+  - **Compare page:** an optional series or label per side (in the URL, `aRuns` / `bRuns`). It no longer prompts for loaded runs when neither side has any.
+  - **Series queue card:** shows names and labels.
+- **Checks:**
+  - Rails: 288 tests (4 new: default names and normalisation, naming at start and rename/relabel with invalid labels refused, filtering by label and series with options and counts, the filtered PDF and the export columns); RuboCop and Packwerk clean.
+  - UI: tsc passes; vitest 99 (3 new for the filter helpers, plus queue-card names); lint at the 13-warning baseline; the build passes.
+  - Live: on the "Pi idle" manifest, labelling the two series `desktop` and `headless` and filtering gives the headless summary (2.70 W, CV 0.3%). Comparing label against label on the compare page reproduces −0.25 W (−8.4%, p < 0.001).
+
 ## Next work
 
 1. The external power meter epic #86: finish #34 by running `doc/protocol/INA260_QUALIFICATION.md` on the Pi with a reference instrument (the code is in); then #13/#36 cross-host coordination and #14, the first Pi DC measurement. It also carries the project `lab_operator` actions (`Access::Policy#operate_lab?`) moved from #91. Follow-ups: the generator participant over the same `/api/agent/...` surface; mTLS enrollment (#35) to bind machine identity to a certificate; an S3/MinIO evidence backend and Parquet samples (#10).

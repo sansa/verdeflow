@@ -11,11 +11,12 @@ module Reports
         title("#{plan.title} · Manifest ##{manifest.revision}",
           [ "Project #{plan.project.name}", manifest.state.capitalize,
             (manifest.accepted_at && "accepted #{when_utc(manifest.accepted_at)}"), "content sha256 #{short(manifest.content_sha256)}" ].compact.join(" · "))
+        filter_note
       else
         pdf.start_new_page
         title("Manifest ##{manifest.revision}", "#{manifest.state.capitalize} · content sha256 #{short(manifest.content_sha256)}")
       end
-      runs = manifest.runs.includes(:attempts, :series, :manifest).order(:series_id, :series_position, :repetition_index).to_a
+      runs = filtered_runs(manifest.runs).includes(:attempts, :series, :manifest).order(:series_id, :series_position, :repetition_index).to_a
       metrics = RunMetrics.for(runs)
       write_setup(manifest, content)
       write_results(manifest, content, runs, metrics)
@@ -129,15 +130,16 @@ module Reports
       def write_runs(runs, metrics)
         section "Runs"
         results = Experiments::Result.where(run_id: runs.map(&:id)).order(:created_at).index_by(&:run_id)
-        grid([ "#", "Condition", "Request", "Started (UTC)", "Outcome", "Power", "Net / request", "Req/s", "p95" ],
+        grid([ "#", "Series", "Condition", "Request", "Started (UTC)", "Outcome", "Power", "Net / request", "Req/s", "p95" ],
           runs.map do |r|
             m = metrics[r.id] || {}
             load = m[:load].is_a?(Hash) ? m[:load] : {}
-            [ r.series_position || r.repetition_index, r.condition.presence || "load", m[:request_name] || "—",
+            [ r.series_position || r.repetition_index, [ r.series&.name, (r.series&.label && "(#{r.series.label})") ].compact.join(" ").presence || "—",
+              r.condition.presence || "load", m[:request_name] || "—",
               r.created_at.utc.strftime("%m-%d %H:%M"), results[r.id]&.measurement_outcome || "—", watts(m[:mean_power_w]),
               mj(m[:net_mj_per_request]), load["rps"] ? load["rps"].to_f.round(1) : "—", ms(load.dig("latency_ms", "p95")) ]
           end,
-          widths: { 0 => 22 }, align: { 0 => :right, 5 => :right, 6 => :right, 7 => :right, 8 => :right })
+          widths: { 0 => 22, 1 => 64 }, align: { 0 => :right, 6 => :right, 7 => :right, 8 => :right, 9 => :right })
       end
 
       def write_notes(content, runs)

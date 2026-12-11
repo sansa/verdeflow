@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import type { RunSort, RunsPage, RunsQuery } from '../api/types'
 import { coverageLabel, energyLabel } from '../format'
-import { filtersToQuery, isFiltered, NO_FILTERS, type Filters } from '../runFilters'
+import { filtersToQuery, isFiltered, NO_FILTERS, seriesLabels, type Filters } from '../runFilters'
 import { DateRangePicker } from './DateRangePicker'
 import { Pagination } from './Pagination'
 import { Select, type SelectOption } from './Select'
@@ -62,17 +62,30 @@ function SortHeader({ label, sortKey, sort, dir, onSort, align = 'left', title }
  * req/s, and net-energy columns; `showManifest` the manifest revision (the plan
  * page); `refreshKey` re-fetches the current page when it changes (e.g. while a
  * series runs).
+ *
+ * With `filters` and `onFiltersChange` the page owns the filters, so its
+ * summaries can use exactly the runs the table shows; `onPage` reports each
+ * loaded page (its series options and filtered outcome counts).
  */
-export function RunsTable({ projectId, fetchPage, showManifest = false, loadTest = false, emptyText = 'No runs yet.', refreshKey }: {
+export function RunsTable({ projectId, fetchPage, showManifest = false, loadTest = false, emptyText = 'No runs yet.', refreshKey,
+  filters: controlled, onFiltersChange, onPage }: {
   projectId: string
   fetchPage: (query: RunsQuery) => Promise<RunsPage>
   showManifest?: boolean
   loadTest?: boolean
   emptyText?: string
   refreshKey?: number | string
+  filters?: Filters
+  onFiltersChange?: (filters: Filters) => void
+  onPage?: (page: RunsPage) => void
 }) {
   const navigate = useNavigate()
-  const [filters, setFilters] = useState<Filters>(NO_FILTERS)
+  const [own, setOwn] = useState<Filters>(NO_FILTERS)
+  const filters = controlled ?? own
+  const setFilters = (next: Filters | ((f: Filters) => Filters)) => {
+    const value = typeof next === 'function' ? next(filters) : next
+    if (onFiltersChange) onFiltersChange(value); else setOwn(value)
+  }
   const [sort, setSort] = useState<RunSort>('started')
   const [dir, setDir] = useState<'asc' | 'desc'>('desc')
   const [page, setPage] = useState(1)
@@ -88,10 +101,10 @@ export function RunsTable({ projectId, fetchPage, showManifest = false, loadTest
     // Only the newest request may update the table; a slow older one is ignored.
     const id = ++latest.current
     fetchPage(JSON.parse(queryKey) as RunsQuery)
-      .then((r) => { if (id === latest.current) { setData(r); setError(null) } })
+      .then((r) => { if (id === latest.current) { setData(r); setError(null); onPage?.(r) } })
       .catch(() => { if (id === latest.current) setError('Could not load runs.') })
       .finally(() => { if (id === latest.current) setLoading(false) })
-  }, [queryKey, refreshKey, fetchPage])
+  }, [queryKey, refreshKey, fetchPage]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const update = (fn: () => void) => { setLoading(true); fn() }
   const setFilter = <K extends keyof Filters>(key: K, value: Filters[K]) =>
@@ -108,6 +121,9 @@ export function RunsTable({ projectId, fetchPage, showManifest = false, loadTest
   const unfiltered = data?.unfiltered_total ?? 0
   const filtered = isFiltered(filters)
   const h = { sort, dir, onSort }
+  const seriesOptions = data?.series_options ?? []
+  const labels = seriesLabels(seriesOptions)
+  const showSeries = seriesOptions.length > 1 || labels.length > 0
 
   return (
     <div className="card runs-card">
@@ -115,6 +131,15 @@ export function RunsTable({ projectId, fetchPage, showManifest = false, loadTest
         <div className="section-title" style={{ margin: 0 }}>Runs</div>
         {unfiltered > 0 && (
           <div className="filter-bar" role="group" aria-label="Filter runs">
+            {showSeries && (
+              <Select size="sm" ariaLabel="Series" value={filters.series} onChange={(v) => setFilter('series', v)} style={{ minWidth: 150 }}
+                options={[{ value: '', label: 'Any series' }, ...seriesOptions.map((o) => ({
+                  value: o.id, label: `${showManifest ? `#${o.revision} · ` : ''}${o.name}${o.label ? ` (${o.label})` : ''}` }))]} />
+            )}
+            {labels.length > 0 && (
+              <Select size="sm" ariaLabel="Series label" value={filters.seriesLabel} onChange={(v) => setFilter('seriesLabel', v)}
+                options={[{ value: '', label: 'Any label' }, ...labels.map((l) => ({ value: l, label: l }))]} />
+            )}
             <DateRangePicker value={filters.dates} onChange={(v) => setFilter('dates', v)} ariaLabel="Started" />
             <Select size="sm" ariaLabel="Run state" value={filters.state} options={STATE_OPTIONS} onChange={(v) => setFilter('state', v)} />
             <Select size="sm" ariaLabel="Outcome" value={filters.outcome} options={OUTCOME_OPTIONS} onChange={(v) => setFilter('outcome', v)} />
@@ -141,6 +166,7 @@ export function RunsTable({ projectId, fetchPage, showManifest = false, loadTest
                 <tr>
                   <SortHeader label="Run" sortKey="repetition" {...h} />
                   {showManifest && <SortHeader label="Manifest" sortKey="revision" {...h} />}
+                  {showSeries && <th>Series</th>}
                   {loadTest && <th>Condition</th>}
                   <SortHeader label="Started" sortKey="started" {...h} />
                   <SortHeader label="Run state" sortKey="state" {...h} />
@@ -165,6 +191,10 @@ export function RunsTable({ projectId, fetchPage, showManifest = false, loadTest
                         </Link> <span className="muted tiny">#{run.repetition_index}</span>
                       </td>
                       {showManifest && <td className="muted tiny">{run.revision !== undefined ? `#${run.revision}` : '—'}</td>}
+                      {showSeries && (
+                        <td className="tiny">{run.series_name ?? <span className="muted">—</span>}
+                          {run.series_label && <span className="pill" style={{ marginLeft: 6 }}>{run.series_label}</span>}</td>
+                      )}
                       {loadTest && (
                         <td>
                           <span className={`pill${run.condition === 'load' || !run.condition ? ' info' : run.condition === 'prime' ? ' warning' : ''}`}

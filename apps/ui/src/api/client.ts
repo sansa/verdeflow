@@ -151,15 +151,21 @@ export const api = {
   manifestExport: (pid: string, manifestId: number) =>
     fetchFile(`/projects/${pid}/manifests/${manifestId}/export`, `manifest-${manifestId}.zip`),
   // VerdeFlow-branded PDF reports.
-  manifestReport: (pid: string, manifestId: number) =>
-    fetchFile(`/projects/${pid}/manifests/${manifestId}/report`, `manifest-${manifestId}.pdf`),
-  planReport: (pid: string, planId: string) => fetchFile(`/projects/${pid}/plans/${planId}/report`, 'plan-report.pdf'),
+  // The runs table's filters apply: the report covers the runs the page shows.
+  manifestReport: (pid: string, manifestId: number, filters: RunsQuery = {}) =>
+    fetchFile(`/projects/${pid}/manifests/${manifestId}/report${queryString(filters)}`, `manifest-${manifestId}.pdf`),
+  planReport: (pid: string, planId: string, filters: RunsQuery = {}) =>
+    fetchFile(`/projects/${pid}/plans/${planId}/report${queryString(filters)}`, 'plan-report.pdf'),
 
   series: (pid: string, manifestId: number) =>
     request<{ series: Series[] }>('GET', `/projects/${pid}/manifests/${manifestId}/series`),
   /** Starts a series now, or with queue: true adds it to the series queue (it starts when every other series has ended). */
-  startSeries: (pid: string, manifestId: number, queue = false) =>
-    request<{ series: Series }>('POST', `/projects/${pid}/manifests/${manifestId}/series`, queue ? { queue: true } : undefined),
+  startSeries: (pid: string, manifestId: number, queue = false, naming: { name?: string; label?: string } = {}) =>
+    request<{ series: Series }>('POST', `/projects/${pid}/manifests/${manifestId}/series`,
+      { ...(queue ? { queue: true } : {}), ...(naming.name ? { name: naming.name } : {}), ...(naming.label ? { label: naming.label } : {}) }),
+  /** Renames or relabels a series (an empty label removes it). */
+  updateSeries: (pid: string, seriesId: string, changes: { name?: string; label?: string }) =>
+    request<{ series: Series }>('PATCH', `/projects/${pid}/series/${seriesId}`, changes),
   seriesQueue: (pid: string) => request<SeriesQueue>('GET', `/projects/${pid}/series/queue`),
   cancelSeries: (pid: string, seriesId: string) =>
     request<{ series: Series }>('POST', `/projects/${pid}/series/${seriesId}/cancel`),
@@ -169,11 +175,11 @@ export const api = {
   /** One page of a plan's runs across its manifests. */
   planRunsPage: (pid: string, planId: string, query: RunsQuery = {}) =>
     request<RunsPage>('GET', `/projects/${pid}/plans/${planId}/runs${queryString(query)}`),
-  /** Every run of a manifest (all pages), for statistics. */
-  async runs(pid: string, manifestId: number): Promise<{ runs: RunSummary[] }> {
+  /** Every run of a manifest (all pages) matching the filters, for statistics. */
+  async runs(pid: string, manifestId: number, filters: RunsQuery = {}): Promise<{ runs: RunSummary[] }> {
     const all: RunSummary[] = []
     for (let page = 1; ; page++) {
-      const r = await request<RunsPage>('GET', `/projects/${pid}/manifests/${manifestId}/runs${queryString({ page, per_page: 100, sort: 'repetition', dir: 'asc' })}`)
+      const r = await request<RunsPage>('GET', `/projects/${pid}/manifests/${manifestId}/runs${queryString({ ...filters, page, per_page: 100, sort: 'repetition', dir: 'asc' })}`)
       all.push(...r.runs)
       if (page >= (r.pagination.total_pages ?? 1)) return { runs: all }
     }

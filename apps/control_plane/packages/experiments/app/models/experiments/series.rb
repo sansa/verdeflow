@@ -15,7 +15,26 @@ class Experiments::Series < Experiments::Record
   has_many :runs, -> { order(:series_position) }, class_name: "Experiments::Run", foreign_key: :series_id,
     inverse_of: :series, dependent: :restrict_with_error
 
+  # A short tag to group and filter series and their runs (e.g. "desktop", "pilot").
+  LABEL_FORMAT = /\A[a-z0-9][a-z0-9._-]{0,39}\z/
+
   validates :state, inclusion: { in: STATES }
+  validates :name, presence: true, length: { maximum: 80 }
+  validates :label, format: { with: LABEL_FORMAT, message: "must be 1–40 lowercase letters, digits, '.', '_' or '-'" }, allow_nil: true
+  before_validation :default_name, on: :create
+
+  # Labels are compared as typed tags: trimmed, lower case, spaces as hyphens; blank is none.
+  def self.normalize_label(value)
+    value.to_s.strip.downcase.gsub(/\s+/, "-").presence
+  end
+
+  def label=(value)
+    super(self.class.normalize_label(value))
+  end
+
+  def name=(value)
+    super(value.to_s.strip.presence)
+  end
   validates :repetitions, numericality: { only_integer: true, greater_than: 0, less_than_or_equal_to: 50 }
 
   # The execution order: [{position, condition, repetition, request_index?}].
@@ -45,13 +64,14 @@ class Experiments::Series < Experiments::Record
     end
   end
 
-  def self.for_manifest!(manifest, created_by_id:, repetitions: nil, queued: false)
+  def self.for_manifest!(manifest, created_by_id:, repetitions: nil, queued: false, name: nil, label: nil)
     content = manifest.content || {}
     baseline = content.dig("method", "baseline") == "idle"
     count = (repetitions || content["repetitions"] || 1).to_i
     ordering = content["ordering"] || {}
     profile = content.dig("method", "profile") == "per_request" ? Array(content.dig("workload", "config", "requests")).size : nil
     create!(manifest: manifest, repetitions: count, baseline: baseline, created_by_id: created_by_id, state: queued ? "queued" : "pending",
+      name: name, label: label,
       plan: plan_for(repetitions: count, baseline: baseline, randomize: ordering["randomize"] == true, seed: ordering["seed"],
         requests: profile, prime: content.dig("method", "series_warmup_s").to_f.positive?))
   end
@@ -59,4 +79,10 @@ class Experiments::Series < Experiments::Record
   def total = plan.size
   def active? = ACTIVE.include?(state)
   def next_step = plan[position]
+
+  private
+    # "Series N": the series' place among its manifest's series.
+    def default_name
+      self.name ||= "Series #{Experiments::Series.where(manifest_id: manifest_id).count + 1}"
+    end
 end

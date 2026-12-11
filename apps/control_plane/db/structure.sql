@@ -519,6 +519,10 @@ CREATE TABLE public.experiments_series (
     finished_at timestamp(6) without time zone,
     created_at timestamp(6) without time zone NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL,
+    name character varying NOT NULL,
+    label character varying,
+    CONSTRAINT series_label_format CHECK (((label)::text ~ '^[a-z0-9][a-z0-9._-]{0,39}$'::text)),
+    CONSTRAINT series_name_length CHECK ((char_length((name)::text) <= 80)),
     CONSTRAINT series_repetitions_positive CHECK ((repetitions > 0)),
     CONSTRAINT series_state_valid CHECK (((state)::text = ANY ((ARRAY['queued'::character varying, 'pending'::character varying, 'running'::character varying, 'finished'::character varying, 'failed'::character varying, 'cancelled'::character varying])::text[])))
 );
@@ -1925,6 +1929,13 @@ CREATE INDEX index_experiments_runs_on_series_id ON public.experiments_runs USIN
 
 
 --
+-- Name: index_experiments_series_on_label; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_experiments_series_on_label ON public.experiments_series USING btree (label);
+
+
+--
 -- Name: index_experiments_series_on_manifest_id; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -2559,6 +2570,7 @@ ALTER TABLE ONLY public.mail_settings
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261211160000'),
 ('20261209150000'),
 ('20261205090000'),
 ('20261204150000'),

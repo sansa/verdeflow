@@ -4,9 +4,9 @@ module Reports
   class ManifestReport < Base
     include ManifestSections
 
-    def initialize(manifest)
+    def initialize(manifest, filter: {})
       @manifest = manifest
-      super(kind: "Manifest report", title: "#{manifest.plan.title} · Manifest ##{manifest.revision}")
+      super(kind: "Manifest report", title: "#{manifest.plan.title} · Manifest ##{manifest.revision}", filter: filter)
     end
 
     def render

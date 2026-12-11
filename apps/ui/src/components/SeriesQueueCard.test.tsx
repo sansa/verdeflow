@@ -6,7 +6,7 @@ import type { SeriesQueueEntry } from '../api/types'
 import { SeriesQueueCard } from './SeriesQueueCard'
 
 const entry = (id: string, state: SeriesQueueEntry['state'], revision: number, queuePosition: number | null): SeriesQueueEntry => ({
-  id, state, queue_position: queuePosition, total: 101, position: state === 'running' ? 12 : 0, created_at: '', started_at: null,
+  id, name: `Series ${id}`, label: id === 'b' ? 'night' : null, state, queue_position: queuePosition, total: 101, position: state === 'running' ? 12 : 0, created_at: '', started_at: null,
   manifest: { id: revision, revision, plan_id: 'p', plan_title: 'Main runs' },
 })
 
@@ -24,6 +24,8 @@ describe('SeriesQueueCard', () => {
     expect(items[0]).toContain('Main runs · Manifest #1')
     expect(items[0]).toContain('12 of 101 runs started')
     expect(items[1]).toContain('#1 in queue')
+    expect(items[1]).toContain('Series b')
+    expect(items[1]).toContain('night')
     expect(items[2]).toContain('Manifest #3')
   })
 

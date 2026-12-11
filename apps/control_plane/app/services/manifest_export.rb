@@ -14,7 +14,7 @@ class ManifestExport
     gross_energy_j mean_power_w coverage_known coverage_fraction window_s
     analysis_method analysis_version result_sha256
     canonical_samples native_samples
-    condition series_id series_position request_index request_name baseline_run_id
+    condition series_id series_name series_label series_position request_index request_name baseline_run_id
     load_requests load_ok load_errors load_rps latency_p50_ms latency_p95_ms latency_p99_ms
     baseline_mean_power_w net_power_w net_energy_j net_mj_per_request
   ].freeze
@@ -102,7 +102,8 @@ class ManifestExport
       load = m[:load] || {}
       latency = load["latency_ms"] || {}
       {
-        "condition" => m[:condition], "series_id" => m[:series_id], "series_position" => m[:series_position],
+        "condition" => m[:condition], "series_id" => m[:series_id], "series_name" => m[:series_name],
+        "series_label" => m[:series_label], "series_position" => m[:series_position],
         "request_index" => m[:request_index], "request_name" => m[:request_name],
         "baseline_run_id" => m[:baseline_run_id],
         "load_requests" => load["requests"], "load_ok" => load["ok"],
