@@ -520,7 +520,7 @@ CREATE TABLE public.experiments_series (
     created_at timestamp(6) without time zone NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL,
     CONSTRAINT series_repetitions_positive CHECK ((repetitions > 0)),
-    CONSTRAINT series_state_valid CHECK (((state)::text = ANY ((ARRAY['pending'::character varying, 'running'::character varying, 'finished'::character varying, 'failed'::character varying, 'cancelled'::character varying])::text[])))
+    CONSTRAINT series_state_valid CHECK (((state)::text = ANY ((ARRAY['queued'::character varying, 'pending'::character varying, 'running'::character varying, 'finished'::character varying, 'failed'::character varying, 'cancelled'::character varying])::text[])))
 );
 
 
@@ -2208,7 +2208,7 @@ CREATE UNIQUE INDEX index_results_on_attempt_and_analysis_version ON public.expe
 -- Name: index_series_one_active_per_manifest; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE UNIQUE INDEX index_series_one_active_per_manifest ON public.experiments_series USING btree (manifest_id) WHERE ((state)::text = ANY ((ARRAY['pending'::character varying, 'running'::character varying])::text[]));
+CREATE UNIQUE INDEX index_series_one_active_per_manifest ON public.experiments_series USING btree (manifest_id) WHERE ((state)::text = ANY ((ARRAY['queued'::character varying, 'pending'::character varying, 'running'::character varying])::text[]));
 
 
 --
@@ -2559,6 +2559,7 @@ ALTER TABLE ONLY public.mail_settings
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261209150000'),
 ('20261205090000'),
 ('20261204150000'),
 ('20261202150000'),

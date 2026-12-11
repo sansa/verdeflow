@@ -490,3 +490,6 @@ a.series-step:hover { border-color: var(--border-secondary); background: var(--b
   background: var(--bg-primary); border: 0.5px solid var(--border-secondary); border-radius: var(--radius-sm); box-shadow: 0 8px 24px rgba(0,0,0,0.18); padding: 4px; }
 .download-menu-list button { text-align: left; background: none; border: none; padding: 7px 10px; border-radius: var(--radius-sm); color: var(--text-primary); font-size: 13px; cursor: pointer; display: flex; justify-content: space-between; gap: 10px; }
 .download-menu-list button:hover { background: var(--bg-secondary); }
+
+.queue-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.queue-list li { display: flex; align-items: center; gap: 8px; font-size: 13px; }

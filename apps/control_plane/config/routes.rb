@@ -39,6 +39,7 @@ Rails.application.routes.draw do
         # Deploy the manifest's target image on its machine (#65), and its deployment history.
         resources :deployments, only: %i[index create], param: :deployment_id
       end
+      get "series/queue", to: "series#queue", as: :series_queue
       post "series/:series_id/cancel", to: "series#cancel", as: :series_cancel
       resources :runs, only: %i[show update], param: :run_id do
         post :execute, on: :member

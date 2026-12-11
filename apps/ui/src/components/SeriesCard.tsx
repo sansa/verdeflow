@@ -13,7 +13,7 @@ function duration(s: number): string {
  * planned run (baseline or load), the run each cell started, and Cancel; and a
  * Run series button with the plan it will execute.
  */
-export function SeriesCard({ projectId, series, plannedRuns, perRunS, canRun, busy, onStart, onCancel }: {
+export function SeriesCard({ projectId, series, plannedRuns, perRunS, canRun, busy, onStart, onQueue, onCancel }: {
   projectId: string
   series: Series[]
   plannedRuns: { repetitions: number; baseline: boolean; loadsPerRepetition: number; primeS: number }
@@ -21,10 +21,12 @@ export function SeriesCard({ projectId, series, plannedRuns, perRunS, canRun, bu
   canRun: boolean
   busy: boolean
   onStart: () => void
+  onQueue: () => void // add to the series queue: it starts once every other series has ended
   onCancel: (series: Series) => void
 }) {
   const latest = series[0]
-  const active = latest && (latest.state === 'pending' || latest.state === 'running')
+  const active = latest && (latest.state === 'queued' || latest.state === 'pending' || latest.state === 'running')
+  const queued = latest?.state === 'queued'
   const total = plannedRuns.repetitions * (plannedRuns.loadsPerRepetition + (plannedRuns.baseline ? 1 : 0)) + (plannedRuns.primeS > 0 ? 1 : 0)
 
   return (
@@ -32,10 +34,16 @@ export function SeriesCard({ projectId, series, plannedRuns, perRunS, canRun, bu
       <div className="spread" style={{ marginBottom: 10 }}>
         <div className="section-title" style={{ margin: 0 }}>Series</div>
         {canRun && !active && (
-          <button className="btn primary sm" disabled={busy} onClick={onStart}
-            title="Runs every repetition in order on this host's agents (and the idle baselines, if the manifest asks for them)">
-            Run series
-          </button>
+          <div className="row" style={{ gap: 8 }}>
+            <button className="btn sm" disabled={busy} onClick={onQueue}
+              title="Waits in the project's series queue and starts on its own once every other series has ended">
+              Add to queue
+            </button>
+            <button className="btn primary sm" disabled={busy} onClick={onStart}
+              title="Runs every repetition in order on this host's agents (and the idle baselines, if the manifest asks for them)">
+              Run series
+            </button>
+          </div>
         )}
       </div>
       <p className="muted tiny" style={{ marginTop: 0 }}>
@@ -50,12 +58,12 @@ export function SeriesCard({ projectId, series, plannedRuns, perRunS, canRun, bu
             <StatusDot state={latest.state === 'running' ? 'running' : latest.state} />
             <strong style={{ fontSize: 13, fontWeight: 500 }}>{sentenceCase(latest.state)}</strong>
             <span className="muted tiny">
-              {latest.position} of {latest.total} runs started
+              {queued ? `#${latest.queue_position ?? '?'} in the series queue · starts when the series ahead of it end` : `${latest.position} of ${latest.total} runs started`}
               {latest.started_at ? ` · started ${new Date(latest.started_at).toLocaleString()}` : ''}
               {latest.cancel_requested && active ? ' · stopping after the current run' : ''}
             </span>
             {active && !latest.cancel_requested && canRun && (
-              <button className="btn sm" style={{ marginLeft: 'auto' }} disabled={busy} onClick={() => onCancel(latest)}>Cancel</button>
+              <button className="btn sm" style={{ marginLeft: 'auto' }} disabled={busy} onClick={() => onCancel(latest)}>{queued ? 'Remove from queue' : 'Cancel'}</button>
             )}
           </div>
           {latest.error && <div className="banner">{latest.error}</div>}

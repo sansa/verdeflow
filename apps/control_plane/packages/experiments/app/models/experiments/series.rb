@@ -7,8 +7,9 @@
 class Experiments::Series < Experiments::Record
   self.table_name = "experiments_series"
 
-  STATES = %w[pending running finished failed cancelled].freeze
-  ACTIVE = %w[pending running].freeze
+  # queued: waiting in SeriesQueue for every other series to end.
+  STATES = %w[queued pending running finished failed cancelled].freeze
+  ACTIVE = %w[queued pending running].freeze
 
   belongs_to :manifest, class_name: "Experiments::Manifest"
   has_many :runs, -> { order(:series_position) }, class_name: "Experiments::Run", foreign_key: :series_id,
@@ -44,13 +45,13 @@ class Experiments::Series < Experiments::Record
     end
   end
 
-  def self.for_manifest!(manifest, created_by_id:, repetitions: nil)
+  def self.for_manifest!(manifest, created_by_id:, repetitions: nil, queued: false)
     content = manifest.content || {}
     baseline = content.dig("method", "baseline") == "idle"
     count = (repetitions || content["repetitions"] || 1).to_i
     ordering = content["ordering"] || {}
     profile = content.dig("method", "profile") == "per_request" ? Array(content.dig("workload", "config", "requests")).size : nil
-    create!(manifest: manifest, repetitions: count, baseline: baseline, created_by_id: created_by_id,
+    create!(manifest: manifest, repetitions: count, baseline: baseline, created_by_id: created_by_id, state: queued ? "queued" : "pending",
       plan: plan_for(repetitions: count, baseline: baseline, randomize: ordering["randomize"] == true, seed: ordering["seed"],
         requests: profile, prime: content.dig("method", "series_warmup_s").to_f.positive?))
   end
