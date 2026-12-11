@@ -120,6 +120,15 @@ The agent's user must be able to run Docker. The installer adds it to the `docke
 
   Partial runs are shown, with the reason on the run page, but are not averaged into energy statistics.
   The readings are kept in the run's native evidence.
+- **Host activity.** Alongside the power samples, the collector records what the CPUs did during the
+  measured window (`raw.host_activity` in the run's native evidence, `native_samples.json` in the raw-data
+  export). It never makes a run partial. It records:
+  - **per container** of the deployed stack: CPU time (user and system) and context switches;
+  - **for the whole board:** CPU time by mode, context switches and interrupts;
+  - **CPU idle states:** time in each idle state, and its share of the window.
+
+  This separates work (CPU time per request) from waiting, e.g. when added database latency changes energy
+  per request.
 - **Device details.** The machine's page also reports its storage (NVMe, SD card, or USB/SATA, with model
   and size) and the CPU frequency cap in force. Press **Refresh details** after changing either.
 
