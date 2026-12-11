@@ -1,6 +1,6 @@
 # VerdeFlow project status
 
-Updated: 2026-12-09. This file is the tool-neutral handoff for contributors and coding agents. Check GitHub issues and the current branch before acting; this snapshot may be older than an active pull request.
+Updated: 2026-12-11. This file is the tool-neutral handoff for contributors and coding agents. Check GitHub issues and the current branch before acting; this snapshot may be older than an active pull request.
 
 ## Decisions in force
 
@@ -943,6 +943,22 @@ Several manifests' series can be queued to run one after another, unattended.
 - **Checks:**
   - Rails: 284 tests (4 new); RuboCop and Packwerk clean.
   - UI: tsc passes; vitest 96 (2 new); lint at the 13-warning baseline; the build passes.
+
+## Host activity recorded with each measurement (issue #35) — on `feature/35-mb-host-activity`
+
+- **What:** the collector (`verdeflow_collector.host_activity`) takes a snapshot just before and just after acquisition and stores the differences in the run's native evidence as `raw.host_activity`. It records:
+  - **per container** of the deployed compose project (`verdeflow`, override with `VERDEFLOW_COMPOSE_PROJECT`): CPU time from the cgroup v2 `cpu.stat` (usage, user, system µs), and voluntary and involuntary context switches summed over the container's threads (approximate for threads that start or exit mid-window);
+  - **host:** `/proc/stat` CPU ticks by mode with a derived busy share, total context switches and interrupts;
+  - **CPU idle states:** `cpuidle` time and entries per state summed over CPUs, with the share of the window.
+- **Finding the cgroup:** the usual systemd or cgroupfs path, or else the main process's `/proc/<pid>/cgroup`. Containers whose cgroup is not visible (e.g. Docker Desktop's VM) are skipped.
+- **Never affects the outcome:** activity is recorded, never judged. A failed read never fails the measurement.
+- **Native formats unchanged:** it is added only where the host checks already wrap the native readings, i.e. every run on a Raspberry Pi. Other sources' native formats are unchanged, so it is not yet recorded on other hosts.
+- **Purpose:** to separate work (CPU time per request) from waiting, e.g. why added database latency changes the N+1 design's energy per request.
+- **Checks:**
+  - collector: 102 tests (6 new: a fixture host with two snapshots, missing data, the Pi evidence, the unchanged native format elsewhere, a read failure, the cgroup found via the process);
+  - analysis 24, orchestrator 10, schema contract 12/12, examples 8/8;
+  - a live smoke test of host and idle-state readings on Linux.
+- **Not yet done:** run views, CSV columns, and a smoke test against a real container cgroup (only possible on the Pi).
 
 ## Next work
 
