@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { api, ApiError } from '../api/client'
-import type { Manifest, Plan, RunSummary } from '../api/types'
+import type { Manifest, Plan, RunSummary, Series } from '../api/types'
 import { Breadcrumb } from '../components/Breadcrumb'
 import { Select } from '../components/Select'
 import { compareMetric, compareRequests, fingerprint, hasMixData, METRICS, requestHeadline, type MetricComparison, type Verdict } from '../compare'
@@ -64,6 +64,10 @@ export function ComparePage() {
   const [params, setParams] = useSearchParams()
   const a = params.get('a') ?? ''
   const b = params.get('b') ?? ''
+  // Optional per side: one series ("s:<id>") or one label ("l:<label>") of that manifest's runs.
+  const aRuns = params.get('aRuns') ?? ''
+  const bRuns = params.get('bRuns') ?? ''
+  const [seriesOf, setSeriesOf] = useState<{ a: Series[]; b: Series[] }>({ a: [], b: [] })
   const [projectName, setProjectName] = useState<string | null>(null)
   const [manifests, setManifests] = useState<Manifest[]>([])
   const [plans, setPlans] = useState<Plan[]>([])
@@ -79,20 +83,39 @@ export function ComparePage() {
 
   useEffect(() => {
     let cancelled = false
-    const side = async (id: string) => {
+    const filterOf = (v: string) => (v.startsWith('s:') ? { series: v.slice(2) } : v.startsWith('l:') ? { series_label: v.slice(2) } : {})
+    const side = async (id: string, runsFilter: string) => {
       if (!id) return null
-      const [m, r] = await Promise.all([api.manifest(projectId, Number(id)), api.runs(projectId, Number(id))])
-      return { m: m.manifest, runs: r.runs }
+      const [m, r, s] = await Promise.all([api.manifest(projectId, Number(id)), api.runs(projectId, Number(id), filterOf(runsFilter)),
+        api.series(projectId, Number(id)).catch(() => ({ series: [] as Series[] }))])
+      return { m: m.manifest, runs: r.runs, series: s.series }
     }
-    Promise.all([side(a), side(b)])
-      .then(([x, y]) => { if (!cancelled) setSides({ a: x, b: y }) })
+    Promise.all([side(a, aRuns), side(b, bRuns)])
+      .then(([x, y]) => {
+        if (cancelled) return
+        setSides({ a: x && { m: x.m, runs: x.runs }, b: y && { m: y.m, runs: y.runs } })
+        setSeriesOf({ a: x?.series ?? [], b: y?.series ?? [] })
+      })
       .catch(() => { if (!cancelled) setError('Could not load runs.') })
     return () => { cancelled = true }
-  }, [projectId, a, b])
+  }, [projectId, a, b, aRuns, bRuns])
 
   const planTitle = (m: Manifest) => plans.find((p) => p.id === m.plan_id)?.title ?? 'Plan'
   const options = manifests.map((m) => ({ value: String(m.id), label: `${planTitle(m)} · #${m.revision}` }))
-  const choose = (key: 'a' | 'b', v: string) => { const next = new URLSearchParams(params); next.set(key, v); setParams(next) }
+  const choose = (key: 'a' | 'b' | 'aRuns' | 'bRuns', v: string) => {
+    const next = new URLSearchParams(params)
+    if (v) next.set(key, v); else next.delete(key)
+    if (key === 'a' || key === 'b') next.delete(`${key}Runs`) // a new manifest has its own series
+    setParams(next)
+  }
+  const runsOptions = (list: Series[]) => {
+    const labels = [...new Set(list.map((s) => s.label).filter((l): l is string => !!l))].sort()
+    return [{ value: '', label: 'All runs' },
+      ...labels.map((l) => ({ value: `l:${l}`, label: `Label: ${l}` })),
+      ...list.map((s) => ({ value: `s:${s.id}`, label: `Series: ${s.name}${s.label ? ` (${s.label})` : ''}` }))]
+  }
+  const runsText = (v: string, list: Series[]) => v.startsWith('l:') ? `label “${v.slice(2)}”`
+    : v.startsWith('s:') ? `“${list.find((s) => s.id === v.slice(2))?.name ?? 'series'}”` : ''
 
   const rows = useMemo(() => (sides.a && sides.b ? METRICS.map((m) => compareMetric(m, sides.a!.runs, sides.b!.runs)) : []), [sides])
   const requests = useMemo(() => (sides.a && sides.b ? compareRequests(sides.a.runs, sides.b.runs) : []), [sides])
@@ -102,7 +125,10 @@ export function ComparePage() {
   // Per-request profiles have no whole-mix runs: their comparison is the
   // request-type table, so the empty mix table and its banner are not shown.
   const showMix = hasMixData(rows) || requests.length === 0
-  const head = showMix ? headline(rows.find((r) => r.metric.key === 'net_mj')) : requestHeadline(requests)
+  // Without any loaded run on either side (e.g. idle measurements) there is no net energy to talk about.
+  const netRow = rows.find((r) => r.metric.key === 'net_mj')
+  const anyLoad = !!netRow && (netRow.a.n > 0 || netRow.b.n > 0)
+  const head = showMix ? (anyLoad ? headline(netRow) : null) : requestHeadline(requests)
 
   return (
     <>
@@ -116,11 +142,17 @@ export function ComparePage() {
         <div className="field" style={{ margin: 0 }}>
           <label>A · reference</label>
           <Select ariaLabel="Manifest A" value={a} onChange={(v) => choose('a', v)} placeholder="Choose a manifest…" options={options} style={{ minWidth: 340 }} />
+          {a && seriesOf.a.length > 0 && (
+            <Select ariaLabel="Runs of A" value={aRuns} onChange={(v) => choose('aRuns', v)} options={runsOptions(seriesOf.a)} style={{ minWidth: 340, marginTop: 6 }} />
+          )}
         </div>
         <span className="muted" aria-hidden="true">vs</span>
         <div className="field" style={{ margin: 0 }}>
           <label>B · candidate</label>
           <Select ariaLabel="Manifest B" value={b} onChange={(v) => choose('b', v)} placeholder="Choose a manifest…" options={options} style={{ minWidth: 340 }} />
+          {b && seriesOf.b.length > 0 && (
+            <Select ariaLabel="Runs of B" value={bRuns} onChange={(v) => choose('bRuns', v)} options={runsOptions(seriesOf.b)} style={{ minWidth: 340, marginTop: 6 }} />
+          )}
         </div>
       </div>
 
@@ -133,13 +165,18 @@ export function ComparePage() {
             </div>
           )}
           {head && <div className="card compare-headline">{head}</div>}
+          {(aRuns || bRuns) && (
+            <p className="muted tiny" style={{ marginTop: -6 }}>
+              Compared runs: A {aRuns ? runsText(aRuns, seriesOf.a) : 'all runs'} · B {bRuns ? runsText(bRuns, seriesOf.b) : 'all runs'}.
+            </p>
+          )}
 
           {showMix && <div className="card" style={{ padding: 0 }}>
             <table className="table">
               <thead>
                 <tr><th>Metric</th>
-                  <th><Link to={`/projects/${projectId}/manifests/${a}`}>A</Link> <span className="muted tiny">{planTitle(sides.a!.m)} #{sides.a!.m.revision}</span></th>
-                  <th><Link to={`/projects/${projectId}/manifests/${b}`}>B</Link> <span className="muted tiny">{planTitle(sides.b!.m)} #{sides.b!.m.revision}</span></th>
+                  <th><Link to={`/projects/${projectId}/manifests/${a}`}>A</Link> <span className="muted tiny">{planTitle(sides.a!.m)} #{sides.a!.m.revision}{aRuns && ` · ${runsText(aRuns, seriesOf.a)}`}</span></th>
+                  <th><Link to={`/projects/${projectId}/manifests/${b}`}>B</Link> <span className="muted tiny">{planTitle(sides.b!.m)} #{sides.b!.m.revision}{bRuns && ` · ${runsText(bRuns, seriesOf.b)}`}</span></th>
                   <th>B − A</th><th>Verdict</th></tr>
               </thead>
               <tbody>

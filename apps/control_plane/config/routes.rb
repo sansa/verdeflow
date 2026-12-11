@@ -41,6 +41,7 @@ Rails.application.routes.draw do
       end
       get "series/queue", to: "series#queue", as: :series_queue
       post "series/:series_id/cancel", to: "series#cancel", as: :series_cancel
+      patch "series/:series_id", to: "series#update", as: :series_update
       resources :runs, only: %i[show update], param: :run_id do
         post :execute, on: :member
         get :agent_events, on: :member

@@ -588,7 +588,9 @@ paths:
           application/json:
             schema: { type: object, properties: {
               repetitions: { type: integer, minimum: 1, maximum: 50, description: Overrides the manifest's repetitions },
-              queue: { type: boolean, description: "Add the series to the series queue (state queued): it starts on its own, oldest first, once no other series is pending or running. Without it the series starts at once." } } }
+              queue: { type: boolean, description: "Add the series to the series queue (state queued): it starts on its own, oldest first, once no other series is pending or running. Without it the series starts at once." },
+              name: { type: string, maxLength: 80, description: "A human-friendly name; defaults to \"Series N\" (its place among the manifest's series)" },
+              label: { type: string, description: "An optional tag to group and filter series and their runs, e.g. headless (lowercase; spaces become '-')" } } }
       responses:
         '201':
           description: Started
@@ -616,6 +618,30 @@ paths:
                   active: { type: array, items: { $ref: '#/components/schemas/SeriesQueueEntry' } }
                   queued: { type: array, items: { $ref: '#/components/schemas/SeriesQueueEntry' } }
         '404': { $ref: '#/components/responses/NotFound' }
+  /projects/{projectId}/series/{seriesId}:
+    parameters:
+      - $ref: '#/components/parameters/projectId'
+      - { name: seriesId, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      tags: [experiments]
+      summary: Rename or relabel a series (plan owner; audited series:update)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string, maxLength: 80, description: Blank restores the default "Series N" }
+                label: { type: string, description: "1–40 lowercase letters, digits, '.', '_' or '-' (spaces become '-'); blank removes it" }
+      responses:
+        '200':
+          description: The series
+          content:
+            application/json:
+              schema: { type: object, properties: { series: { $ref: '#/components/schemas/Series' } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { description: An invalid label or name (invalid_series) }
   /projects/{projectId}/series/{seriesId}/cancel:
     parameters:
       - $ref: '#/components/parameters/projectId'
@@ -677,6 +703,16 @@ paths:
     parameters:
       - { name: projectId, in: path, required: true, schema: { type: string, format: uuid } }
       - { name: manifestId, in: path, required: true, schema: { type: integer } }
+      - $ref: '#/components/parameters/runState'
+      - $ref: '#/components/parameters/runCondition'
+      - $ref: '#/components/parameters/runAttempt'
+      - $ref: '#/components/parameters/runOutcome'
+      - $ref: '#/components/parameters/runClass'
+      - $ref: '#/components/parameters/runRequestIndex'
+      - $ref: '#/components/parameters/runStartedFrom'
+      - $ref: '#/components/parameters/runStartedTo'
+      - $ref: '#/components/parameters/runSeries'
+      - $ref: '#/components/parameters/runSeriesLabel'
     get:
       tags: [manifests]
       summary: Download a VerdeFlow-branded PDF report of the manifest (experiments:read)
@@ -687,6 +723,8 @@ paths:
         chart and table, mean with 95% CI, median, n, p95, throughput, Worst/Best only when clearly
         separated by Welch's test, MAD outliers), every run, and notes on the instrument. The
         statistics are computed on the server (RankingStats, RequestRanking) as on the manifest page.
+        The runs filters (as for the runs list) restrict the report to the matching runs, and the
+        report states the active filter under its title.
       responses:
         '200':
           description: PDF document
@@ -698,12 +736,23 @@ paths:
     parameters:
       - $ref: '#/components/parameters/projectId'
       - { name: planId, in: path, required: true, schema: { type: string, format: uuid } }
+      - $ref: '#/components/parameters/runState'
+      - $ref: '#/components/parameters/runCondition'
+      - $ref: '#/components/parameters/runAttempt'
+      - $ref: '#/components/parameters/runOutcome'
+      - $ref: '#/components/parameters/runClass'
+      - $ref: '#/components/parameters/runRequestIndex'
+      - $ref: '#/components/parameters/runStartedFrom'
+      - $ref: '#/components/parameters/runStartedTo'
+      - $ref: '#/components/parameters/runSeries'
+      - $ref: '#/components/parameters/runSeriesLabel'
     get:
       tags: [plans]
       summary: Download a VerdeFlow-branded PDF report of the plan (experiments:read)
       description: >
         An overview of every manifest (state, workload, instrument, runs, valid results, the highest
         and lowest request), then a section for each manifest with runs, as in its manifest report.
+        The runs filters restrict the overview and every section to the matching runs.
       responses:
         '200':
           description: PDF document
@@ -734,6 +783,10 @@ paths:
       description: >
         RunsQuery: filters and sorts are applied in SQL before paging. The response adds
         pagination.total_pages, unfiltered_total, sort, and dir. Default order is newest first.
+        It also carries series_options (every series of the unfiltered runs: id, name, label,
+        manifest revision) for the filter menus, and outcome_counts (valid, partial, failed, none)
+        over the filtered runs, so summaries can follow the same filters. Each run carries its
+        series_id, series_name and series_label.
       parameters:
         - $ref: '#/components/parameters/page'
         - $ref: '#/components/parameters/perPage'
@@ -747,6 +800,8 @@ paths:
         - $ref: '#/components/parameters/runRequestIndex'
         - $ref: '#/components/parameters/runStartedFrom'
         - $ref: '#/components/parameters/runStartedTo'
+        - $ref: '#/components/parameters/runSeries'
+        - $ref: '#/components/parameters/runSeriesLabel'
       responses:
         '200':
           description: Paginated runs
@@ -775,6 +830,18 @@ paths:
                                 coverage: { type: [object, 'null'] }
                                 created_at: { type: string, format: date-time }
                   pagination: { $ref: '#/components/schemas/Pagination' }
+                  series_options:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: string, format: uuid }
+                        name: { type: string }
+                        label: { type: [string, 'null'] }
+                        revision: { type: integer }
+                  outcome_counts:
+                    type: object
+                    properties: { valid: { type: integer }, partial: { type: integer }, failed: { type: integer }, none: { type: integer } }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
     post:
@@ -1357,6 +1424,8 @@ components:
     runRequestIndex: { name: request_index, in: query, schema: { type: integer }, description: A per-request profile run's request }
     runStartedFrom: { name: started_from, in: query, schema: { type: string, format: date-time }, description: Inclusive }
     runStartedTo: { name: started_to, in: query, schema: { type: string, format: date-time }, description: Exclusive }
+    runSeries: { name: series, in: query, schema: { type: string, format: uuid }, description: Only runs of this series }
+    runSeriesLabel: { name: series_label, in: query, schema: { type: string }, description: Only runs of series with this label (compared as a lowercase tag) }
     projectId:
       name: projectId
       in: path
@@ -1402,6 +1471,8 @@ components:
       type: object
       properties:
         id: { type: string, format: uuid }
+        name: { type: string }
+        label: { type: [string, 'null'] }
         state: { type: string, enum: [queued, pending, running] }
         queue_position: { type: [integer, 'null'], description: 1-based place in the series queue while queued }
         total: { type: integer }
@@ -1420,6 +1491,8 @@ components:
       type: object
       properties:
         id: { type: string, format: uuid }
+        name: { type: string, description: 'Human-friendly name, "Series N" unless given' }
+        label: { type: [string, 'null'], description: A tag to group and filter series and their runs }
         state: { type: string, enum: [queued, pending, running, finished, failed, cancelled] }
         queue_position: { type: [integer, 'null'], description: 1-based place in the series queue while queued }
         repetitions: { type: integer }

@@ -232,6 +232,8 @@ export type RunCondition = 'load' | 'baseline' | 'prime'
 // loaded result and a valid idle-baseline result: net power = loaded - baseline.
 export interface RunComparison {
   series_id?: string | null
+  series_name?: string | null
+  series_label?: string | null
   series_position?: number | null
   request_index?: number | null // a per-request profile run: which request of the mix
   request_name?: string | null
@@ -276,6 +278,8 @@ export interface RunSummary extends Run {
 
 export interface Series {
   id: string
+  name: string
+  label: string | null
   state: 'queued' | 'pending' | 'running' | 'finished' | 'failed' | 'cancelled'
   queue_position?: number | null // 1-based place in the series queue while queued
   repetitions: number
@@ -356,7 +360,12 @@ export interface RunsQuery {
   request_index?: number
   started_from?: string // ISO 8601, inclusive
   started_to?: string // ISO 8601, exclusive
+  series?: string // a series' public id
+  series_label?: string
 }
+
+/** A series to filter runs by (every series of the unfiltered runs). */
+export interface SeriesOption { id: string; name: string; label: string | null; revision: number }
 
 export interface RunsPage {
   runs: RunSummary[]
@@ -364,6 +373,8 @@ export interface RunsPage {
   unfiltered_total: number
   sort: RunSort
   dir: 'asc' | 'desc'
+  series_options?: SeriesOption[]
+  outcome_counts?: { valid: number; partial: number; failed: number; none: number } // of the filtered runs
 }
 
 export interface SessionUser {
@@ -509,6 +520,8 @@ export interface Deployment {
 /** The project's series that are running and waiting in the series queue (oldest first). */
 export interface SeriesQueueEntry {
   id: string
+  name: string
+  label: string | null
   state: 'queued' | 'pending' | 'running'
   queue_position: number | null
   total: number

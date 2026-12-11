@@ -2,6 +2,8 @@
 #   GET  /projects/:pid/manifests/:mid/series   the manifest's series, newest first
 #   POST /projects/:pid/manifests/:mid/series   start one (repetitions from the manifest unless given);
 #                                               with queue: true it waits in SeriesQueue for other series to end
+#                                               (optional name and label; the name defaults to "Series N")
+#   PATCH /projects/:pid/series/:id             rename or relabel a series
 #   GET  /projects/:pid/series/queue            the project's running and queued series, in queue order
 #   POST /projects/:pid/series/:id/cancel       stop after the current run (a queued series is dropped at once)
 class Api::SeriesController < Api::BaseController
@@ -30,7 +32,7 @@ class Api::SeriesController < Api::BaseController
 
     queued = ActiveModel::Type::Boolean.new.cast(params[:queue]) == true
     series = Experiments::Series.for_manifest!(manifest, created_by_id: Current.user&.id,
-      repetitions: params[:repetitions].presence&.to_i, queued: queued)
+      repetitions: params[:repetitions].presence&.to_i, queued: queued, name: params[:name], label: params[:label])
     queued ? SeriesQueue.advance! : SeriesExecutionJob.perform_later(series.public_id)
     series.reload
     AuditEvent.record!(actor: Current.user, project: current_project, action: "series:create",
@@ -38,6 +40,22 @@ class Api::SeriesController < Api::BaseController
     render json: { series: series_json(series) }, status: :created
   rescue ActiveRecord::RecordInvalid => error
     render json: { error: "invalid_series", detail: error.record.errors.full_messages.to_sentence }, status: :unprocessable_entity
+  end
+
+  def update
+    return unless authorize_project!("experiments:write")
+
+    series = project_series.find_by!(public_id: params[:series_id])
+    return unless authorize_plan_owner!(series.manifest.plan)
+
+    series.name = params[:name] if params.key?(:name)
+    series.label = params[:label] if params.key?(:label)
+    series.name ||= "Series #{project_series.where(manifest_id: series.manifest_id).where("experiments_series.id <= ?", series.id).count}"
+    return render json: { error: "invalid_series", detail: series.errors.full_messages.to_sentence }, status: :unprocessable_entity unless series.save
+
+    AuditEvent.record!(actor: Current.user, project: current_project, action: "series:update",
+      outcome: "allowed", resource: series, ip_address: request.remote_ip)
+    render json: { series: series_json(series) }
   end
 
   def queue
@@ -53,8 +71,7 @@ class Api::SeriesController < Api::BaseController
   def cancel
     return unless authorize_project!("experiments:write")
 
-    series = Experiments::Series.joins(manifest: :plan).where(experiments_plans: { project_id: current_project.id })
-      .find_by!(public_id: params[:series_id])
+    series = project_series.find_by!(public_id: params[:series_id])
     return unless authorize_plan_owner!(series.manifest.plan)
 
     if series.active?
@@ -70,9 +87,14 @@ class Api::SeriesController < Api::BaseController
   private
     def queue_json(series)
       manifest = series.manifest
-      { id: series.public_id, state: series.state, queue_position: SeriesQueue.position(series), total: series.total,
+      { id: series.public_id, name: series.name, label: series.label, state: series.state,
+        queue_position: SeriesQueue.position(series), total: series.total,
         position: series.position, created_at: series.created_at, started_at: series.started_at,
         manifest: { id: manifest.id, revision: manifest.revision, plan_id: manifest.plan.public_id, plan_title: manifest.plan.title } }
+    end
+
+    def project_series
+      Experiments::Series.joins(manifest: :plan).where(experiments_plans: { project_id: current_project.id })
     end
 
     def project_manifests
@@ -84,7 +106,8 @@ class Api::SeriesController < Api::BaseController
     end
 
     def series_json(series)
-      { id: series.public_id, state: series.state, repetitions: series.repetitions, baseline: series.baseline,
+      { id: series.public_id, name: series.name, label: series.label, state: series.state,
+        repetitions: series.repetitions, baseline: series.baseline,
         total: series.total, position: series.position, cancel_requested: series.cancel_requested, error: series.error,
         plan: series.plan, started_at: series.started_at, finished_at: series.finished_at, created_at: series.created_at,
         queue_position: SeriesQueue.position(series),

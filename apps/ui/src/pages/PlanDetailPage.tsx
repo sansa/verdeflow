@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { api, ApiError, saveFile } from '../api/client'
-import type { ContainerImage, DeviceHost, Plan, PlanManifestSummary, RunsQuery } from '../api/types'
+import type { ContainerImage, DeviceHost, Plan, PlanManifestSummary, RunsPage, RunsQuery } from '../api/types'
+import { describeFilters, filtersToQuery, isFiltered, NO_FILTERS, type Filters } from '../runFilters'
 import { Breadcrumb } from '../components/Breadcrumb'
 import { activityStatus, RUN_ACTIVITY_LEGEND } from '../components/status'
 import { StatusDot } from '../components/StatusDot'
@@ -137,6 +138,9 @@ export function PlanDetailPage() {
   const [editing, setEditing] = useState<{ id: number; revision: number } | null>(null)
   // Bumped on every reload, so the runs table re-fetches its current page.
   const [reloads, setReloads] = useState(0)
+  // The runs table's filters, owned here so the figures above and the PDF use the same runs.
+  const [filters, setFilters] = useState<Filters>(NO_FILTERS)
+  const [runsPage, setRunsPage] = useState<RunsPage | null>(null)
   const [projectName, setProjectName] = useState<string | null>(null)
   const [plan, setPlan] = useState<Plan | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -177,7 +181,7 @@ export function PlanDetailPage() {
   async function downloadReport() {
     setReporting(true); setError(null)
     try {
-      saveFile(await api.planReport(projectId, planId))
+      saveFile(await api.planReport(projectId, planId, filtersToQuery(filters)))
     } catch (e) { reportError(e, 'Could not create the PDF report.') } finally { setReporting(false) }
   }
 
@@ -292,7 +296,11 @@ export function PlanDetailPage() {
   const outcomes = all.reduce((acc, a) => ({
     valid: acc.valid + a.outcomes.valid, partial: acc.partial + a.outcomes.partial, failed: acc.failed + a.outcomes.failed,
   }), { valid: 0, partial: 0, failed: 0 })
+  const filtered = isFiltered(filters)
+  const fc = filtered ? runsPage?.outcome_counts : undefined
+  if (fc) Object.assign(outcomes, { valid: fc.valid, partial: fc.partial, failed: fc.failed })
   const withResult = outcomes.valid + outcomes.partial + outcomes.failed
+  const filterText = describeFilters(filters, runsPage?.series_options ?? [])
   const pa = plan?.activity
   const status = activityStatus(pa)
 
@@ -324,10 +332,17 @@ export function PlanDetailPage() {
       </p>
       {error && <div className="banner">{error}</div>}
 
+      {filtered && (
+        <div className="banner filter-banner">
+          Showing only runs matching <strong>{filterText}</strong>. The figures below, the runs table and the PDF report use these runs.
+          <button type="button" className="link-button" onClick={() => setFilters(NO_FILTERS)}>Show all runs</button>
+        </div>
+      )}
       {pa && (
         <div className="metric-grid" style={{ marginBottom: 16 }}>
           <Metric label="Manifests" value={pa.manifests} sub={`${pa.accepted_manifests} accepted · ${pa.manifests - pa.accepted_manifests} draft`} />
-          <Metric label="Runs" value={pa.runs} sub={pa.active_runs > 0 ? `${pa.active_runs} in progress` : 'none in progress'} />
+          <Metric label="Runs" value={filtered && runsPage ? runsPage.pagination.total : pa.runs}
+            sub={filtered && runsPage ? `of ${pa.runs} (filtered)` : pa.active_runs > 0 ? `${pa.active_runs} in progress` : 'none in progress'} />
           <Metric label="Valid results" value={outcomes.valid}
             sub={withResult > 0 ? `${outcomes.partial} partial · ${outcomes.failed} failed` : 'no results yet'} />
           <Metric label="Valid rate" value={withResult > 0 ? `${Math.round((outcomes.valid / withResult) * 100)}%` : '—'}
@@ -363,6 +378,7 @@ export function PlanDetailPage() {
       </p>
 
       <RunsTable projectId={projectId} fetchPage={fetchRuns} showManifest refreshKey={reloads}
+        filters={filters} onFiltersChange={setFilters} onPage={setRunsPage}
         loadTest={(plan?.manifests ?? []).some((m) => m.workload === 'http_load')}
         emptyText="No runs yet. Accept a manifest, then start a run." />
 

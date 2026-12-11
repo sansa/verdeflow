@@ -23,7 +23,8 @@ module RunMetrics
       result = results[run.id]
       power, window = power_and_window(result)
       metrics = {
-        condition: run.condition, series_id: run.series&.public_id, series_position: run.series_position,
+        condition: run.condition, series_id: run.series&.public_id, series_name: run.series&.name, series_label: run.series&.label,
+        series_position: run.series_position,
         request_index: run.request_index,
         request_name: (LoadSpec.request_name(mixes[run.manifest_id][run.request_index]) if run.request_index && mixes[run.manifest_id][run.request_index]),
         baseline_run_id: baselines[run.baseline_run_id]&.public_id,

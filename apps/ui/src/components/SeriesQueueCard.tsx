@@ -22,7 +22,10 @@ export function SeriesQueueCard({ projectId }: { projectId: string }) {
 
   if (!queue || (queue.active.length === 0 && queue.queued.length === 0)) return null
   const link = (e: SeriesQueue['active'][number]) => (
-    <Link to={`/projects/${projectId}/manifests/${e.manifest.id}`}>{e.manifest.plan_title} · Manifest #{e.manifest.revision}</Link>
+    <>
+      <Link to={`/projects/${projectId}/manifests/${e.manifest.id}`}>{e.manifest.plan_title} · Manifest #{e.manifest.revision}</Link>
+      <span className="muted tiny"> · {e.name}</span>{e.label && <span className="pill" style={{ marginLeft: 6 }}>{e.label}</span>}
+    </>
   )
 
   return (

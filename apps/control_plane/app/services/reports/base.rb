@@ -22,8 +22,11 @@ module Reports
 
     attr_reader :pdf
 
-    def initialize(kind:, title:)
+    # filter: the runs table's filters (RunsQuery::FILTERS); the report then
+    # covers exactly the runs the page shows, and says so under the title.
+    def initialize(kind:, title:, filter: {})
       @kind = kind
+      @filter = filter.compact_blank
       @generated_at = Time.current.utc
       @pdf = Prawn::Document.new(page_size: "A4", margin: [ 78, 44, 56, 44 ],
         info: { Title: "#{title} — VerdeFlow #{kind}", Creator: "VerdeFlow", Producer: "VerdeFlow",
@@ -52,6 +55,23 @@ module Reports
       end
       pdf.fill_color INK
       pdf.move_down 12
+    end
+
+    # The runs of a scope that match the report's filter.
+    def filtered_runs(scope)
+      return scope if @filter.empty?
+
+      scope.where(id: RunsQuery.new(scope, @filter).run_ids)
+    end
+
+    def filter_note
+      return if @filter.empty?
+
+      text = RunsQuery.new(Experiments::Run.none, @filter).description
+      pdf.fill_color BRAND
+      pdf.text "Filtered: only runs matching #{text} are included in this report.", size: 9, style: :bold
+      pdf.fill_color INK
+      pdf.move_down 8
     end
 
     def section(text)
