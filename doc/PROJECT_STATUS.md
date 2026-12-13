@@ -1,6 +1,6 @@
 # VerdeFlow project status
 
-Updated: 2026-12-11. This file is the tool-neutral handoff for contributors and coding agents. Check GitHub issues and the current branch before acting; this snapshot may be older than an active pull request.
+Updated: 2026-12-13. This file is the tool-neutral handoff for contributors and coding agents. Check GitHub issues and the current branch before acting; this snapshot may be older than an active pull request.
 
 ## Decisions in force
 
@@ -9,6 +9,10 @@ Updated: 2026-12-11. This file is the tool-neutral handoff for contributors and 
 - PostgreSQL stores control-plane records and the initial experiment data. Solid Cache, Queue, and Cable use PostgreSQL-backed databases.
 - Rust is planned for the host agent; Python for meter adapters and analysis. The measurement protocol and scientific core remain open source.
 - The documents in `doc/prototype/` describe the former codebase and are historical references.
+
+## Architecture decisions (issue #5)
+
+This branch records the agreed redesign baseline in five [architecture decision records](adr/README.md): the Rails control-plane boundary; Rust agent and Python collector/analysis roles; versioned HTTPS/JSON/OpenAPI contracts; PostgreSQL records plus native and Parquet evidence in S3-compatible storage; and the local/hosted deployment topology. The records distinguish design targets from current implementation. In particular, `/api` is not a stable versioned route, MinIO is not yet wired to `EvidenceStore`, Parquet persistence is future work, and the Kubernetes production deployment remains a placeholder. This is documentation-only; no application tests or builds were run.
 
 ## Implemented on `main`
 
